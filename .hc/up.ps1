@@ -30,9 +30,11 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Root '.hc\reports') | Out-
 
 # 로컬 승인 값만 읽는다. 다른 줄은 실행·적용하지 않는다.
 $CodexMode = 'sandbox'
+$AgyMode = 'sandbox'
 $LocalEnv = Join-Path $Root '.hc\local.env'
 if (Test-Path -LiteralPath $LocalEnv) {
   $Seen = 0
+  $AgySeen = 0
   foreach ($Line in Get-Content -LiteralPath $LocalEnv) {
     $Line = $Line.TrimEnd("`r")
     if ($Line.StartsWith('CODEX_MODE=')) {
@@ -40,9 +42,15 @@ if (Test-Path -LiteralPath $LocalEnv) {
       $Seen = 1
       $CodexMode = $Line.Substring('CODEX_MODE='.Length)
     }
+    if ($Line.StartsWith('AGY_MODE=')) {
+      if ($AgySeen) { Fail '.hc\local.env의 AGY_MODE 중복' }
+      $AgySeen = 1
+      $AgyMode = $Line.Substring('AGY_MODE='.Length)
+    }
   }
 }
 if ($CodexMode -ne 'sandbox' -and $CodexMode -ne 'bypass') { Fail '.hc\local.env의 CODEX_MODE는 sandbox 또는 bypass여야 합니다.' }
+if ($AgyMode -ne 'sandbox' -and $AgyMode -ne 'bypass') { Fail '.hc\local.env의 AGY_MODE는 sandbox 또는 bypass여야 합니다.' }
 
 $R = Invoke-Hc @('ls', '--json')
 if ($R.Code -ne 0 -or $null -eq $R.Json) { Fail "hc ls 조회 실패: $($R.Err)" }
@@ -186,6 +194,8 @@ function Get-AgyArgv {
       [Console]::Error.WriteLine("참고: agy 허용 목록으로 사용자 설정 $UserFile 를 씁니다.")
     }
   }
+  # AGY_MODE=bypass(사용자 승인)이면 모든 도구 승인을 묻지 않는다. 이때 ask 목록도 적용되지 않는다.
+  if ($AgyMode -eq 'bypass') { return ,@($Agy, '--settings', $Settings, '--dangerously-skip-permissions') }
   return ,@($Agy, '--settings', $Settings)
 }
 

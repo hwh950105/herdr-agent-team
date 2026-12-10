@@ -36,8 +36,8 @@ ME=$HC_TERMINAL_ID
 mkdir -p "$ROOT/.hc/reports"
 
 # 로컬 승인 값만 읽는다. 셸 코드나 다른 환경 변수는 실행·적용하지 않는다.
-CODEX_MODE=sandbox
-MODE_SEEN=0
+CODEX_MODE=sandbox AGY_MODE=sandbox
+MODE_SEEN=0 AGY_SEEN=0
 if [ -f "$ROOT/.hc/local.env" ]; then
   while IFS= read -r LINE || [ -n "$LINE" ]; do
     LINE=${LINE%$'\r'}
@@ -47,12 +47,21 @@ if [ -f "$ROOT/.hc/local.env" ]; then
         MODE_SEEN=1
         CODEX_MODE=${LINE#CODEX_MODE=}
         ;;
+      AGY_MODE=*)
+        [ "$AGY_SEEN" -eq 0 ] || { echo "경고: .hc/local.env의 AGY_MODE 중복" >&2; exit 1; }
+        AGY_SEEN=1
+        AGY_MODE=${LINE#AGY_MODE=}
+        ;;
     esac
   done < "$ROOT/.hc/local.env"
 fi
 case "$CODEX_MODE" in
   sandbox|bypass) ;;
   *) echo "경고: .hc/local.env의 CODEX_MODE는 sandbox 또는 bypass여야 합니다." >&2; exit 1 ;;
+esac
+case "$AGY_MODE" in
+  sandbox|bypass) ;;
+  *) echo "경고: .hc/local.env의 AGY_MODE는 sandbox 또는 bypass여야 합니다." >&2; exit 1 ;;
 esac
 
 TERMINALS=$(hc ls) || { echo "경고: hc ls 조회 실패" >&2; exit 1; }
@@ -209,8 +218,11 @@ if [ -f "$AGY_USER" ]; then
     echo "참고: agy 허용 목록으로 사용자 설정 $AGY_USER 를 씁니다." >&2
   fi
 fi
+# AGY_MODE=bypass(사용자 승인)이면 모든 도구 승인을 묻지 않는다. 이때 ask 목록도 적용되지 않는다.
+AGY_BYPASS=()
+[ "$AGY_MODE" = bypass ] && AGY_BYPASS=(--dangerously-skip-permissions)
 start_agy() { # 이름
-  hc run --bg --name "$1" --cwd "$ROOT" ${LABEL[@]+"${LABEL[@]}"} -- agy --settings "$AGY_SETTINGS" >/dev/null
+  hc run --bg --name "$1" --cwd "$ROOT" ${LABEL[@]+"${LABEL[@]}"} -- agy --settings "$AGY_SETTINGS" ${AGY_BYPASS[@]+"${AGY_BYPASS[@]}"} >/dev/null
 }
 
 for SLOT in $SLOTS; do

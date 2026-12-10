@@ -85,3 +85,4 @@
 | 개발 서버 명령·준비 문구 | (예: `npm run dev` / `Ready on`) |
 | 테스트 명령 | (예: `npm test`, `npm run lint`, `npm run typecheck`) |
 | Codex 권한 우회 승인 기록 | 없음 (승인하면 날짜와 함께 적고 `.hc/local.env`에 `CODEX_MODE=bypass`) |
+| Antigravity 권한 우회 승인 기록 | 2026-12-09 사용자 승인 (`.hc/local.env`에 `AGY_MODE=bypass` → `--dangerously-skip-permissions`) |
