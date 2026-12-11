@@ -103,6 +103,26 @@ pick_name() {
   printf '%s\n' "$name"
 }
 
+# 띄울 때의 실행 인자(.argv)가 지금 설정의 권한 모드와 맞는지 본다. 틀리면 이유를 출력하고 1. up.ps1과 같은 규칙.
+check_launch_args() { # 터미널JSON 역할
+  local data=$1 role=$2
+  jq -e '(.argv // []) | length > 0' <<<"$data" >/dev/null || { echo "실행 인자를 읽지 못함"; return 1; }
+  has() { jq -e --arg x "$1" '(.argv // []) | index($x) != null' <<<"$data" >/dev/null; }
+  case "$role" in
+    codex)
+      if [ "$CODEX_MODE" = bypass ]; then has --dangerously-bypass-approvals-and-sandbox || { echo "CODEX_MODE=bypass인데 우회 인자 없이 떠 있음"; return 1; }
+      elif has --dangerously-bypass-approvals-and-sandbox || ! has workspace-write; then echo "sandbox 설정인데 샌드박스 인자(-s workspace-write)로 떠 있지 않음"; return 1; fi ;;
+    agy)
+      if has --dangerously-skip-permissions; then [ "$AGY_MODE" = bypass ] || { echo "AGY_MODE=$AGY_MODE 인데 우회 인자로 떠 있음"; return 1; }
+      else [ "$AGY_MODE" != bypass ] || { echo "AGY_MODE=bypass인데 우회 인자 없이 떠 있음"; return 1; }; fi
+      has --settings || { echo "허용 목록(--settings) 없이 떠 있음"; return 1; } ;;
+    claude)
+      jq -e '(.argv // []) as $v | ($v|index("hc-qa")) != null and ([range(0; ($v|length)-1) | select($v[.] == "--settings") | $v[.+1] | test("claude-qa-settings\\.json$")] | any)' <<<"$data" >/dev/null \
+        || { echo "QA 에이전트(--agent hc-qa)·QA 권한 파일(--settings)로 떠 있지 않음"; return 1; }
+      if has --dangerously-skip-permissions || has --permission-mode; then echo "QA가 권한 우회·모드 변경 인자로 떠 있음"; return 1; fi ;;
+  esac
+}
+
 check_terminal() {
   local target=$1 role=$2 reason=$3 data summary status cwd hint key expected dialog perm screen
   data=$(hc get "$target") || { echo "경고: $target 조회 실패 ($reason)" >&2; return 1; }
@@ -122,6 +142,10 @@ check_terminal() {
      elif $role=="claude" then .status.app=="claude-code"
      else (.status.app // .agent // .foreground.name)==$role end)' <<<"$data" >/dev/null; then
     echo "경고: $target 재사용·준비 조건 불일치 ($reason; $summary).$hint hc read $target 으로 확인하세요." >&2
+    return 1
+  fi
+  if ! perm=$(check_launch_args "$data" "$role"); then
+    echo "경고: $target 실행 인자가 지금 권한 설정과 다릅니다 ($reason; $perm). 자기가 띄운 터미널이면 작업이 없을 때 hc kill $target 후 다시 실행하세요." >&2
     return 1
   fi
   # 각 -c 주입값이 하나 이상 있고, 같은 키의 모든 값이 현재 통신 대상과 같아야 한다.
@@ -156,7 +180,9 @@ check_terminal() {
   case "$status" in
     idle|done)
       # Codex 첫 실행의 권한 선택 창은 떠 있어도 idle로 보인다. 현재 화면에 사람이 골라야 하는 창이 있으면 멈춘다.
-      dialog=$(hc read "$target" 2>/dev/null | grep -o -E 'Update Model Permissions|Trust this folder|Do you trust the contents|Do you trust the files|Requesting permission for|Run this command\?' | head -1 || true)
+      # 화면을 읽지 못하면 창이 없다고 보지 않는다.
+      screen=$(hc read "$target" 2>/dev/null) || { echo "경고: $target 화면을 읽지 못해 창 여부를 확인할 수 없습니다 ($reason). hc read $target --lines 60 으로 확인하세요." >&2; return 1; }
+      dialog=$(printf '%s\n' "$screen" | grep -o -E 'Update Model Permissions|Trust this folder|Do you trust the contents|Do you trust the files|Requesting permission for|Run this command\?|Update available|Update now|Hooks need review|enter confirm|enter continue' | head -1 || true)
       if [ -n "$dialog" ]; then
         echo "경고: $target 화면에 '$dialog' 창이 떠 있습니다 ($reason). 사용자가 그 터미널에서 직접 고른 뒤 다시 실행하세요." >&2
         return 1
@@ -173,6 +199,15 @@ check_terminal() {
     *) echo "경고: $target 점검 필요 ($reason; $summary).$hint hc read $target 으로 확인하세요." >&2; return 1 ;;
   esac
 }
+
+# 권한 파일이 커밋된 내용과 다르면 띄우지 않는다(up.ps1과 같은 규칙). git 저장소가 아니면 검사하지 않는다.
+if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --verify -q HEAD >/dev/null 2>&1; then
+  CHANGED=$(git -C "$ROOT" diff --name-only HEAD -- .hc/claude-qa-settings.json .hc/agy-settings.mac.json .hc/agy-settings.win.json .claude/agents .claude/skills 2>/dev/null | tr '\n' ' ')
+  if [ -n "${CHANGED// /}" ]; then
+    echo "경고: 권한 파일이 커밋된 내용과 다릅니다: $CHANGED. 누가 왜 바꿨는지 git diff 로 확인하고, 맞으면 커밋한 뒤 다시 실행하세요." >&2
+    exit 1
+  fi
+fi
 
 # 기존 자식에 문제가 있으면 어느 역할도 새로 띄우지 않는다.
 # mine 오류는 '없음'으로 보지 않고, 같은 역할 자식이 여럿이면 어느 것을 쓸지 모르므로 멈춘다.

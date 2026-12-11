@@ -16,6 +16,7 @@ herdr-hq/
     model.js             순수 함수: 상태 판정 (Codex)
     office.js            픽셀 사무실 화면 (Antigravity)
     panel.js, top.js     우측 패널·상단 바 (Antigravity)
+    git-view.js          Git 히스토리·인라인 diff 화면 (Antigravity)
     duck.js, scene.js    Pixel HQ에서 복사한 MIT 그림 코드 (NOTICE.md 참고)
   test/                  feed·model 테스트 (Codex)
   fixtures/              화면 개발용 예시 모델 (Claude)
@@ -23,7 +24,7 @@ herdr-hq/
 
 - mod 코드는 Herdr의 gpui-kit JavaScript다. HTML·CSS·DOM·Node API·`setTimeout`이 없다.
   타입 정의: `C:\Users\hwh\.config\herdr-app\gpui-kit.d.ts`, `herdr.d.ts`. 규약: 같은 폴더의 `AGENTS.md`.
-- `model.js`, `office.js`, `panel.js`, `top.js`는 `import`로 `gpui-kit`·`gpui-base`·같은 폴더 파일만 쓴다.
+- `model.js`, `office.js`, `panel.js`, `top.js`, `git-view.js`는 `import`로 `gpui-kit`·`gpui-base`·같은 폴더 파일만 쓴다.
   `model.js`는 아무것도 import하지 않는 순수 ES 모듈이다(Node 테스트에서도 그대로 불러온다).
 - `feed.mjs`는 Node 18+ 표준 라이브러리만 쓴다. 쓰기 작업을 하지 않는다(읽기 전용).
 
@@ -49,7 +50,8 @@ node feed.mjs <프로젝트 폴더> [--limit N]     # N 기본 40, 1..200
     "worktree": false,                // git rev-parse --git-dir 와 --git-common-dir 가 다르면 true
     "ahead": 0, "behind": 0,          // 업스트림 없으면 null
     "changes": { "modified": 3, "added": 0, "deleted": 0, "untracked": 1, "conflicted": 0 },
-    "files": ["M .gitignore", "?? herdr-hq/"]   // git status --porcelain 앞 20줄
+    "files": ["M .gitignore", "?? herdr-hq/"],  // git status --porcelain 앞 20줄
+    "commits": [{ "hash": "…", "short": "…", "parents": [], "refs": [], "author": "…", "ms": 0, "subject": "…" }] // git log 최근 40개
   },
   "tasks": [                          // 최근 활동(아래 last_ms) 내림차순, limit개
     {
@@ -205,7 +207,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 - `shared("agent-hq.animate")`: 상단 바의 애니메이션 끔 버튼(false면 끔).
 - `shared("agent-hq.selected")`: 선택한 member id 또는 null. 화면들이 쓴다.
 - `layoutOptions().animate` (switch, 기본 true): false면 `.loop()`·`.frames()` 같은 움직임을 쓰지 않는다.
-- 화면 전환: 레이아웃 stack `center`의 자식 `office` / `dev`. `run("layout.select", {stack:"center", child})`.
+- 화면 전환: 레이아웃 stack `center`의 자식 `office` / `dev` / `git`. `run("layout.select", {stack:"center", child})`.
 - 선택(`onSelect`, 한 번 클릭): `shared("agent-hq.selected")` 갱신만. 열기(`onOpen`, 더블 클릭 `click_count>=2`·"터미널 열기"): `run("terminal.peek", {terminal})` — 모든 봇 같은 팝업(하단 터미널 블록 없음).
 - 모델 입력의 `status_ms`는 원본 그대로(리더 선출용). 화면의 `since_ms`만 main.js가 `agents().since`로 바꾼다.
 - feed 실패는 팀원이 있으면 `ok:true` + `alerts`의 error로 바꿔 터미널 상태를 계속 그린다. Core 연결은 `machines()`로 판단한다.
@@ -218,10 +220,12 @@ export function officeView(model, { width, height, selected, animate, theme, onS
 // panel.js
 export function panelView(model, { width, height, selected, theme, onSelect, onOpen }) → Element
 // top.js
-export function topView(model, { width, theme, view, animate, onToggleView, onToggleAnimate, onSelect }) → Element
+export function topView(model, { width, theme, view, animate, onSelectView, onToggleView, onToggleAnimate, onSelect }) → Element
+// git-view.js
+export function gitView(model, { width, height, theme, selectedCommit, detail, loadingDetail, selectedFile, fileDiff, loadingFile, onSelectCommit, onSelectFile, onRefresh }) → Element
 ```
 
-- `onSelect(memberId, cx)`, `onOpen(memberId, cx)`, `onToggleView(cx)`, `onToggleAnimate(cx)`는 main.js가 넘긴다.
+- `onSelect(memberId, cx)`, `onOpen(memberId, cx)`, `onSelectView(child, cx)`, `onToggleView(cx)`, `onToggleAnimate(cx)`, `onSelectCommit(hash, cx)`, `onSelectFile(fileInfo, cx)`, `onRefresh(cx)`는 main.js가 넘긴다.
   화면 함수는 `run`·`setShared`·`exec`를 직접 부르지 않는다.
 - 모든 화면은 model.ok가 false이거나 members가 비어도 깨지지 않고 안내 문구를 보인다.
 - 모든 글자는 한국어. 색은 역할 `color`와 `theme()` 이름을 쓴다(다크 테마 기준).

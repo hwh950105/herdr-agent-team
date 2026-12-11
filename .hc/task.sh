@@ -31,7 +31,8 @@ footer() {
 [필수 마무리 — 차례를 끝내기 전 마지막 두 행동]
 1) 보고 본문을 $REPORTS/$1.md 파일에 쓴다. 첫 줄은 [hc-report] id=$1 status=done|failed|blocked
    이어서 요약 / 변경 파일 / 검증(실행한 명령과 결과, 미검증 항목 포함) / 남은 위험.
-2) 셸에서 실행: hc send $ME "[hc-report] id=$1 status=<상태> 요약: <한 줄> 상세: .hc/reports/$1.md"
+2) 셸에서 실행: hc send $ME '[hc-report] id=$1 status=<상태> 요약: <한 줄> 상세: .hc/reports/$1.md'
+   요약 한 줄에는 ; | & \$ \` ' 기호와 실행한 명령을 쓰지 않는다(명령은 1)의 파일에만 적는다. 보고가 권한 확인에 걸리거나 셸에서 실행되지 않게 한다).
 - 단계가 여러 개면 모든 단계를 끝낸 뒤 한 번만 보고한다. 단계 사이에서 차례를 끝내지 않는다.
 - 끝까지 못 하면(막힘·실패·범위 밖·질문) 그 시점까지의 결과로 status=blocked 또는 failed 보고를 한다.
 - 보고 없이 차례를 끝내지 않는다. 읽기 전용 지시에서도 2)는 실행한다. hc send 가 실패하면 1)의 파일은 그대로 두고 화면에 [hc-report] 전송 실패 라고 쓴다.
@@ -47,7 +48,7 @@ turn_of() { hc get "$1" | jq -r '.turn // 0'; }
 check_dialog() {
   local screen d
   screen=$(hc read "$1" 2>/dev/null) || die "$1 화면 조회 실패. 입력 전에 상태와 화면을 확인하세요"
-  d=$(printf '%s\n' "$screen" | grep -o -E 'Update Model Permissions|Trust this folder|Do you trust the contents|Requesting permission for|Run this command\?' | head -1 || true)
+  d=$(printf '%s\n' "$screen" | grep -o -E 'Update Model Permissions|Trust this folder|Do you trust the contents|Do you trust the files|Requesting permission for|Run this command\?|Update available|Update now|Hooks need review|enter confirm|enter continue' | head -1 || true)
   [ -z "$d" ] || die "$1 화면에 '$d' 창이 떠 있습니다. 사용자가 직접 고른 뒤 다시 보내세요"
 }
 

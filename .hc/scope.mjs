@@ -77,9 +77,10 @@ export function overlaps(a, b) {
   return null;
 }
 const covers = (entries, file) => { const n = norm(file); return entries.some((e) => e.p === n || (e.dir && under(n, e.p))); };
+const hashAt = (snapshot, file) => Object.hasOwn(snapshot, file) ? snapshot[file] : undefined;
 const ownedSnapshot = (rec, now) => Object.fromEntries(
   [...new Set([...Object.keys(rec.baseline), ...Object.keys(now)])]
-    .filter((k) => covers(rec.scope.entries, k)).map((k) => [k, now[k] ?? null]),
+    .filter((k) => covers(rec.scope.entries, k)).map((k) => [k, hashAt(now, k) ?? null]),
 );
 
 // ---------- 파일 스냅샷 ----------
@@ -109,7 +110,7 @@ function hashStable(a, r) {
 }
 
 export function scan(root = ROOT) {
-  const snap = {};
+  const snap = Object.create(null);
   const seen = new Map();
   const walk = (abs, rel) => {
     const names = fs.readdirSync(abs, { withFileTypes: true });
@@ -135,10 +136,24 @@ export function scan(root = ROOT) {
 
 // ---------- 작업 기록 ----------
 const f = (id, ext) => path.join(TASKS, `${id}.${ext}`);
-const readJson = (p) => {
-  if (!fs.existsSync(p)) return null;
-  try { return JSON.parse(fs.readFileSync(p, 'utf8')); }
-  catch { throw new Refuse(`기록을 읽을 수 없습니다: ${p}`, 8); }
+const validId = (id) => typeof id === 'string' && /^[A-Za-z0-9._-]+$/.test(id) && id !== '.' && id !== '..';
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const validDate = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value));
+const validHashes = (value, allowNull) => isObject(value) &&
+  Object.values(value).every((hash) => typeof hash === 'string' || (allowNull && hash === null));
+const validScope = (scope) => isObject(scope) && ['applied', 'none', 'unparsed'].includes(scope.status) &&
+  typeof scope.raw === 'string' && Array.isArray(scope.entries) && scope.entries.every((entry) =>
+    isObject(entry) && typeof entry.p === 'string' && entry.p.length > 0 && typeof entry.dir === 'boolean');
+const readJson = (p, valid) => {
+  try {
+    const item = fs.lstatSync(p, { throwIfNoEntry: false });
+    if (!item) return null;
+    if (item.isFile()) {
+      const value = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
+      if (isObject(value) && valid(value)) return value;
+    }
+  } catch { /* 읽거나 해석할 수 없는 기록도 판정 불가다. */ }
+  throw new Refuse(`판정 불가: 기록을 읽을 수 없거나 형식이 올바르지 않습니다: ${p}`, 8);
 };
 const writeJson = (p, o) => {
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -156,8 +171,20 @@ const writeJson = (p, o) => {
     throw error;
   }
 };
-const load = (id) => readJson(f(id, 'scope.json'));
-const isDone = (id) => fs.existsSync(f(id, 'verified.json')) || fs.existsSync(f(id, 'released.json'));
+const load = (id) => readJson(f(id, 'scope.json'), (r) =>
+  validId(r.id) && r.id === id && typeof r.target === 'string' && r.target.length > 0 &&
+  ['task', 'claim'].includes(r.kind) && validId(r.root) && (r.fixOf === null || validId(r.fixOf)) &&
+  Number.isInteger(r.attempt) && r.attempt >= 0 && r.attempt <= MAX_FIX && validDate(r.startedAt) &&
+  validScope(r.scope) && validHashes(r.baseline, false));
+const readEndings = (id) => ({
+  verified: readJson(f(id, 'verified.json'), (v) => validDate(v.at) && typeof v.note === 'string' &&
+    typeof v.scopeChecked === 'boolean' && validHashes(v.hashes, true)),
+  released: readJson(f(id, 'released.json'), (r) => validDate(r.at) && typeof r.reason === 'string' && validHashes(r.hashes, true)),
+});
+const isDone = (id) => {
+  const { verified, released } = readEndings(id);
+  return Boolean(verified || released);
+};
 
 export function reportStatus(id) {
   try {
@@ -167,8 +194,11 @@ export function reportStatus(id) {
   } catch { return null; }
 }
 export function stateOf(rec) {
-  if (fs.existsSync(f(rec.id, 'released.json'))) return 'released';
-  if (fs.existsSync(f(rec.id, 'verified.json'))) return 'verified';
+  return recordState(rec, readEndings(rec.id));
+}
+function recordState(rec, { verified, released }) {
+  if (released) return 'released';
+  if (verified) return 'verified';
   if (rec.kind === 'claim') return 'working';
   const r = reportStatus(rec.id);
   if (r) return r;
@@ -177,8 +207,8 @@ export function stateOf(rec) {
 function allRecords() {
   let names = [];
   if (fs.existsSync(TASKS)) names = fs.readdirSync(TASKS);
-  return names.filter((n) => n.endsWith('.scope.json')).map((n) => readJson(path.join(TASKS, n))).filter(Boolean)
-    .sort((a, b) => (a.startedAt < b.startedAt ? -1 : 1));
+  return names.filter((n) => n.endsWith('.scope.json')).map((n) => load(n.slice(0, -'.scope.json'.length))).filter(Boolean)
+    .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
 }
 const active = (exceptRoot) => allRecords().filter((r) => !isDone(r.id) && r.root !== exceptRoot);
 
@@ -188,13 +218,14 @@ function reserve({ id, target, body, fixOf, kind }) {
   const existing = load(id);
   if (existing) {
     if (isDone(id) || reportStatus(id) || existing.target !== target || existing.fixOf !== (fixOf || null) || JSON.stringify(existing.scope) !== JSON.stringify(scope)) throw new Refuse(`이미 예약된 작업ID입니다: ${id}`, 1);
-    return { root: existing.root, attempt: existing.attempt };
+  } else if (isDone(id)) {
+    throw new Refuse(`이미 끝난 작업ID입니다: ${id}`, 1);
   }
-  let root = id, attempt = 0;
-  if (fixOf) {
+  let root = existing?.root ?? id, attempt = existing?.attempt ?? 0;
+  if (fixOf && !existing) {
     const old = load(fixOf);
     if (!old) throw new Refuse(`--fix-of 대상 기록이 없습니다: ${fixOf}`, 1);
-    if (fs.existsSync(f(fixOf, 'verified.json'))) throw new Refuse(`${fixOf} 는 이미 verified 입니다. 새 문제면 --fix-of 없이 새 작업으로 보내세요.`);
+    if (readEndings(fixOf).verified) throw new Refuse(`${fixOf} 는 이미 verified 입니다. 새 문제면 --fix-of 없이 새 작업으로 보내세요.`);
     const family = allRecords().filter((r) => r.root === old.root);
     const latest = family.reduce((a, b) => a.attempt >= b.attempt ? a : b);
     if (latest.id !== fixOf) throw new Refuse(`수정은 계열의 마지막 작업 ${latest.id} 에서만 이어갈 수 있습니다.`);
@@ -215,6 +246,7 @@ function reserve({ id, target, body, fixOf, kind }) {
   } else {
     err(`경고: ${id} 의 담당 파일을 경로로 해석할 수 없어 소유 검사 미적용(${scope.status}). 형식: "담당 파일: src/a.js, test/" (괄호 설명 가능)`);
   }
+  if (existing) return { root: existing.root, attempt: existing.attempt };
   writeJson(f(id, 'scope.json'), { id, target, kind: kind || 'task', root, fixOf: fixOf || null, attempt, scope, baseline: scan(), startedAt: new Date().toISOString() });
   return { root, attempt };
 }
@@ -226,19 +258,19 @@ export function classify(id) {
   const now = scan();
   const keys = new Set([...Object.keys(rec.baseline), ...Object.keys(now)]);
   const others = allRecords().map((r) => {
-    const ended = readJson(f(r.id, 'verified.json')) || readJson(f(r.id, 'released.json'));
-    return { r, ended };
-  }).filter(({ r, ended }) => r.id !== id && r.scope.status === 'applied' && (!ended || ended.at >= rec.startedAt));
+    const { verified, released } = readEndings(r.id);
+    return { r, ended: verified || released };
+  }).filter(({ r, ended }) => r.id !== id && r.scope.status === 'applied' && (!ended || Date.parse(ended.at) >= Date.parse(rec.startedAt)));
   const rows = [];
   for (const k of [...keys].sort()) {
-    const a = rec.baseline[k], b = now[k];
+    const a = hashAt(rec.baseline, k), b = hashAt(now, k);
     if (same(a, b)) continue;
     const kindOf = a === undefined ? '추가' : b === undefined ? '삭제' : '변경';
     let where;
     if (rec.scope.status === 'applied' && covers(rec.scope.entries, k)) where = 'own';
     else {
       const o = others.filter(({ r, ended }) => covers(r.scope.entries, k) &&
-        (!ended || (Object.hasOwn(ended.hashes || {}, k) && same(ended.hashes[k], now[k] ?? null))))
+        (!ended || same(hashAt(ended.hashes, k), b ?? null)))
         .map(({ r }) => r.id);
       where = o.length ? `other:${o.join(',')}` : 'unowned';
     }
@@ -290,17 +322,17 @@ function cmdVerify(id, note) {
 }
 
 function cmdStatus() {
-  const recs = allRecords();
+  const recs = allRecords().map((r) => ({ r, endings: readEndings(r.id) }));
   if (!recs.length) { out('예약 기록 없음'); return 0; }
   const now = scan();
   out('작업ID\t대상\t상태\t수정\t범위');
-  for (const r of recs) {
-    let st = stateOf(r);
+  for (const { r, endings } of recs) {
+    let st = recordState(r, endings);
     if (st === 'verified') {
-      const v = readJson(f(r.id, 'verified.json'));
+      const { hashes } = endings.verified;
       const current = ownedSnapshot(r, now);
-      const keys = new Set([...Object.keys(current), ...Object.keys(v?.hashes || {})]);
-      if (!v || [...keys].some((k) => !same(current[k], v.hashes[k]))) st = 'verified*(이후 변경됨)';
+      const keys = new Set([...Object.keys(current), ...Object.keys(hashes)]);
+      if ([...keys].some((k) => !same(hashAt(current, k), hashAt(hashes, k)))) st = 'verified*(이후 변경됨)';
     }
     const fix = r.attempt ? `${r.attempt}/${MAX_FIX} ←${r.fixOf}` : '-';
     const sc = r.scope.status === 'applied' ? r.scope.entries.map((e) => e.p + (e.dir ? '/' : '')).join(', ') || '(없음)' : '미적용';
@@ -313,15 +345,16 @@ function cmdStatus() {
 function main(argv) {
   const [cmd, ...a] = argv;
   if (cmd && cmd !== 'status') {
-    if (!a[0] || !/^[A-Za-z0-9._-]+$/.test(a[0]) || a[0] === '.' || a[0] === '..') throw new Refuse('작업ID는 영문·숫자·._- 조합이어야 합니다.', 1);
+    if (!validId(a[0])) throw new Refuse('작업ID는 영문·숫자·._- 조합이어야 합니다.', 1);
     const fixIndex = a.indexOf('--fix-of');
-    if (fixIndex >= 0 && (!/^[A-Za-z0-9._-]+$/.test(a[fixIndex + 1] || '') || ['.', '..'].includes(a[fixIndex + 1]))) throw new Refuse('--fix-of 작업ID가 올바르지 않습니다.', 1);
+    if (fixIndex >= 0 && !validId(a[fixIndex + 1])) throw new Refuse('--fix-of 작업ID가 올바르지 않습니다.', 1);
   }
   const need = (n, u) => { if (a.length < n) throw new Refuse(`사용법: scope.mjs ${u}`, 1); };
   switch (cmd) {
     case 'start': {
       need(3, 'start <작업ID> <대상> <지시문파일> [--fix-of <이전ID>]');
       const [id, target, file] = a;
+      if (!target) throw new Refuse('작업 대상이 필요합니다.', 1);
       const i = a.indexOf('--fix-of'); const fixOf = i >= 0 ? a[i + 1] : null;
       if (i >= 0 && !fixOf) throw new Refuse('--fix-of 뒤에 이전 작업ID가 필요합니다', 1);
       const body = fs.readFileSync(file, 'utf8');
@@ -340,8 +373,10 @@ function main(argv) {
       need(1, 'sent <작업ID> (task 스크립트 내부용)');
       const rec = load(a[0]);
       if (!rec || !fs.existsSync(f(rec.id, 'env'))) throw new Refuse('전송 기록이 있어야 확정할 수 있습니다.', 1);
+      readEndings(rec.id);
       if (rec.fixOf && !isDone(rec.fixOf)) {
         const old = load(rec.fixOf);
+        if (!old) throw new Refuse(`이전 예약 기록이 없습니다: ${rec.fixOf}`, 8);
         writeJson(f(rec.fixOf, 'released.json'), { at: new Date().toISOString(), reason: `superseded by ${rec.id}`, hashes: ownedSnapshot(old, scan()) });
       }
       return 0;
@@ -350,9 +385,9 @@ function main(argv) {
     case 'verify': need(1, 'verify <작업ID> [메모]'); return cmdVerify(a[0], a.slice(1).join(' '));
     case 'release': {
       need(2, 'release <작업ID> <사유>');
-      if (!load(a[0])) throw new Refuse(`예약 기록이 없습니다: ${a[0]}`, 1);
-      if (isDone(a[0])) throw new Refuse(`${a[0]} 는 이미 끝난 예약입니다.`);
       const rec = load(a[0]);
+      if (!rec) throw new Refuse(`예약 기록이 없습니다: ${a[0]}`, 1);
+      if (isDone(rec.id)) throw new Refuse(`${rec.id} 는 이미 끝난 예약입니다.`);
       writeJson(f(a[0], 'released.json'), { at: new Date().toISOString(), reason: a.slice(1).join(' '), hashes: ownedSnapshot(rec, scan()) });
       out(`해제: ${a[0]}`);
       return 0;

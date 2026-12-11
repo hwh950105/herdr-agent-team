@@ -10,14 +10,27 @@ import { parseScope, overlaps, scan } from './scope.mjs';
 
 const SCOPE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'scope.mjs');
 
+function runScope(root, args, nodeArgs = []) {
+  const stdout = path.join(root, '.hc/reports/scope.stdout');
+  const stderr = path.join(root, '.hc/reports/scope.stderr');
+  const outFd = fs.openSync(stdout, 'w');
+  try {
+    const errFd = fs.openSync(stderr, 'w');
+    try {
+      const r = spawnSync(process.execPath, [...nodeArgs, SCOPE, ...args], {
+        env: { ...process.env, HC_SCOPE_ROOT: root }, stdio: ['ignore', outFd, errFd],
+      });
+      if (r.error) throw r.error;
+      return { code: r.status, out: fs.readFileSync(stdout, 'utf8'), err: fs.readFileSync(stderr, 'utf8') };
+    } finally { fs.closeSync(errFd); }
+  } finally { fs.closeSync(outFd); }
+}
+
 function project() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'scope-test-'));
   for (const d of ['src', 'test', 'public', '.hc/tasks', '.hc/reports', '.hc/qa', '.hc/docs']) fs.mkdirSync(path.join(root, d), { recursive: true });
   for (const p of ['src/a.js', 'src/ab.js', 'test/a.test.js', 'public/index.html', '.hc/docs/lead.md', 'README.md']) fs.writeFileSync(path.join(root, p), p);
-  const run = (...args) => {
-    const r = spawnSync(process.execPath, [SCOPE, ...args], { env: { ...process.env, HC_SCOPE_ROOT: root }, encoding: 'utf8' });
-    return { code: r.status, out: r.stdout, err: r.stderr };
-  };
+  const run = (...args) => runScope(root, args);
   const body = (id, scopeLine) => { const p = path.join(root, '.hc/tasks', `${id}.body`); fs.writeFileSync(p, `목표: x\n담당 파일: ${scopeLine}\n완료 조건: y\n`); return p; };
   const start = (id, scopeLine, ...extra) => run('start', id, 't9', body(id, scopeLine), ...extra);
   const sent = (id) => {
@@ -334,6 +347,49 @@ test('손상된 소유 기록을 무시하고 겹치는 작업을 시작하지 �
     t.start('A', 'src/');
     t.write('.hc/tasks/A.scope.json', '{broken');
     assert.equal(t.start('B', 'src/').code, 8);
+    t.write('.hc/tasks/A.scope.json', JSON.stringify({ id: 'A', scope: { status: 'applied', entries: [] } }));
+    assert.equal(t.start('B', 'src/').code, 8);
+  } finally { t.cleanup(); }
+});
+
+test('깨진 검증·해제 기록은 예약을 닫지 않고 시작과 검사를 판정 불가로 끝낸다', () => {
+  const t = project();
+  try {
+    assert.equal(t.start('A', 'src/').code, 0);
+    for (const [suffix, contents] of [
+      ['verified', '{broken'],
+      ['released', JSON.stringify({ at: new Date().toISOString(), reason: '중단', hashes: [] })],
+    ]) {
+      const marker = `.hc/tasks/A.${suffix}.json`;
+      t.write(marker, contents);
+      for (const r of [t.start('B', 'src/'), t.run('check', 'A'), t.run('status')]) {
+        assert.equal(r.code, 8, r.out + r.err);
+        assert.ok(r.err.includes(`A.${suffix}.json`), r.err);
+      }
+      assert.equal(fs.existsSync(path.join(t.root, '.hc/tasks/B.scope.json')), false);
+      fs.renameSync(path.join(t.root, marker), path.join(t.root, `${marker}.fixture`));
+    }
+    assert.equal(t.start('B', 'src/').code, 6);
+  } finally { t.cleanup(); }
+});
+
+test('__proto__와 constructor 파일을 기준선과 종료 시점 해시에 보존한다', () => {
+  const t = project();
+  try {
+    t.write('__proto__', '변경 전');
+    assert.equal(t.start('B', 'src/').code, 0);
+    assert.equal(t.run('claim', 'A', '__proto__', 'constructor').code, 0);
+    t.write('__proto__', '변경 후');
+    t.write('constructor', '새 파일');
+    const check = t.run('check', 'A');
+    assert.equal(check.code, 0, check.out + check.err);
+    assert.match(check.out, /변경 __proto__  — 범위 안/);
+    assert.match(check.out, /추가 constructor  — 범위 안/);
+    assert.equal(t.run('release', 'A', '중단').code, 0);
+    const checkOther = t.run('check', 'B');
+    assert.equal(checkOther.code, 0, checkOther.out + checkOther.err);
+    assert.match(checkOther.out, /__proto__  — 다른 작업 범위\(A\)/);
+    assert.match(checkOther.out, /constructor  — 다른 작업 범위\(A\)/);
   } finally { t.cleanup(); }
 });
 
@@ -395,10 +451,7 @@ const target = ${JSON.stringify(target)}; const orig = fs.statSync; let n = 0;
 fs.statSync = (p, ...a) => { const s = orig(p, ...a); if (String(p) !== target) return s;
   return Object.assign(Object.create(Object.getPrototypeOf(s)), s, { mtimeMs: 10, ctimeMs: n++ }); };
 `);
-  const run = (...args) => {
-    const r = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, SCOPE, ...args], { env: { ...process.env, HC_SCOPE_ROOT: t.root }, encoding: 'utf8' });
-    return { code: r.status, out: r.stdout, err: r.stderr };
-  };
+  const run = (...args) => runScope(t.root, args, ['--import', pathToFileURL(preload).href]);
   const start = (id, scopeLine) => {
     const b = path.join(t.root, '.hc/tasks', `${id}.body`);
     fs.writeFileSync(b, `목표: x\n담당 파일: ${scopeLine}\n완료 조건: y\n`);

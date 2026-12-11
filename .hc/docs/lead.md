@@ -22,7 +22,8 @@
 
 ## 2. 기동
 
-- 위임 전에 기동 스크립트를 한 번 실행한다. 정상인 하위 터미널이 있으면 새로 띄우지 않고 폴더·역할·상태만 검사한다. 이상하면 경고 후 `exit 1`.
+- 위임 전에 기동 스크립트를 한 번 실행한다. 정상인 하위 터미널이 있으면 새로 띄우지 않고 폴더·역할·상태와 실행 인자(지금 `.hc/local.env`의 권한 모드, QA는 `--agent hc-qa`·QA 권한 파일)를 검사한다. 이상하면 경고 후 `exit 1`. 실행 인자가 다르면 자기가 띄운 터미널이므로 작업이 없을 때 `hc kill` 후 다시 실행한다.
+- 권한 파일(`.hc/claude-qa-settings.json`, `.hc/agy-settings.*.json`, `.claude/agents`, `.claude/skills`)이 커밋된 내용(HEAD)과 다르면 기동 스크립트가 멈춘다. 샌드박스 에이전트도 프로젝트 안 파일을 고칠 수 있어서, 몰래 넓힌 허용 목록이 다음 기동에 적용되지 않게 하려는 것이다. `git diff`로 누가 왜 바꿨는지 확인하고, 맞으면 커밋한 뒤 다시 실행한다. git 저장소가 아니거나 첫 커밋 전이면 검사하지 않는다.
   - macOS: `.hc/up.sh`
   - Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1`
 - 독립 검증이 필요하면 `--qa`를 붙인다(macOS `.hc/up.sh --qa`, Windows `up.ps1 --qa`, `--art`와 함께 써도 된다). `<접두사>-qa`가 Claude Code `--agent hc-qa --settings .hc/claude-qa-settings.json`으로 뜬다. QA 지시도 같은 작업 스크립트로 보내고 `담당 파일: 없음`(읽기·검사 전용)으로 쓴다. 판정은 보고 본문의 `판정:` 줄을 본다.
@@ -60,11 +61,11 @@ hc ls --json | ConvertFrom-Json | ForEach-Object terminals | Where-Object parent
 | 종료 코드 | 뜻과 처리 |
 |---|---|
 | `send`/`nudge` 0 | 보냄. 상대가 `working`이 됐거나 차례가 넘어간 것을 확인했다. Windows는 `blocked` 등으로 바뀐 경우도 0이며 `wait`가 4로 알린다(macOS는 이 경우 5) |
-| `send`/`nudge` 5 | 제출 확인 필요. macOS에서는 자동 Enter 없이 `hc read <대상> --lines 40`으로 상태와 입력란을 확인한다. Windows에서는 기존 Enter 재시도 후 이 코드를 반환한다 |
+| `send`/`nudge` 5 | 제출 확인 필요. macOS에서는 자동 Enter 없이 `hc read <대상> --lines 40`으로 상태와 입력란을 확인한다. Windows에서는 Enter를 최대 2번 다시 누른 뒤 이 코드를 반환한다. Enter 직전마다 창을 다시 보고, 승인·신뢰·업데이트 창이 있거나 화면을 못 읽으면 누르지 않는다. Windows도 이때 기록을 `PENDING=1`로 남기고 범위 예약 확정(`sent`)을 미룬다 |
 | `wait` 0 | 보고 있음. 보고 파일과 실제 변경 파일을 확인한다. 대상이 agy면 `task.sh`·`task.ps1`이 agy 로그로 센 명령·사람 승인 창·승인 창 없이 샌드박스 밖 실행 횟수(추정)를 함께 보여 준다(2·4·0 경로에서도 출력) |
 | `wait` 2 | 보고 누락. `nudge`로 다시 보낸다(같은 ID, 최대 2번). 그래도 없으면 화면을 읽고 사용자에게 알린다 |
 | `wait` 3 | 시간 초과. 아직 작업 중이며 완료가 아니다. 다시 `wait` |
-| `wait` 4 | 점검 필요. 승인·신뢰 창이거나 종료됐다(보고 파일이 있어도 대상이 `blocked`면 4). macOS는 제출 미확인 기록(`PENDING=1`)이나 보고 첫 줄의 형식·ID 불일치도 4다. 화면을 읽고 사용자에게 알린다 |
+| `wait` 4 | 점검 필요. 승인·신뢰 창이거나 종료됐다(보고 파일이 있어도 대상이 `blocked`면 4). 제출 미확인 기록(`PENDING=1`)도 4다(Windows는 대상의 차례가 시작됐으면 `wait`가 기록과 예약을 스스로 확정한다). macOS는 보고 첫 줄의 형식·ID 불일치도 4다. 화면을 읽고 사용자에게 알린다 |
 | 1 | 사용법·조회 오류, 화면에 권한·신뢰 창이 있어 보내지 않았음, 또는 macOS `send`의 "전송 여부 미확인"(기록은 `PENDING=1`로 남는다) |
 
 - 여러 단계 작업은 한 지시에 모든 단계를 적는다. 단계마다 판단이 필요하면 작업 ID를 나눠 보낸다.

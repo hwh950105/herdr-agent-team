@@ -385,8 +385,8 @@ function drawGitRoom(box, model) {
   const fileColor = (code) => (code === "??" ? "#94A3B8" : code.includes("U") ? "#F43F5E" : code.includes("D") ? "#EF4444" : code.includes("A") ? "#22C55E" : "#F59E0B");
   return panel
     .child(
-      h_flex().gap(6).items_center()
-        .child(div().flex_none().px(6).py(2).rounded(3).bg("#14532D").border(1).border_color("#22C55E").text_size(11).font_bold().text_color("#BBF7D0")
+      h_flex().w_full().gap(6).items_center()
+        .child(div().flex_initial().min_w(0).px(6).py(2).rounded(3).bg("#14532D").border(1).border_color("#22C55E").text_size(11).font_bold().text_color("#BBF7D0").truncate()
           .child(`${git.branch}${git.worktree ? " (worktree)" : ""}`))
         .child(div().flex_none().text_size(10).font_semibold().text_color(git.ahead || git.behind ? "#FBBF24" : "#94A3B8").child(sync)),
     )
@@ -544,9 +544,9 @@ function renderCompactList(model, { selected, theme, onSelect, onOpen }) {
           .border_color(isSel ? "#F8FAFC" : withAlpha(roleCol, "88"))
           .when(m.state === "OFFLINE", (el) => el.opacity(0.6))
           .hover((s) => s.bg(tc(theme, "hover", "#1E263D")))
-          .on_click((_e, cx) => {
-            if (isSel) onOpen?.(m.id, cx);
-            else onSelect?.(m.id, cx);
+          .on_click((e, cx) => {
+            onSelect?.(m.id, cx);
+            if ((e?.click_count ?? 1) >= 2) onOpen?.(m.id, cx);
           })
           .child(
             h_flex()
@@ -774,12 +774,13 @@ export function officeView(
 
       const slotW = Math.max(cardW, charW + 8, big ? 180 : 0);
       const slotH = charH + (bubbleEl ? (big ? 64 : 44) : 26);
+      const maxLeft = Math.max(box.x + 4, box.x + box.w - slotW - 4);
 
       memberEls.push(
         v_flex()
           .id(safeId("office-member-", m.id))
           .absolute()
-          .left(Math.max(box.x + 4, Math.round(cx - slotW / 2)))
+          .left(Math.min(maxLeft, Math.max(box.x + 4, Math.round(cx - slotW / 2))))
           .top(Math.max(box.y + 24, Math.round(cy - slotH * 0.62)))
           .w(slotW)
           .items_center()
@@ -820,7 +821,7 @@ export function officeView(
   const dummyX0 = srv.x + 12;
   const dummyX1 = Math.max(dummyX0, srv.x + srv.w - 72); // 이름표 폭만큼 남긴다
   const dummyBase = v_flex()
-    .id("office-dummy-pyeon")
+    .id("office-dummy-toto")
     .absolute()
     .left(dummyX0)
     .top(srv.y + Math.max(28, srv.h - dummyH - 34))

@@ -30,7 +30,7 @@ export function topView(
   const raised = tc(theme, "raised", "#1D2338");
   const hoverBg = tc(theme, "hover", "#26304D");
 
-  const isNarrow = typeof width === "number" && width > 0 && width < 680;
+  const isNarrow = typeof width === "number" && width > 0 && width < 900;
   const projectName =
     model?.project?.name ||
     (model?.ok === false
@@ -80,7 +80,7 @@ export function topView(
         h_flex()
           .flex_none()
           .px(6)
-          .py(2)
+          .py(st === "BLOCKED" ? 1 : 2)
           .gap(4)
           .items_center()
           .rounded(4)
@@ -220,7 +220,7 @@ export function topView(
   return h_flex()
     .id("top-root")
     .w_full()
-    .h(36)
+    .h_full()
     .px(10)
     .gap(8)
     .items_center()

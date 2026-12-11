@@ -26,6 +26,24 @@ function findNode(node, id) {
   return null;
 }
 
+// tick()용 경량 조회: buildModel 전체를 돌리지 않고 model.js와 같은 규칙으로 활성 공간 리더의 cwd만 찾는다.
+function activeProjectDir() {
+  const active = (spaces() ?? []).find((s) => s.active) ?? null;
+  const spaceId = active?.id ?? null;
+  if (spaceId == null) return null;
+  const all = terminals() ?? [];
+  const liveChildCount = new Map();
+  for (const t of all) {
+    if (t.state === "live" && t.parent != null && t.parent !== t.address) {
+      liveChildCount.set(t.parent, (liveChildCount.get(t.parent) ?? 0) + 1);
+    }
+  }
+  const lead = all
+    .filter((t) => t.labels?.["herdr.space"] === spaceId && t.state === "live" && t.status)
+    .sort((a, b) => (liveChildCount.get(b.address) ?? 0) - (liveChildCount.get(a.address) ?? 0) || (b.status_ms ?? 0) - (a.status_ms ?? 0))[0];
+  return lead?.foreground?.cwd || lead?.cwd || null;
+}
+
 // 화면이 보는 모델: 터미널만으로 한 번 만들고, 같은 프로젝트의 feed가 있으면 그것까지 넣어 다시 만든다.
 export function currentModel() {
   const roles = shared(K.roles) ?? FALLBACK_ROLES;
@@ -62,22 +80,19 @@ export default class AgentHq extends View {
     this.size = null;
     this.hot = false;
     this.ticks = 0;
-    this.selectedCommit = null;
-    this.commitDetails = {};
-    this.loadingCommit = null;
-    this.selectedWorkingFile = null;
-    this.workingFileDiffs = {};
-    this.loadingWorkingFile = null;
+    this.resetGitState(null);
     if (p.loader) {
       cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "toggle") this.toggleView(); if (c === "refresh") this.dirty = true; if (c === "animate") this.toggleAnimate(); cx.notify(); } });
       if (!checking()) this.startLoader(cx);
     }
     // 시간이 지나면 바뀌는 상태(소통 중 20초, 연결선 60초, 완료 10분)만 다시 그린다. 움직임은 .loop()가 맡는다.
-    cx.timer.every(5000, (cx) => {
-      if (window()?.visible === false) return;
-      this.ticks++;
-      if (this.hot || this.ticks % 6 === 0) cx.notify();
-    });
+    if (!checking()) {
+      cx.timer.every(5000, (cx) => {
+        if (window()?.visible === false) return;
+        this.ticks++;
+        if (this.hot || this.ticks % 6 === 0) cx.notify();
+      });
+    }
   }
 
   startLoader(cx) {
@@ -100,7 +115,7 @@ export default class AgentHq extends View {
   tick(cx) {
     if (window()?.visible === false) return; // 숨긴 창: 감시 신호는 dirty로 남겨 두고 돌아오면 한 번 읽는다.
     let dir = null;
-    try { dir = currentModel().project?.dir ?? null; } catch { dir = null; }
+    try { dir = activeProjectDir(); } catch { dir = null; }
     const now = Date.now();
     if (norm(dir) !== norm(this.dir)) { this.dir = dir; this.dirty = true; this.watch(cx, dir); }
     else if (dir && this.watchDir == null && now - (this.watchFailedAt ?? 0) > POLL_MS) this.watch(cx, dir);
@@ -172,33 +187,47 @@ export default class AgentHq extends View {
     this.selectView(this.currentView() === "office" ? "dev" : "office");
   }
 
+  resetGitState(dir) {
+    this.gitDir = dir ?? null;
+    this.selectedCommit = null;
+    this.commitDetails = {};
+    this.loadingCommit = null;
+    this.selectedWorkingFile = null;
+    this.workingFileDiffs = {};
+    this.loadingWorkingFile = null;
+  }
+
   loadCommitDetail(hash, dir, cx) {
     if (!hash || hash === "__working__" || !dir) return;
     if (this.commitDetails[hash] || this.loadingCommit === hash) return;
+    const reqDir = norm(dir);
     this.loadingCommit = hash;
     cx.spawn(async (cx) => {
+      let result;
       try {
         const r = await exec(
           "git",
-          ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "show", "--stat", "--patch", "--format=", hash],
+          ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "show", "--no-ext-diff", "--no-textconv", "--stat", "--patch", "--format=", hash],
           { cwd: dir, timeout: 10000 },
         );
         if (r.code !== 0) {
-          this.commitDetails[hash] = { error: `커밋 상세를 읽지 못했습니다 (종료 코드 ${r.code}).` };
+          result = { error: `커밋 상세를 읽지 못했습니다 (종료 코드 ${r.code}).` };
         } else {
           const allLines = String(r.stdout ?? "").split(/\r?\n/);
           const diffIdx = allLines.findIndex((l) => l.startsWith("diff --git "));
           const statLines = (diffIdx >= 0 ? allLines.slice(0, diffIdx) : allLines).filter((l) => l.trim());
           const rawPatch = diffIdx >= 0 ? allLines.slice(diffIdx) : [];
-          this.commitDetails[hash] = {
+          result = {
             statLines: statLines.slice(0, 40),
             patchLines: rawPatch.slice(0, 120),
             truncated: rawPatch.length > 120,
           };
         }
       } catch (e) {
-        this.commitDetails[hash] = { error: `git show 실행 실패: ${String(e?.message ?? e).slice(0, 120)}` };
+        result = { error: `git show 실행 실패: ${String(e?.message ?? e).slice(0, 120)}` };
       }
+      if (norm(this.gitDir) !== reqDir) return; // 읽는 사이 프로젝트가 바뀌었다: 결과를 버린다.
+      this.commitDetails[hash] = result;
       if (this.loadingCommit === hash) this.loadingCommit = null;
       cx.notify();
     });
@@ -208,17 +237,19 @@ export default class AgentHq extends View {
     const filePath = fileInfo?.filePath;
     if (!filePath || !dir) return;
     if (this.loadingWorkingFile === filePath) return;
+    const reqDir = norm(dir);
     this.loadingWorkingFile = filePath;
     cx.spawn(async (cx) => {
+      let result;
       try {
         if (fileInfo.code === "??") {
           const base = String(dir).replace(/[\\/]+$/, "");
           const text = await readTextFile(`${base}/${filePath}`);
           if (text == null) {
-            this.workingFileDiffs[filePath] = { error: "새 파일 내용을 읽을 수 없습니다(폴더이거나 바이너리일 수 있음)." };
+            result = { error: "새 파일 내용을 읽을 수 없습니다(폴더이거나 바이너리일 수 있음)." };
           } else {
             const raw = String(text).split(/\r?\n/);
-            this.workingFileDiffs[filePath] = {
+            result = {
               note: `새 파일 미리보기${raw.length > 120 ? ` (앞 120줄 / 전체 ${raw.length}줄)` : ` (${raw.length}줄)`}`,
               lines: raw.slice(0, 120).map((l) => `+ ${l}`),
             };
@@ -226,30 +257,32 @@ export default class AgentHq extends View {
         } else {
           let r = await exec(
             "git",
-            ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "diff", "HEAD", "--", filePath],
+            ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "HEAD", "--", filePath],
             { cwd: dir, timeout: 10000 },
           );
           if (r.code !== 0) {
             r = await exec(
               "git",
-              ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "diff", "--", filePath],
+              ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "--", filePath],
               { cwd: dir, timeout: 10000 },
             );
           }
           if (r.code !== 0) {
-            this.workingFileDiffs[filePath] = { error: `git diff 실행 실패 (종료 코드 ${r.code}).` };
+            result = { error: `git diff 실행 실패 (종료 코드 ${r.code}).` };
           } else {
             const raw = String(r.stdout ?? "").split(/\r?\n/);
             const clean = raw.length === 1 && raw[0] === "" ? [] : raw;
-            this.workingFileDiffs[filePath] = {
+            result = {
               note: clean.length > 120 ? `변경 내용 (앞 120줄 / 전체 ${clean.length}줄)` : null,
               lines: clean.slice(0, 120),
             };
           }
         }
       } catch (e) {
-        this.workingFileDiffs[filePath] = { error: `변경 사항 읽기 실패: ${String(e?.message ?? e).slice(0, 120)}` };
+        result = { error: `변경 사항 읽기 실패: ${String(e?.message ?? e).slice(0, 120)}` };
       }
+      if (norm(this.gitDir) !== reqDir) return; // 읽는 사이 프로젝트가 바뀌었다: 결과를 버린다.
+      this.workingFileDiffs[filePath] = result;
       if (this.loadingWorkingFile === filePath) this.loadingWorkingFile = null;
       cx.notify();
     });
@@ -293,10 +326,17 @@ export default class AgentHq extends View {
       } else if (this.view === "panel") {
         body = panelView(model, { width: size.width, height: size.height, selected, theme: t, onSelect, onOpen });
       } else if (this.view === "git") {
+        const projectDir = model.project?.dir ?? null;
+        if (norm(projectDir) !== norm(this.gitDir)) {
+          this.resetGitState(projectDir);
+        }
         const commits = Array.isArray(model.git?.commits) ? model.git.commits : [];
-        const activeCommit = this.selectedCommit ?? commits[0]?.hash ?? null;
-        if (!checking() && activeCommit && activeCommit !== "__working__" && model.project?.dir && !this.commitDetails[activeCommit] && this.loadingCommit !== activeCommit) {
-          this.loadCommitDetail(activeCommit, model.project.dir, cx);
+        const hasSelected =
+          this.selectedCommit === "__working__" ||
+          (this.selectedCommit != null && commits.some((c) => c.hash === this.selectedCommit));
+        const activeCommit = hasSelected ? this.selectedCommit : (commits[0]?.hash ?? null);
+        if (!checking() && activeCommit && activeCommit !== "__working__" && projectDir && !this.commitDetails[activeCommit] && this.loadingCommit !== activeCommit) {
+          this.loadCommitDetail(activeCommit, projectDir, cx);
         }
         body = gitView(model, {
           width: size.width,

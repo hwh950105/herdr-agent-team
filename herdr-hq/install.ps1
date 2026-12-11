@@ -35,22 +35,50 @@ function Switch-Layout([string]$name) {
   Start-Sleep -Milliseconds 800
   return (Get-ShownLayout) -eq $name
 }
-# 이번 실행이 옮긴 파일만 되돌린다.
-$moved = @()
+# 이동 또는 게시가 끝난 항목만 기록한다.
+$changes = @()
 function Save-Existing {
   foreach ($t in $targets) {
     if (Test-Path -LiteralPath $t.To) {
       New-Item -ItemType Directory -Force -Path $backup | Out-Null
       $dest = Join-Path $backup (Split-Path $t.To -Leaf)
       Move-Item -LiteralPath $t.To -Destination $dest
-      $script:moved += @{ From = $dest; To = $t.To }
+      $script:changes += @{ From = $dest; To = $t.To }
     }
   }
 }
+function Install-Target($target) {
+  # 디렉터리 복사가 중간에 실패해도 설치 경로에 일부만 남지 않게 한다.
+  $stage = Join-Path (Split-Path $target.To -Parent) ('.agent-hq-stage-' + [guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $stage | Out-Null
+  try {
+    $item = Join-Path $stage (Split-Path $target.To -Leaf)
+    Copy-Item -LiteralPath $target.From -Destination $item -Recurse
+    if (Test-Path -LiteralPath $target.To) { throw "설치 경로에 이미 파일이 있습니다: $($target.To)" }
+    Move-Item -LiteralPath $item -Destination $target.To
+    $script:changes += @{ From = $null; To = $target.To }
+  } finally {
+    try { Remove-Item -LiteralPath $stage -Recurse -Force }
+    catch { Write-Warning "임시 복사본을 정리하지 못했습니다: $stage ($($_.Exception.Message))" }
+  }
+}
 function Restore-Existing {
-  foreach ($t in $targets) { if (Test-Path -LiteralPath $t.To) { Remove-Item -LiteralPath $t.To -Recurse -Force } }  # 이번 실행이 복사한 새 파일
-  foreach ($m in $script:moved) { Move-Item -LiteralPath $m.From -Destination $m.To }
-  "이전 설치본을 원래 자리로 되돌렸습니다."
+  $restored = $true
+  for ($i = $script:changes.Count - 1; $i -ge 0; $i--) {
+    $change = $script:changes[$i]
+    try {
+      if ($change.From) {
+        if (Test-Path -LiteralPath $change.To) { throw "복구할 위치가 이미 사용 중입니다: $($change.To)" }
+        Move-Item -LiteralPath $change.From -Destination $change.To
+      } elseif (Test-Path -LiteralPath $change.To) {
+        Remove-Item -LiteralPath $change.To -Recurse -Force
+      }
+    } catch {
+      $restored = $false
+      Write-Warning "복구 실패: $($change.To) ($($_.Exception.Message)). 백업 폴더: $backup"
+    }
+  }
+  if ($restored -and $script:changes.Count) { "이전 설치본을 원래 자리로 되돌렸습니다." }
 }
 
 if ($Uninstall) {
@@ -59,7 +87,8 @@ if ($Uninstall) {
     if (-not (Switch-Layout 'main')) { throw "main 레이아웃으로 전환하지 못해 제거를 멈췄습니다(파일은 그대로). ctrl-shift-l로 바꾼 뒤 다시 실행하세요." }
     "화면을 main 레이아웃으로 바꿨습니다."
   }
-  Save-Existing
+  try { Save-Existing }
+  catch { Write-Warning "제거 백업 실패: $($_.Exception.Message)"; Restore-Existing; exit 1 }
   "제거함: 파일은 $backup 로 옮겼습니다(삭제하지 않음)."
   exit 0
 }
@@ -74,20 +103,29 @@ if ($herdr) {
   if ($r.Code -ne 0) { Write-Warning "원본 검사 실패: 설치하지 않았습니다(기존 설치본 그대로)."; exit 1 }
 }
 
-Save-Existing
+try { Save-Existing }
+catch { Write-Warning "설치 백업 실패: $($_.Exception.Message)"; Restore-Existing; exit 1 }
+$moved = $changes.Count
 try {
-  foreach ($t in $targets) { if (Test-Path -LiteralPath $t.From) { Copy-Item -LiteralPath $t.From -Destination $t.To -Recurse } }
+  foreach ($t in $targets) { if (Test-Path -LiteralPath $t.From) { Install-Target $t } }
 } catch {
   Write-Warning "복사 실패: $($_.Exception.Message)"; Restore-Existing; exit 1
 }
-if ($moved.Count) { "이전 설치본 백업: $backup" }
+if ($moved) { "이전 설치본 백업: $backup" }
 "설치: $appHome\layouts\agent-hq.json, $appHome\mods\agent-hq"
 
 if (-not $herdr) { Write-Warning "herdr-app 명령이 없어 검사·전환을 건너뜁니다."; exit 0 }
-$r = Invoke-Herdr "check `"$(Join-Path $appHome 'mods\agent-hq')`""
-$err = Join-Path $appHome 'layouts\agent-hq.error'
-if ($r.Code -ne 0 -or (Test-Path -LiteralPath $err)) {
-  $r.Text; if (Test-Path -LiteralPath $err) { Get-Content -LiteralPath $err -Encoding UTF8 }
+try {
+  $r = Invoke-Herdr "check `"$(Join-Path $appHome 'mods\agent-hq')`""
+  $err = Join-Path $appHome 'layouts\agent-hq.error'
+  $invalidInstall = $r.Code -ne 0 -or (Test-Path -LiteralPath $err)
+  if ($invalidInstall) {
+    $r.Text; if (Test-Path -LiteralPath $err) { Get-Content -LiteralPath $err -Encoding UTF8 }
+  }
+} catch {
+  Write-Warning "설치본 검사 실패: $($_.Exception.Message)"; Restore-Existing; exit 1
+}
+if ($invalidInstall) {
   Write-Warning "설치본 검사 실패."; Restore-Existing; exit 1
 }
 "검사 통과."

@@ -97,10 +97,11 @@ function renderMemberDetail(member, model, { theme, onOpen }) {
     .items_center()
     .justify_between()
     .gap(8)
+    .flex_wrap()
     .child(
       h_flex()
         .flex_1()
-        .min_w(0)
+        .min_w(100)
         .items_center()
         .gap(8)
         .child(div().w(10).h(10).rounded(5).bg(roleCol).flex_none())
@@ -179,11 +180,15 @@ function renderMemberDetail(member, model, { theme, onOpen }) {
             .items_center()
             .justify_between()
             .gap(6)
+            .flex_wrap()
             .child(
               div()
+                .flex_1()
+                .min_w(100)
                 .text_size(11)
                 .font_semibold()
                 .text_color(fg)
+                .truncate()
                 .child(`현재 작업 · ${tk.id}`),
             )
             .child(
@@ -303,14 +308,16 @@ function renderTasksSection(model, memberMap, { theme, onSelect }) {
           .items_center()
           .justify_between()
           .gap(6)
+          .flex_wrap()
           .child(
             h_flex()
               .flex_1()
-              .min_w(0)
+              .min_w(100)
               .items_center()
               .gap(6)
               .child(
                 div()
+                  .flex_none()
                   .text_size(11)
                   .font_semibold()
                   .text_color(fg)

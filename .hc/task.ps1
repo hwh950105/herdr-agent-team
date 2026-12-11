@@ -30,7 +30,7 @@ function Get-Footer([string]$Id) {
 1) 보고 본문을 $Rp 파일에 UTF-8로 쓴다. 첫 줄은 [hc-report] id=$Id status=done|failed|blocked
    이어서 요약 / 변경 파일 / 검증(실행한 명령과 결과, 미검증 항목 포함) / 남은 위험.
 2) 셸에서 실행: hc send $Me '[hc-report] id=$Id status=<상태> 요약: <한 줄> 상세: .hc/reports/$Id.md'
-   요약 한 줄에는 ; | & 기호와 실행한 명령을 쓰지 않는다(명령은 1)의 파일에만 적는다. 보고가 권한 확인에 걸리지 않게 한다).
+   요약 한 줄에는 ; | & $ `` ' 기호와 실행한 명령을 쓰지 않는다(명령은 1)의 파일에만 적는다. 보고가 권한 확인에 걸리거나 셸에서 실행되지 않게 한다).
 - 단계가 여러 개면 모든 단계를 끝낸 뒤 한 번만 보고한다. 단계 사이에서 차례를 끝내지 않는다.
 - 끝까지 못 하면(막힘·실패·범위 밖·질문) 그 시점까지의 결과로 status=blocked 또는 failed 보고를 한다.
 - 보고 없이 차례를 끝내지 않는다. 읽기 전용 지시에서도 2)는 실행한다. hc send 가 실패하면 1)의 파일은 그대로 두고 화면에 [hc-report] 전송 실패 라고 쓴다.
@@ -60,6 +60,9 @@ function Confirm-Submitted([string]$Target, [int]$Before) {
       Start-Sleep -Milliseconds 700
     }
     if ($Try -lt 2) {
+      # Enter 직전에 창을 다시 본다. 승인·신뢰·업데이트 창이면(또는 화면을 못 읽으면) 누르지 않고 미제출로 둔다.
+      $Dlg = Find-Dialog $Target
+      if ($Dlg) { [Console]::Error.WriteLine("알림: $Target 화면에 '$Dlg' 창이 있어 Enter를 누르지 않습니다."); return $false }
       [Console]::Error.WriteLine("알림: $Target 이(가) 지시를 시작하지 않아 Enter를 다시 누릅니다 ($($Try + 1)/2)")
       $null = Invoke-Hc @('keys', $Target, 'enter')
     }
@@ -74,8 +77,27 @@ function Read-Env([string]$Id) {
   foreach ($L in Get-Content -LiteralPath $F) { $i = $L.IndexOf('='); if ($i -gt 0) { $H[$L.Substring(0, $i)] = $L.Substring($i + 1) } }
   return $H
 }
-function Write-Env([string]$Id, [string]$Target, [int]$Turn, [int]$Nudges) {
-  [IO.File]::WriteAllText((Join-Path $Tasks "$Id.env"), "TARGET=$Target`nTURN=$Turn`nNUDGES=$Nudges`n", $Utf8)
+# PENDING=1: 보냈지만 제출(차례 시작)을 확인하지 못함. BEFORE는 보내기 직전 차례 번호로, 나중에 시작 여부를 판정한다.
+function Write-Env([string]$Id, [string]$Target, [int]$Turn, [int]$Nudges, [int]$Pending = 0, [int]$Before = -1) {
+  $Text = "TARGET=$Target`nTURN=$Turn`nNUDGES=$Nudges`n"
+  if ($Pending) { $Text += "PENDING=1`nBEFORE=$Before`n" }
+  [IO.File]::WriteAllText((Join-Path $Tasks "$Id.env"), $Text, $Utf8)
+}
+# 제출 미확인 기록을 다시 판정한다. 차례가 시작됐으면 기록을 확정하고(예약 sent 포함) $true.
+function Resolve-Pending([string]$Id, [hashtable]$E) {
+  if ($E['PENDING'] -ne '1') { return $true }
+  $T = $E['TARGET']; $Before = [int]$E['BEFORE']
+  $D = Get-Terminal $T
+  if ($null -eq $D) { return $false }
+  $Cur = Get-Field $D 'turn'; $Cur = if ($null -eq $Cur) { 0 } else { [int]$Cur }
+  if ("$(Get-Field $D 'status.state')" -ne 'working' -and $Cur -le $Before) { return $false }
+  Write-Env $Id $T ([int]$E['TURN']) ([int]$E['NUDGES'])
+  if (Test-Path -LiteralPath (Join-Path $Tasks "$Id.scope.json")) {
+    $null = Invoke-Node @((Join-Path $PSScriptRoot 'scope.mjs'), 'sent', $Id)
+    if ($LASTEXITCODE -ne 0) { Write-Output '제출은 확인했지만 예약 확정에 실패했습니다. 기록과 화면을 확인하세요.'; exit $LASTEXITCODE }
+  }
+  $E.Remove('PENDING')
+  return $true
 }
 # node 실행: stdout 줄을 돌려주고 stderr 는 그대로 화면에 낸다. $LASTEXITCODE 는 node 의 종료 코드.
 # (PowerShell 5.1 은 Stop 모드에서 외부 프로그램의 stderr 를 오류로 바꿔 멈추므로 잠시 Continue 로 둔다.)
@@ -165,16 +187,16 @@ switch ($Cmd) {
     $Msg = "[hc-task] id=$Id from=$Me`n$Body`n$(Get-Footer $Id)"
     [IO.File]::WriteAllText((Join-Path $Tasks "$Id.md"), $Msg, $Utf8)   # 원문 보관: 다시 보낼 때 상대가 다시 읽을 수 있게
     $Before = Get-Field (Get-Terminal $T) 'turn'; $Before = if ($null -eq $Before) { 0 } else { [int]$Before }
+    # 보내기 전에 '미확인' 기록부터 남긴다. 전송 도중 끊겨도 같은 ID를 다시 쓰지 못하게.
+    Write-Env $Id $T -1 0 1 $Before
     $Turn = Send-Msg $T $Msg
-    Write-Env $Id $T $Turn 0
-    if (Test-Path -LiteralPath (Join-Path $Tasks "$Id.scope.json")) {
-      $null = Invoke-Node @($Scope, 'sent', $Id)
-      if ($LASTEXITCODE -ne 0) { Write-Output '전송은 시도됐으나 예약 확정에 실패했습니다. 중복 전송하지 말고 기록과 화면을 확인하세요.'; exit $LASTEXITCODE }
-    }
+    Write-Env $Id $T $Turn 0 1 $Before
     if (-not (Confirm-Submitted $T $Before)) {
-      Write-Output "미제출: $T 에 본문은 보냈지만 차례가 시작되지 않았습니다. hc read $T --lines 40 으로 입력란을 확인하세요."
+      Write-Output "미제출: $T 에 본문은 보냈지만 차례가 시작되지 않았습니다(기록 PENDING=1, 예약 확정 보류). hc read $T --lines 40 으로 입력란을 확인하세요. 시작된 뒤 task.ps1 wait $Id 가 기록을 확정합니다. 미실행이 확실하면 task.ps1 release $Id 미전송 후 새 ID로 보내세요."
       exit 5
     }
+    # 제출이 확인된 뒤에만 기록과 예약을 확정한다(수정 재지시면 직전 예약도 이때 풀린다).
+    $null = Resolve-Pending $Id (Read-Env $Id)
     Write-Output "보냄: $T id=$Id (turn=$Turn). 기다리기: task.ps1 wait $Id"
     exit 0
   }
@@ -185,6 +207,10 @@ switch ($Cmd) {
     $E = Read-Env $Id
     $T = $E['TARGET']; $Turn = if ($E['TURN']) { [int]$E['TURN'] } else { -1 }
     $Rp = Join-Path $Reports "$Id.md"
+    if (-not (Resolve-Pending $Id $E)) {
+      Write-Output "점검 필요: $Id 는 제출 미확인 기록(PENDING=1)입니다. hc read $T --lines 40 으로 입력란·창을 확인하세요. 시작되면 다시 wait, 미실행이 확실하면 task.ps1 release $Id 미전송 후 새 ID로 보내세요."
+      exit 4
+    }
     $Deadline = (Get-Date).AddSeconds($Limit)
     while ($true) {
       if (Test-Report $Rp) {
@@ -204,7 +230,13 @@ switch ($Cmd) {
       else { Start-Sleep -Seconds 2 }   # 아직 지시를 받기 전(차례가 넘어가기 전)
     }
     if (Test-Report $Rp) {
-      Write-Output "보고 있음: $(Get-Content -LiteralPath $Rp -TotalCount 1 -Encoding UTF8)"
+      $First = "$(Get-Content -LiteralPath $Rp -TotalCount 1 -Encoding UTF8)".TrimStart([char]0xFEFF).Trim()
+      if ($First -notmatch ('^\[hc-report\] id=' + [regex]::Escape($Id) + ' status=(done|failed|blocked)(\s|$)')) {
+        Write-Output "점검 필요: $Rp 첫 줄이 보고 형식이 아니거나 ID가 다릅니다: $First"
+        Write-Output "→ 상대가 아직 쓰는 중이거나 형식을 틀렸습니다. 파일을 열어 보고, 고쳐질 때까지 nudge 로 다시 보내지 마세요."
+        exit 4
+      }
+      Write-Output "보고 있음: $First"
       Write-Output "파일: $Rp"
       Show-AgyLogSummary $Id $T
       # P8: 보고 파일을 쓴 뒤 보고 명령 승인 창 등에서 멈춘 경우를 구분한다.
@@ -227,6 +259,7 @@ switch ($Cmd) {
     $Id = $A[1]; Test-Id $Id
     $E = Read-Env $Id
     $T = $E['TARGET']; $N = if ($E['NUDGES']) { [int]$E['NUDGES'] } else { 0 }
+    if (-not (Resolve-Pending $Id $E)) { Fail "$Id 는 제출 미확인 기록(PENDING=1)이라 다시 보내지 않습니다. hc read $T --lines 40 으로 확인하세요" }
     $Rp = Join-Path $Reports "$Id.md"
     if (Test-Report $Rp) { Fail "이미 보고 파일이 있습니다: $Rp" }
     if ($N -ge 2) { Fail "이미 2번 다시 보냈습니다. 화면을 확인하고 사용자에게 알리세요 (hc read $T --lines 100)" }

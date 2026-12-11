@@ -90,6 +90,31 @@ function Select-Name([string]$Base) {
   return $Name
 }
 
+# 띄울 때의 실행 인자(hc가 기록한 argv)가 지금 설정의 권한 모드와 맞는지 본다. 틀리면 이유 문자열, 맞으면 $null.
+# 예: 우회 모드로 띄운 Codex를 설정만 sandbox로 바꾼 뒤 재사용하는 경우를 막는다. up.sh와 같은 규칙.
+function Test-LaunchArgs($D, [string]$Role) {
+  $Av = @(Get-Field $D 'argv' | ForEach-Object { "$_" })
+  if ($Av.Count -eq 0) { return '실행 인자를 읽지 못함' }
+  $Has = { param($X) $Av -ccontains $X }
+  switch ($Role) {
+    'codex' {
+      $Bypass = & $Has '--dangerously-bypass-approvals-and-sandbox'
+      if ($CodexMode -eq 'bypass' -and -not $Bypass) { return 'CODEX_MODE=bypass인데 우회 인자 없이 떠 있음' }
+      if ($CodexMode -ne 'bypass' -and ($Bypass -or -not (& $Has 'workspace-write'))) { return 'sandbox 설정인데 샌드박스 인자(-s workspace-write)로 떠 있지 않음' }
+    }
+    'agy' {
+      $Bypass = & $Has '--dangerously-skip-permissions'
+      if (($AgyMode -eq 'bypass') -ne [bool]$Bypass) { return "AGY_MODE=$AgyMode 와 실행 인자의 우회 여부가 다름" }
+      if (-not (& $Has '--settings')) { return '허용 목록(--settings) 없이 떠 있음' }
+    }
+    'claude' {
+      $i = [Array]::IndexOf($Av, '--settings')
+      if (-not (& $Has 'hc-qa') -or $i -lt 0 -or $i + 1 -ge $Av.Count -or $Av[$i + 1] -notmatch 'claude-qa-settings\.json$') { return 'QA 에이전트(--agent hc-qa)·QA 권한 파일(--settings)로 떠 있지 않음' }
+      if ((& $Has '--dangerously-skip-permissions') -or (& $Has '--permission-mode')) { return 'QA가 권한 우회·모드 변경 인자로 떠 있음' }
+    }
+  }
+  return $null
+}
 function Test-Terminal([string]$Target, [string]$Role, [string]$Reason) {
   $D = Get-Terminal $Target
   if ($null -eq $D) { [Console]::Error.WriteLine("경고: $Target 조회 실패 ($Reason)"); return $false }
@@ -111,6 +136,11 @@ function Test-Terminal([string]$Target, [string]$Role, [string]$Reason) {
   $RoleOk = ($App -eq $Want) -or (-not $App -and $FgRole)
   if ($State -ne 'live' -or -not $Cwd -or $Cwd -ine $Root -or -not $RoleOk) {
     [Console]::Error.WriteLine("경고: $Target 재사용·준비 조건 불일치 ($Reason; $Summary).$Hint hc read $Target --lines 60 으로 확인하세요.")
+    return $false
+  }
+  $ArgErr = Test-LaunchArgs $D $Role
+  if ($ArgErr) {
+    [Console]::Error.WriteLine("경고: $Target 실행 인자가 지금 권한 설정과 다릅니다 ($Reason; $ArgErr). 자기가 띄운 터미널이면 작업이 없을 때 hc kill $Target 후 다시 실행하세요.")
     return $false
   }
   # 샌드박스 모드인데 첫 실행 권한 창 등에서 Full Access가 골라지면 인자(-s workspace-write)와 달리 제한 없이 돈다.
@@ -150,6 +180,20 @@ function Test-Terminal([string]$Target, [string]$Role, [string]$Reason) {
       return $false
     }
   }
+}
+
+# 권한 파일이 커밋된 내용과 다르면 띄우지 않는다. 샌드박스 에이전트도 프로젝트 안 파일은 고칠 수 있어서,
+# 몰래 넓힌 허용 목록이 다음 기동에 적용되는 것을 막는다. git 저장소가 아니거나 git이 없으면 검사하지 않는다.
+$PermFiles = @('.hc/claude-qa-settings.json', '.hc/agy-settings.mac.json', '.hc/agy-settings.win.json', '.claude/agents', '.claude/skills')
+if (Get-Command git -ErrorAction SilentlyContinue) {
+  $Prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try {
+    $null = & git -C $Root rev-parse --verify -q HEAD 2>$null
+    if ($LASTEXITCODE -eq 0) {
+      $Changed = @(& git -C $Root diff --name-only HEAD -- @PermFiles 2>$null | Where-Object { $_ })
+      if ($Changed.Count -gt 0) { Fail "권한 파일이 커밋된 내용과 다릅니다: $($Changed -join ', '). 누가 왜 바꿨는지 git diff 로 확인하고, 맞으면 커밋한 뒤 다시 실행하세요." }
+    }
+  } finally { $ErrorActionPreference = $Prev }
 }
 
 # 기존 자식에 문제가 있으면 어느 역할도 새로 띄우지 않는다.
