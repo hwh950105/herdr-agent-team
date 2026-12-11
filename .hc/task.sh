@@ -103,7 +103,7 @@ cmd_send() {
   local fixof=""
   if [ $# -eq 4 ] && [ "$3" = "--fix-of" ]; then fixof=$4; check_id "$fixof"
   elif [ $# -ne 2 ]; then die "사용법: task.sh send <대상> <작업ID> [--fix-of <이전작업ID>] < 지시문본문"; fi
-  local t=$1 id=$2 body s msg head name data
+  local t=$1 id=$2 body s msg head name data role k
   check_id "$id"
   [ ! -e "$TASKS/$id.env" ] && [ ! -e "$REPORTS/$id.md" ] || die "이미 쓴 작업ID입니다: $id (새 작업ID를 쓰세요)"
   body=$(cat)
@@ -135,6 +135,15 @@ cmd_send() {
   case "$t $name" in
     *-art|*-art" "*|*-art-*) body=$(printf '[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.\n%s' "$body") ;;
   esac
+  # 봇별 지침(.hc/roles/<봇>.md)이 있으면 먼저 읽게 한다. art 를 codex·agy 보다 먼저 판정한다.
+  role=""
+  for k in art-codex art-agy codex agy qa; do
+    case "$t" in *-"$k") role=$k; break ;; esac
+    case "$name" in *-"$k") role=$k; break ;; esac
+  done
+  if [ -n "$role" ] && [ -f "$ROOT/.hc/roles/$role.md" ]; then
+    body=$(printf '[봇 지침] 시작 전에 %s 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).\n%s' "$ROOT/.hc/roles/$role.md" "$body")
+  fi
   # 브라우저 지시는 규칙 문서를 먼저 읽게 한다(AGENTS.md에는 요약만 있다).
   if grep -q -E '^[[:space:]]*브라우저:[[:space:]]*필요' <<<"$body"; then
     body=$(printf '[브라우저 검증] 시작 전에 %s 를 끝까지 읽고 그 규칙을 따른다.\n%s' "$ROOT/.hc/docs/browser-qa.md" "$body")

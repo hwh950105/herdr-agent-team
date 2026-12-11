@@ -62,6 +62,7 @@ pi: 사용자 개인용 (개발 분담 제외)
 | `.hc/hc.ps1` | Windows: `up.ps1`·`task.ps1`이 함께 쓰는 공용 함수(직접 실행하지 않음) |
 | `.hc/agy-settings.mac.json`, `.hc/agy-settings.win.json` | Antigravity 세션 전용 허용 목록. 기본은 보고용 통신만 허용하며 브라우저·Node 실행은 승인이 필요할 수 있다 |
 | `.hc/task.sh`, `.hc/task.ps1` | 작업 지시 보내기·기다리기·보고 확인. 보고 메시지가 빠져도 보고 파일로 완료를 판단하고, 누락이면 이어서 하라고 다시 보낸다 |
+| `.hc/roles/` | 봇별 지침(`codex.md`·`agy.md`·`art-codex.md`·`art-agy.md`). 작업 스크립트가 지시 맨 앞에 자기 파일을 먼저 읽으라는 줄을 붙인다. 공동 규칙은 `AGENTS.md` |
 | `.hc/tasks/` | 보낸 지시 원문과 대기 기록(git 제외) |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Node 18+ 공통 소유 범위 예약·변경 검사·수정 지시 한도·verified 기록과 모의 테스트(외부 패키지 없음) |
 | `.hc/task.test.mjs` | macOS `task.sh`의 전송·대기·보고 검사·agy 로그 요약 회귀 테스트(모의 `hc`) |

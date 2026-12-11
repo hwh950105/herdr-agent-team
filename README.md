@@ -61,6 +61,7 @@ Both use the same Herdr app and `hc` commands; the message format (`[hc-task]` /
 | `.hc/hc.ps1` | Windows: shared helpers for `up.ps1` and `task.ps1` (not run directly) |
 | `.hc/agy-settings.*.json` | Per-session allow list passed to `agy --settings`; defaults only allow report messaging. Browser/Node execution may need approval |
 | `.hc/task.sh`, `.hc/task.ps1` | Send a task, wait for it, and verify the report file; re-prompt the agent if it stopped without reporting |
+| `.hc/roles/` | Per-bot guidelines (`codex.md`, `agy.md`, `art-codex.md`, `art-agy.md`); the task scripts tell each bot to read its own file first. Shared rules stay in `AGENTS.md` |
 | `.hc/tasks/` | Sent task texts and wait state (git-ignored) |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Shared Node 18+ ownership reservations, change checks, retry limits, verified records and mock tests; no external packages |
 | `.hc/task.test.mjs` | Regression tests for the macOS `task.sh` send/wait/report checks and agy log summary, using a mock `hc` |

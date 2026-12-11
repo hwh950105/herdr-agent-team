@@ -42,7 +42,7 @@ hc ls --json | ConvertFrom-Json | ForEach-Object terminals | Where-Object parent
 ## 3. 지시와 결과 확인
 
 1. **상태 확인:** `idle`/`done`이면 보낸다. `working`이면 끝나기를 기다린다. `blocked`·값 없음·`unknown`이면 신뢰·권한 창일 수 있으니 화면을 읽고 사용자에게 알린다. 목록에서 사라졌으면 기동 스크립트를 다시 실행한다.
-2. **작업 스크립트로 보낸다.** 스크립트가 머리줄(`[hc-task] id=… from=…`)과 필수 마무리를 붙이고, 원문을 `.hc/tasks/<작업ID>.md`에 보관한다. `브라우저: 필요`가 있으면 `.hc/docs/browser-qa.md` 필독 문구도 붙인다. 직접 `hc send`로 지시하지 않는다. 본문은 받는 쪽이 문서를 읽지 않아도 수행할 수 있게 쓴다:
+2. **작업 스크립트로 보낸다.** 스크립트가 머리줄(`[hc-task] id=… from=…`)과 필수 마무리를 붙이고, 원문을 `.hc/tasks/<작업ID>.md`에 보관한다. `브라우저: 필요`가 있으면 `.hc/docs/browser-qa.md` 필독 문구도, 대상 이름 끝(`-art-codex`·`-art-agy`·`-codex`·`-agy`·`-qa`)에 맞는 `.hc/roles/<봇>.md`가 있으면 그 파일을 먼저 읽으라는 줄도 붙인다(봇 지침은 `.hc/roles/README.md`). 직접 `hc send`로 지시하지 않는다. 본문은 받는 쪽이 문서를 읽지 않아도 수행할 수 있게 쓴다:
 
 ```text
 목표: <무엇을 할지. 여러 단계면 번호를 매겨 전부 적는다>

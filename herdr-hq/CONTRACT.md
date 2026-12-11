@@ -205,7 +205,6 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 - `shared("agent-hq.feed")`: 1절 feed JSON + `dir`. main.js의 loader 복사본만 쓴다.
   각 화면 복사본은 render마다 `buildModel`을 직접 불러 Model을 만든다(터미널 상태는 Herdr 실시간 데이터).
 - `shared("agent-hq.roles")`: roles.json 내용. loader가 시작할 때 한 번 쓴다.
-- `shared("agent-hq.animate")`: 상단 바의 애니메이션 끔 버튼(false면 끔).
 - `shared("agent-hq.selected")`: 선택한 member id 또는 null. 화면들이 쓴다.
 - `layoutOptions().animate` (switch, 기본 true): false면 `.loop()`·`.frames()` 같은 움직임을 쓰지 않는다.
 - 화면 전환: 레이아웃 stack `center`의 자식 `office` / `dev` / `git`. `run("layout.select", {stack:"center", child})`.
@@ -221,12 +220,12 @@ export function officeView(model, { width, height, selected, animate, theme, onS
 // panel.js
 export function panelView(model, { width, height, selected, theme, onSelect, onOpen }) → Element
 // top.js
-export function topView(model, { width, theme, view, animate, onSelectView, onToggleView, onToggleAnimate, onSelect }) → Element
+export function topView(model, { width, theme, view, onSelectView, onToggleView, onSelect }) → Element
 // git-view.js
 export function gitView(model, { width, height, theme, selectedCommit, detail, loadingDetail, selectedFile, fileDiff, loadingFile, onSelectCommit, onSelectFile, onRefresh }) → Element
 ```
 
-- `onSelect(memberId, cx)`, `onOpen(memberId, cx)`, `onSelectView(child, cx)`, `onToggleView(cx)`, `onToggleAnimate(cx)`, `onSelectCommit(hash, cx)`, `onSelectFile(fileInfo, cx)`, `onRefresh(cx)`는 main.js가 넘긴다.
+- `onSelect(memberId, cx)`, `onOpen(memberId, cx)`, `onSelectView(child, cx)`, `onToggleView(cx)`, `onSelectCommit(hash, cx)`, `onSelectFile(fileInfo, cx)`, `onRefresh(cx)`는 main.js가 넘긴다.
   화면 함수는 `run`·`setShared`·`exec`를 직접 부르지 않는다.
 - 모든 화면은 model.ok가 false이거나 members가 비어도 깨지지 않고 안내 문구를 보인다.
 - 모든 글자는 한국어. 색은 역할 `color`와 `theme()` 이름을 쓴다(다크 테마 기준).

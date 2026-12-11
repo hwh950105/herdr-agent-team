@@ -126,9 +126,11 @@ function heraldHelmet(rect, motion, px, { cheer, typing, urging, fast = (ms) => 
   const period = cheer || urging ? 240 : typing ? fast(520) : 1100;
   const flap = (el) => motion(el, "top", { from: px(0), to: px(-5), period, easing: "ease-in-out" });
   return [
+    rect(21, 0, 208, 28, "#0B102055"),
     rect(25, 0, 200, 24, GOLD),
     rect(25, 24, 200, 6, GOLD_DARK),
     rect(115, 0, 20, 24, "#F4CB6E"),
+    rect(40, 4, 52, 4, "#FFF3C4AA"),
     flap(wing(-1)),
     flap(wing(1)),
   ];
@@ -193,27 +195,54 @@ export function duckMood(m, height, { still = false, species = "crab", pace = 1,
   const snoozing = m === "snooze";
   const urging = m === "urge";
 
-  // Eyes: open slots; arches when cheering; closed lines on a break.
-  const arch = (x, y) => [rect(x, y + 5, 10, 15, EYE), rect(x + 25, y + 5, 10, 15, EYE), rect(x + 5, y, 25, 10, EYE)];
-  const eyes = cheer
-    ? [...arch(48, 52), ...arch(157, 52)]
-    : urging
-      ? [rect(52, 38, 26, 34, EYE), rect(152, 38, 26, 34, EYE), rect(56, 42, 10, 12, "#ffffff"), rect(156, 42, 10, 12, "#ffffff"), rect(194, 28, 10, 14, "#89dceb"), rect(196, 22, 6, 6, "#89dceb")]
-      : rest
-        ? [rect(52, 66, 36, 8, EYE), rect(152, 66, 36, 8, EYE)]
-        : sp.bot
-          ? [rect(64, 48, 12, 12, EYE), rect(76, 60, 12, 12, EYE), rect(88, 72, 12, 12, EYE), rect(76, 84, 12, 12, EYE), rect(64, 96, 12, 12, EYE), motion(rect(120, 90, 38, 10, EYE), "opacity", { from: 0.15, to: 1, period: 600, easing: "linear" })]
-          : [rect(55, 42, 20, 30, EYE), rect(164, 42, 20, 30, EYE)];
-
-  // Antigravity: big glossy eyes with blush on the wide face, .
+  const isCrab = species === "crab" || (!sp.bot && !sp.arch && !sp.round && !sp.face && !sp.wings);
+  const isSheep = species === "sheep";
+  const isPi = species === "pi";
   const WH = "#ffffff";
+  const OUTLINE = "#0B102055";
+  const BLUSH = sp.face ? "#FF8FA3AA" : "#FF7A9599";
+
+  // Eyes: open slots with cute highlights & blush; arches when cheering; closed lines on a break.
+  const arch = (x, y) => [rect(x, y + 5, 10, 15, EYE), rect(x + 25, y + 5, 10, 15, EYE), rect(x + 5, y, 25, 10, EYE)];
+  const cheekEls = sp.bot
+    ? []
+    : sp.face
+      ? [rect(70, 82, 16, 8, BLUSH), rect(154, 82, 16, 8, BLUSH)]
+      : [rect(36, 76, 18, 10, BLUSH), rect(196, 76, 18, 10, BLUSH)];
+  const eyes = [
+    ...(cheer
+      ? [...arch(48, 52), ...arch(157, 52)]
+      : urging
+        ? [rect(52, 38, 26, 34, EYE), rect(152, 38, 26, 34, EYE), rect(56, 42, 10, 12, WH), rect(156, 42, 10, 12, WH), rect(194, 28, 10, 14, "#89dceb"), rect(196, 22, 6, 6, "#89dceb")]
+        : rest
+          ? [rect(52, 66, 36, 8, EYE), rect(152, 66, 36, 8, EYE)]
+          : sp.bot
+            ? [
+                rect(64, 48, 12, 12, EYE), rect(76, 60, 12, 12, EYE), rect(88, 72, 12, 12, EYE), rect(76, 84, 12, 12, EYE), rect(64, 96, 12, 12, EYE),
+                rect(66, 50, 4, 4, "#7DD3FC"),
+                motion(rect(120, 90, 38, 10, EYE), "opacity", { from: 0.15, to: 1, period: 600, easing: "linear" }),
+              ]
+            : [
+                rect(55, 42, 22, 30, EYE), rect(163, 42, 22, 30, EYE),
+                rect(59, 46, 8, 8, WH), rect(167, 46, 8, 8, WH),
+                rect(69, 62, 4, 4, "#ffffffaa"), rect(177, 62, 4, 4, "#ffffffaa"),
+              ]),
+    ...cheekEls,
+  ];
+
+  // Antigravity: big glossy eyes with blush on the wide face.
   const archFace = cheer
     ? [rect(122, 80, 24, 7, EYE), rect(127, 73, 14, 7, EYE), rect(164, 80, 24, 7, EYE), rect(169, 73, 14, 7, EYE)]
     : urging
       ? [rect(122, 62, 26, 34, EYE), rect(162, 62, 26, 34, EYE), rect(126, 66, 10, 10, WH), rect(166, 66, 10, 10, WH), rect(198, 52, 8, 12, "#89dceb")]
       : rest
         ? [rect(122, 84, 26, 7, EYE), rect(162, 84, 26, 7, EYE)]
-        : [rect(122, 66, 24, 32, EYE), rect(162, 66, 24, 32, EYE), rect(127, 91, 14, 7, "#2a6fdc"), rect(167, 91, 14, 7, "#2a6fdc"), rect(128, 70, 9, 9, WH), rect(168, 70, 9, 9, WH)];
+        : [
+            rect(122, 66, 24, 32, EYE), rect(162, 66, 24, 32, EYE),
+            rect(127, 91, 14, 7, "#2a6fdc"), rect(167, 91, 14, 7, "#2a6fdc"),
+            rect(128, 70, 9, 9, WH), rect(168, 70, 9, 9, WH),
+            rect(138, 83, 5, 5, "#ffffffaa"), rect(178, 83, 5, 5, "#ffffffaa"),
+          ];
   const roundFace = [
     ...(cheer
       ? [rect(84, 80, 6, 10, EYE), rect(102, 80, 6, 10, EYE), rect(88, 74, 16, 6, EYE), rect(144, 80, 6, 10, EYE), rect(162, 80, 6, 10, EYE), rect(148, 74, 16, 6, EYE)]
@@ -222,7 +251,7 @@ export function duckMood(m, height, { still = false, species = "crab", pace = 1,
         : rest
           ? [rect(84, 84, 24, 5, EYE), rect(144, 84, 24, 5, EYE)]
           : [rect(86, 68, 20, 28, EYE), rect(146, 68, 20, 28, EYE), rect(89, 71, 8, 8, WH), rect(149, 71, 8, 8, WH), rect(99, 87, 4, 4, "#ffffffaa"), rect(159, 87, 4, 4, "#ffffffaa")]),
-    rect(114, 100, 22, 7, "#F5A623"), rect(118, 107, 14, 6, "#E0861C"), rect(62, 102, 18, 8, "#F49AA8"), rect(170, 102, 18, 8, "#F49AA8"),
+    rect(114, 100, 22, 7, "#F5A623"), rect(118, 101, 10, 3, "#FDE68ACC"), rect(118, 107, 14, 6, "#E0861C"), rect(62, 102, 18, 8, "#F49AA8"), rect(170, 102, 18, 8, "#F49AA8"),
   ];
   const eyes2 = sp.arch
     ? [...archFace, rect(116, 104, 22, 8, "#ef6a7e"), rect(170, 104, 22, 8, "#ef6a7e")]
@@ -230,21 +259,30 @@ export function duckMood(m, height, { still = false, species = "crab", pace = 1,
       ? roundFace
       : eyes;
 
-  // Claws. Typing: they alternate. Waving: the right one waves up. Cheering: both flap high.
+  // Claws. Crab gets notched pincers; others keep clean rounded/arm blocks.
   const [LX, RX, CW] = sp.arch ? [26, 194, 30] : sp.round ? [16, 208, 26] : [0, 225, 25];
-  let leftClaw = rect(LX, 122, CW, 40, SHADE);
-  let rightClaw = rect(RX, 122, CW, 40, SHADE);
+  const makeClaw = (x, y, h, side) => {
+    if (!isCrab) return rect(x, y, CW, h, SHADE);
+    // 게 집게발: 바깥 윤곽 + 위쪽 V자 집게 홈 + 하이라이트
+    return div().absolute().left(px(x)).top(px(y)).w(px(CW + 4)).h(px(h))
+      .child(rect(side < 0 ? 0 : 0, 10, CW, h - 10, SHADE))
+      .child(rect(side < 0 ? 0 : 4, 0, 10, 14, BODY))
+      .child(rect(side < 0 ? 14 : 16, 0, 9, 14, BODY))
+      .child(rect(side < 0 ? 4 : 16, 16, 6, 8, "#ffffff33"));
+  };
+  let leftClaw = makeClaw(LX, 122, 40, -1);
+  let rightClaw = makeClaw(RX, 122, 40, 1);
   if (typing) {
-    leftClaw = motion(rect(LX, 122, CW, 40, SHADE), "top", { from: px(122), to: px(110), period: fast(240), easing: "ease-in-out" });
-    rightClaw = motion(rect(RX, 122, CW, 40, SHADE), "top", { from: px(110), to: px(122), period: fast(240), easing: "ease-in-out" });
+    leftClaw = motion(makeClaw(LX, 122, 40, -1), "top", { from: px(122), to: px(110), period: fast(240), easing: "ease-in-out" });
+    rightClaw = motion(makeClaw(RX, 122, 40, 1), "top", { from: px(110), to: px(122), period: fast(240), easing: "ease-in-out" });
   } else if (waving) {
-    rightClaw = motion(rect(RX, 55, CW, 85, SHADE), "top", { from: px(48), to: px(66), period: urgent ? 260 : 480, easing: "ease-in-out" });
+    rightClaw = motion(makeClaw(RX, 55, 85, 1), "top", { from: px(48), to: px(66), period: urgent ? 260 : 480, easing: "ease-in-out" });
   } else if (cheer) {
-    leftClaw = motion(rect(LX, 60, CW, 80, SHADE), "top", { from: px(50), to: px(70), period: 300, easing: "ease-in-out" });
-    rightClaw = motion(rect(RX, 60, CW, 80, SHADE), "top", { from: px(70), to: px(50), period: 300, easing: "ease-in-out" });
+    leftClaw = motion(makeClaw(LX, 60, 80, -1), "top", { from: px(50), to: px(70), period: 300, easing: "ease-in-out" });
+    rightClaw = motion(makeClaw(RX, 60, 80, 1), "top", { from: px(70), to: px(50), period: 300, easing: "ease-in-out" });
   } else if (urging) {
-    leftClaw = motion(rect(LX, 120, CW, 40, SHADE), "top", { from: px(120), to: px(112), period: 180, easing: "ease-in-out" });
-    rightClaw = motion(rect(RX, 112, CW, 40, SHADE), "top", { from: px(112), to: px(120), period: 180, easing: "ease-in-out" });
+    leftClaw = motion(makeClaw(LX, 120, 40, -1), "top", { from: px(120), to: px(112), period: 180, easing: "ease-in-out" });
+    rightClaw = motion(makeClaw(RX, 112, 40, 1), "top", { from: px(112), to: px(120), period: 180, easing: "ease-in-out" });
   }
 
   // Desk props in the room on the left.
@@ -335,16 +373,45 @@ export function duckMood(m, height, { still = false, species = "crab", pace = 1,
   }
 
   // The body group: everything but the legs. It bobs, or hops when cheering.
+  const botTip = motion(rect(116, -18, 18, 8, "#7DD3FC"), "opacity", { from: 0.45, to: 1, period: 1200, easing: "ease-in-out" });
   let group = div().absolute().left(px(ROOM)).top(0).w(px(250)).h(px(207))
     .child(leftClaw)
     .child(rightClaw)
-    .when(!sp.bot && !sp.arch && !sp.round, (el) => el.child(rect(25, 0, 200, 200, BODY)))
-    .when(Boolean(sp.arch), (el) => el.children(ARCH.map(([x, y, w, h, c]) => rect(x, y, w, h, c))))
-    .when(Boolean(sp.round), (el) => el.children(PENGUIN.map(([x, y, w, h, c]) => rect(x, y, w, h, c))))
+    .when(!sp.bot && !sp.arch && !sp.round, (el) => el
+      // 1px 외곽선 프레임 + 몸체 + 상단 광택 + 하단 음영
+      .child(rect(20, -4, 210, 208, OUTLINE))
+      .child(rect(25, 0, 200, 200, BODY))
+      .child(rect(33, 4, 184, 10, "#ffffff26"))
+      .child(rect(25, 180, 200, 20, SHADE))
+      .when(isCrab, (e2) => e2.child(rect(66, 118, 86, 46, "#ffffff1a")))
+      .when(isSheep, (e2) => e2
+        // 양털 구름 머리 + 하이라이트
+        .child(rect(42, -8, 48, 16, BODY)).child(rect(96, -12, 58, 18, BODY)).child(rect(160, -8, 48, 16, BODY))
+        .child(rect(104, -8, 42, 6, "#ffffff44")))
+      .when(isPi, (e2) => e2
+        // Oh My Pi: 이마 네온 포인트 띠 + 작은 π 심볼
+        .child(rect(42, -8, 166, 12, SHADE))
+        .child(rect(108, 4, 34, 6, "#5AD8E6")).child(rect(114, 10, 6, 10, "#5AD8E6")).child(rect(130, 10, 6, 10, "#5AD8E6"))))
+    .when(Boolean(sp.arch), (el) => el
+      .children(ARCH.map(([x, y, w, h, c]) => rect(x, y, w, h, c)))
+      // 아치 무지개 띠 포인트 + 역할 색 목 링 반영
+      .child(rect(108, 46, 22, 6, "#FC413D")).child(rect(130, 46, 22, 6, "#F5A83A"))
+      .child(rect(152, 46, 22, 6, "#9BCB4E")).child(rect(174, 46, 20, 6, "#3186FF"))
+      .when(Boolean(colors?.body), (e2) => e2.child(rect(64, 132, 122, 10, BODY)).child(rect(64, 132, 122, 3, "#ffffff44"))))
+    .when(Boolean(sp.round), (el) => el
+      .children(PENGUIN.map(([x, y, w, h, c]) => rect(x, y, w, h, c)))
+      .child(rect(129, 6, 4, 6, "#93C5FD88")))
     .when(Boolean(sp.bot), (el) => el
+      // 로봇 안테나 + 귀 볼트 + 1px 외곽선 + CRT 화면 얼굴 + 하단 음영
+      .child(rect(121, -12, 8, 16, SHADE)).child(botTip)
+      .child(rect(17, 62, 8, 22, SHADE)).child(rect(225, 62, 8, 22, SHADE))
+      .child(rect(20, 20, 210, 184, OUTLINE))
       .child(rect(25, 24, 200, 104, BODY)).child(rect(55, 2, 56, 30, BODY)).child(rect(122, 0, 64, 34, BODY)).child(rect(176, 12, 40, 24, BODY))
-      .child(rect(25, 128, 200, 72, BODY)).child(rect(40, 30, 34, 10, "#8E9CFF"))
+      .child(rect(25, 128, 200, 72, BODY)).child(rect(25, 184, 200, 16, SHADE))
+      .child(rect(40, 30, 34, 10, "#8E9CFF"))
+      .child(rect(42, 32, 166, 86, "#0F172A"))
       .child(rect(46, 36, 158, 78, sp.screen))
+      .child(rect(50, 40, 48, 6, "#ffffff22"))
       .child(rect(96, 142, 58, 40, sp.screen))
       .child(rect(104, 150, 8, 8, sp.glyph)).child(rect(112, 158, 8, 8, sp.glyph)).child(rect(104, 166, 8, 8, sp.glyph)).child(rect(126, 164, 20, 6, sp.glyph)))
     .when(Boolean(sp.ears), (el) => el.child(rect(25, 0, 42, 38, SHADE)).child(rect(183, 0, 42, 38, SHADE)))

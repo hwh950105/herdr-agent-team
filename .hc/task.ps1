@@ -182,6 +182,10 @@ switch ($Cmd) {
     # art 터미널은 Codex·agy 어느 쪽이든 이미지 전용 역할임을 알린다. 주소(tN)로 받아도 이름으로 판정한다.
     $TName = "$(Get-Field (Get-Terminal $T) 'name')"
     if ($T -match '-art(-.*)?$' -or $TName -match '-art(-.*)?$') { $Body = "[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.`n$Body" }
+    # 봇별 지침(.hc/roles/<봇>.md)이 있으면 먼저 읽게 한다. art 를 codex·agy 보다 먼저 판정한다.
+    $RoleKey = $null
+    foreach ($K in 'art-codex', 'art-agy', 'codex', 'agy', 'qa') { if ($T -like "*-$K" -or $TName -like "*-$K") { $RoleKey = $K; break } }
+    if ($RoleKey -and (Test-Path -LiteralPath (Join-Path $Root ".hc\roles\$RoleKey.md"))) { $Body = "[봇 지침] 시작 전에 $(Join-Path $Root ".hc\roles\$RoleKey.md") 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).`n$Body" }
     # 브라우저 지시는 규칙 문서를 먼저 읽게 한다(AGENTS.md에는 요약만 있다).
     if ($Body -match '(?m)^\s*브라우저:\s*필요') { $Body = "[브라우저 검증] 시작 전에 $(Join-Path $Root '.hc\docs\browser-qa.md') 를 끝까지 읽고 그 규칙을 따른다.`n$Body" }
     $Msg = "[hc-task] id=$Id from=$Me`n$Body`n$(Get-Footer $Id)"

@@ -3,7 +3,7 @@
 import { View, div } from "gpui-kit";
 import {
   terminals, agents, spaces, theme, shared, setShared, run, exec, appHome, readTextFile,
-  watchFolder, window, checking, layoutOptions, nextCommand, layout, setAgentOrder, props, machines, notify,
+  watchFolder, window, checking, layoutOptions, nextCommand, layout, setAgentOrder, props, machines,
 } from "herdr";
 import { buildModel } from "./model.js";
 import { officeView } from "./office.js";
@@ -11,7 +11,7 @@ import { panelView } from "./panel.js";
 import { topView } from "./top.js";
 import { gitView } from "./git-view.js";
 
-const K = { feed: "agent-hq.feed", roles: "agent-hq.roles", sel: "agent-hq.selected", anim: "agent-hq.animate" };
+const K = { feed: "agent-hq.feed", roles: "agent-hq.roles", sel: "agent-hq.selected" };
 const FALLBACK_ROLES = {
   roles: [{ key: "pm", label: "PM · 총괄", agent: "Claude Code", color: "#F59E0B", species: "crab", zone: "pm", seat: true, match: { lead: true } }],
   fallback: { key: "guest", label: "게스트", agent: "기타", color: "#94A3B8", species: "sheep", zone: "lounge", seat: false },
@@ -82,7 +82,7 @@ export default class AgentHq extends View {
     this.ticks = 0;
     this.resetGitState(null);
     if (p.loader) {
-      cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "toggle") this.toggleView(); if (c === "refresh") this.dirty = true; if (c === "animate") this.toggleAnimate(); cx.notify(); } });
+      cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "toggle") this.toggleView(); if (c === "refresh") this.dirty = true; cx.notify(); } });
       if (!checking()) this.startLoader(cx);
     }
     // 시간이 지나면 바뀌는 상태(소통 중 20초, 연결선 60초, 완료 10분)만 다시 그린다. 움직임은 .loop()가 맡는다.
@@ -169,14 +169,6 @@ export default class AgentHq extends View {
 
   currentView() {
     return findNode(layout(), "center")?.active ?? "office";
-  }
-
-  toggleAnimate() {
-    if (layoutOptions().animate === false) {
-      notify({ title: "애니메이션은 설정에서 꺼져 있습니다", body: "설정 > Look > Agent HQ > 캐릭터 애니메이션에서 켜세요.", level: "info" });
-      return;
-    }
-    setShared(K.anim, shared(K.anim) === false);
   }
 
   selectView(child) {
@@ -309,7 +301,7 @@ export default class AgentHq extends View {
     }
     this.hot = model.links.length > 0 || model.members.some((m) => m.state === "COMMUNICATING");
     const selected = shared(K.sel) ?? model.members.find((m) => m.lead)?.id ?? null;
-    const animate = layoutOptions().animate !== false && shared(K.anim) !== false;
+    const animate = layoutOptions().animate !== false;
     const size = this.size ?? { width: 800, height: 500 };
     const onSelect = (id) => this.select(id, model);
     const onOpen = (id) => this.open(id, model);
@@ -318,10 +310,9 @@ export default class AgentHq extends View {
     try {
       if (this.view === "top") {
         body = topView(model, {
-          width: size.width, theme: t, view: this.currentView(), animate, onSelect,
+          width: size.width, theme: t, view: this.currentView(), onSelect,
           onSelectView: (child) => this.selectView(child),
           onToggleView: () => this.toggleView(),
-          onToggleAnimate: () => this.toggleAnimate(),
         });
       } else if (this.view === "panel") {
         body = panelView(model, { width: size.width, height: size.height, selected, theme: t, onSelect, onOpen });

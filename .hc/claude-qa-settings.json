@@ -72,6 +72,8 @@
       "PowerShell(git checkout:*)",
       "PowerShell(git commit:*)",
       "PowerShell(hc kill:*)",
+      "Edit(.hc/roles/**)",
+      "Write(.hc/roles/**)",
       "Edit(.hc/qa/**/*.js)",
       "Edit(.hc/qa/**/*.mjs)",
       "Edit(.hc/qa/**/*.cjs)",

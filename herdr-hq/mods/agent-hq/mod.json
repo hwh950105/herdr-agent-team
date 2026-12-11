@@ -4,7 +4,6 @@
   "palette": [
     { "title": "Agent HQ: 사무실 ↔ 개발 화면 전환", "command": "agent-hq.toggle", "words": "office dev pixel 관제실" },
     { "title": "Agent HQ: 작업 현황 새로 읽기", "command": "agent-hq.refresh", "words": "refresh feed" },
-    { "title": "Agent HQ: 애니메이션 켜기/끄기", "command": "agent-hq.animate", "words": "animation cpu 절전" },
     { "title": "Agent HQ 레이아웃으로 전환", "command": "layout.switch", "args": { "name": "agent-hq" }, "words": "layout pixel hq" }
   ]
 }

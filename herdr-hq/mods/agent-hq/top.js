@@ -16,10 +16,8 @@ export function topView(
     width,
     theme,
     view = "office",
-    animate = true,
     onSelectView,
     onToggleView,
-    onToggleAnimate,
     onSelect,
   } = {},
 ) {
@@ -119,7 +117,7 @@ export function topView(
     .overflow_hidden()
     .children(chips);
 
-  // 오른쪽: 첫 번째 알림 + 화면 전환 버튼 + 애니메이션 토글 버튼
+  // 오른쪽: 첫 번째 알림 + 화면 전환 버튼
   const firstAlert = Array.isArray(model?.alerts) ? model.alerts[0] : null;
   const alertColor =
     firstAlert?.level === "error" ? "#EF4444" : tc(theme, "blocked", "#F59E0B");
@@ -190,32 +188,12 @@ export function topView(
       }),
     );
 
-  const animBtnLabel = animate ? "애니메이션 켬" : "애니메이션 끔";
-  const animBtn = h_flex()
-    .id("top-toggle-animate")
-    .flex_none()
-    .h(24)
-    .px(8)
-    .items_center()
-    .justify_center()
-    .rounded(5)
-    .bg(animate ? withAlpha(accent, "26") : raised)
-    .border(1)
-    .border_color(animate ? accent : border)
-    .text_size(11)
-    .font_semibold()
-    .text_color(animate ? fg : muted)
-    .hover((s) => s.bg(hoverBg))
-    .on_click((_e, cx) => onToggleAnimate?.(cx))
-    .child(animBtnLabel);
-
   const right = h_flex()
     .flex_none()
     .items_center()
     .gap(6)
     .when(Boolean(alertEl), (el) => el.child(alertEl))
-    .child(viewSwitch)
-    .child(animBtn);
+    .child(viewSwitch);
 
   return h_flex()
     .id("top-root")
