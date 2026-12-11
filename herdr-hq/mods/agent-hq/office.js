@@ -660,18 +660,24 @@ export function officeView(
   // 인프라실 장식 봇 "편보현": 사용자 요청의 더미(그림만). 상태·클릭·모델 연동 없음.
   const srv = rooms.server;
   const dummyH = Math.max(28, Math.min(40, Math.floor(srv.h * 0.3)));
-  const dummyEl = v_flex()
+  const dummyX0 = srv.x + 12;
+  const dummyX1 = Math.max(dummyX0, srv.x + srv.w - 72); // 이름표 폭만큼 남긴다
+  const dummyBase = v_flex()
     .id("office-dummy-pyeon")
     .absolute()
-    .left(srv.x + 12)
+    .left(dummyX0)
     .top(srv.y + Math.max(28, srv.h - dummyH - 34))
     .items_center()
     .gap(2)
-    .child(duckMood(null, dummyH, { species: "bot", colors: { body: "#64748B", shade: darkenHex("#64748B", 0.72) }, still: true }))
+    .child(duckMood("stab", dummyH, { species: "bot", colors: { body: "#64748B", shade: darkenHex("#64748B", 0.72) }, still: !animate }))
     .child(
       div().px(6).py(1).rounded(4).bg("#0B1020E6").border(1).border_color("#64748B")
         .text_size(10).font_semibold().text_color("#E2E8F0").child("편보현"),
     );
+  // 랙 앞을 좌우로 순찰한다(네이티브 loop, 애니메이션 끄면 멈춤).
+  const dummyEl = animate && dummyX1 > dummyX0
+    ? dummyBase.loop("left", { from: dummyX0, to: dummyX1, period: 9000, easing: "ease-in-out" })
+    : dummyBase;
 
   const canvas = div()
     .relative()
