@@ -428,7 +428,7 @@ function typingDots(idx, animate) {
   const text = div().text_size(18).font_bold().whitespace_nowrap().child("...!!!");
   if (!animate) return div().w(18).h(26).overflow_hidden().child(text);
   return div().h(26).overflow_hidden().child(text)
-    .loop("width", { from: 6, to: 40, period: 2400 + (idx % 3) * 400, easing: "linear" });
+    .loop("width", { from: 6, to: 30, period: 2400 + (idx % 3) * 400, easing: "linear" });
 }
 
 function memberVisual(member, model) {
