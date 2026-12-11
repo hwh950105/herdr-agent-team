@@ -21,7 +21,7 @@ function selectTeam(terminals, spaceId, now) {
   const lead = candidates.sort((a, b) => liveChildren(b) - liveChildren(a) || (b.status_ms ?? 0) - (a.status_ms ?? 0))[0];
   if (!lead) return { lead: null, team: candidates };
   const team = (children.get(lead.address) ?? []).filter((child) =>
-    child.state === 'live' || isRecent(child.status_ms, now, TEN_MINUTES));
+    child.state === 'live' || isRecent(child.finished_ms ?? child.status_ms, now, TEN_MINUTES));
   return { lead, team: [lead, ...team] };
 }
 
@@ -68,9 +68,10 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now })
   const dir = terminalCwd(lead);
 
   const currentTasks = new Map();
-  const openTasks = tasks.filter(isOpen);
+  const taskRecords = tasks.concat(ok ? feed?.open_tasks ?? [] : []);
+  const openTasks = taskRecords.filter(isOpen);
   const openCounts = new Map();
-  for (const task of tasks) {
+  for (const task of taskRecords) {
     const current = currentTasks.get(task.target);
     if (!current || task.last_ms > current.last_ms) currentTasks.set(task.target, task);
   }

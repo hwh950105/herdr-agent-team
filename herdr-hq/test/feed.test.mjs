@@ -4,7 +4,7 @@ import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, utimesSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const feedPath = fileURLToPath(new URL('../mods/agent-hq/feed.mjs', import.meta.url));
 const base = 1_796_950_000_000;
@@ -22,14 +22,14 @@ function fixture(dir, path, text, ms = base) {
   utimesSync(file, new Date(ms), new Date(ms));
 }
 
-function runFeed(dir, args = [dir]) {
+function runFeed(dir, args = [dir], nodeArgs = []) {
   const stdoutPath = join(dir, 'feed.stdout');
   const stderrPath = join(dir, 'feed.stderr');
   // Windows 샌드박스에서는 자식 프로세스 출력 파이프를 만들 수 없다.
   const stdout = openSync(stdoutPath, 'w');
   const stderr = openSync(stderrPath, 'w');
   try {
-    const result = spawnSync(process.execPath, [feedPath, ...args], { stdio: ['ignore', stdout, stderr] });
+    const result = spawnSync(process.execPath, [...nodeArgs, feedPath, ...args], { stdio: ['ignore', stdout, stderr] });
     assert.ifError(result.error);
     const error = readFileSync(stderrPath, 'utf8');
     assert.equal(result.status, 0, error);
@@ -154,10 +154,90 @@ test('작업 기본 한도는 40개이고 이벤트는 전체 작업에서 최�
   assert.equal(events.at(-1).id, '3');
 });
 
+test('최근 40개 밖의 열린 작업만 별도로 전달하고 종료 기록은 추가하지 않는다', (t) => {
+  const dir = project(t);
+  for (let i = 0; i < 42; i++) {
+    fixture(dir, `tasks/done-${i}.md`, `[hc-task] id=done-${i} from=t1\n`);
+    fixture(dir, `reports/done-${i}.md`, `[hc-report] id=done-${i} status=done\n`, base + i + 1000);
+  }
+  for (const id of ['old-closed', 'old-pending', 'old-working', 'new-working']) {
+    fixture(dir, `tasks/${id}.md`, `[hc-task] id=${id} from=t1\n목표: ${id}\n`, id === 'new-working' ? base + 3000 : base - 1000);
+  }
+  fixture(dir, 'tasks/old-working.env', 'TARGET=t2\n');
+  fixture(dir, 'tasks/new-working.env', 'TARGET=t3\n');
+  fixture(dir, 'tasks/old-closed.released.json', JSON.stringify({ at: new Date(base - 1000).toISOString(), reason: '끝남' }));
+
+  const { tasks, open_tasks: openTasks } = runFeed(dir);
+  assert.equal(tasks.length, 40);
+  assert.equal(tasks[0].id, 'new-working');
+  assert.deepEqual(openTasks.map(({ id, state }) => [id, state]), [['old-pending', 'pending'], ['old-working', 'working']]);
+  assert.deepEqual(Object.keys(openTasks[0]), Object.keys(tasks[0]));
+  assert.equal(new Set([...tasks, ...openTasks].map(({ id }) => id)).size, tasks.length + openTasks.length);
+});
+
+test('Git 피드는 한글·공백 경로를 그대로 읽고 이름 변경의 새 경로만 남긴다', (t) => {
+  const probe = spawnSync('git', ['--version']);
+  if (probe.error?.code === 'ENOENT') { t.skip('git을 찾을 수 없음'); return; }
+  if (probe.error && probe.error.code !== 'EPERM') throw probe.error;
+
+  const dir = project(t);
+  const repo = join(dir, 'repo');
+  mkdirSync(repo);
+  const gitOutput = join(dir, 'git.stdout');
+  const nodeArgs = [];
+  if (probe.error?.code === 'EPERM') {
+    // 실제 git 명령은 그대로 사용하고 테스트 자식 프로세스에서만 출력 파이프를 파일로 바꾼다.
+    const preload = join(dir, 'git-stdio.mjs');
+    writeFileSync(preload, `import childProcess from 'node:child_process';
+import { openSync, closeSync, readFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+const output = ${JSON.stringify(gitOutput)};
+const exec = childProcess.execFileSync;
+childProcess.execFileSync = (file, args, options) => {
+  const fd = openSync(output, 'w');
+  try {
+    exec(file, args, { ...options, stdio: ['ignore', fd, 'ignore'] });
+  } finally { closeSync(fd); }
+  return readFileSync(output, options.encoding);
+};
+syncBuiltinESMExports();
+`);
+    nodeArgs.push('--import', pathToFileURL(preload).href);
+    t.diagnostic('샌드박스의 출력 파이프 제한으로 테스트 Git 출력은 임시 파일에 받음');
+  }
+  const git = (...args) => {
+    const fd = openSync(gitOutput, 'w');
+    try {
+      const r = spawnSync('git', args, { cwd: repo, stdio: ['ignore', fd, fd] });
+      if (r.error) throw r.error;
+      assert.equal(r.status, 0, readFileSync(gitOutput, 'utf8'));
+    } finally { closeSync(fd); }
+  };
+  const original = '옛 파일.txt';
+  const renamed = '새 이름.txt';
+  const modified = '수정 파일.txt';
+  const untracked = '추가 파일.txt';
+  git('init', '-q');
+  git('config', '--local', 'status.renames', 'true');
+  writeFileSync(join(repo, original), '처음 이름\n');
+  writeFileSync(join(repo, modified), '처음 내용\n');
+  git('add', '--', original, modified);
+  git('-c', 'user.name=테스터', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', '기준');
+  git('mv', '--', original, renamed);
+  writeFileSync(join(repo, modified), '바뀐 내용\n');
+  writeFileSync(join(repo, untracked), '추가\n');
+
+  const feed = runFeed(dir, [repo], nodeArgs);
+  assert.ok(feed.git, 'Git 상태가 있어야 함');
+  assert.deepEqual(new Set(feed.git.files), new Set([`R  ${renamed}`, ` M ${modified}`, `?? ${untracked}`]));
+  assert.equal(feed.git.files.length, 3);
+  assert.deepEqual(feed.git.changes, { modified: 2, added: 0, deleted: 0, untracked: 1, conflicted: 0 });
+});
+
 test('.hc가 없거나 CLI 입력이 잘못되어도 JSON 한 개로 응답한다', (t) => {
   const dir = project(t);
-  const { ok, hc, git, tasks, events } = runFeed(dir);
-  assert.deepEqual({ ok, hc, git, tasks, events }, { ok: true, hc: false, git: null, tasks: [], events: [] });
+  const { ok, hc, git, tasks, open_tasks, events } = runFeed(dir);
+  assert.deepEqual({ ok, hc, git, tasks, open_tasks, events }, { ok: true, hc: false, git: null, tasks: [], open_tasks: [], events: [] });
   for (const args of [[], [join(dir, '없는 폴더')], [dir, '--limit', '0'], [dir, '--limit', '201'], [dir, '--limit']]) {
     const error = runFeed(dir, args);
     assert.equal(error.ok, false);

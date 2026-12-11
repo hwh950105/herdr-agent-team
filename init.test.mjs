@@ -27,6 +27,17 @@ function runFrom(init, ...args) {
 const run = (...args) => runFrom(INIT, ...args);
 const linkDir = (target, link) => symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
 
+function makeTemplate(dir, agents = '템플릿') {
+  mkdirSync(join(dir, '.hc'), { recursive: true });
+  for (const file of ['AGENTS.md', 'CLAUDE.md', '.claude/agents/hc-qa.md', '.claude/skills/hc-qa-review/SKILL.md', '.gitignore']) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), file === 'AGENTS.md' ? agents : '템플릿');
+  }
+  const init = join(dir, 'init.mjs');
+  copyFileSync(INIT, init);
+  return init;
+}
+
 test('빈 폴더에 템플릿 파일을 배치하고 실행 기록은 빼며, 다시 실행하면 같음으로 본다', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hc-init-'));
   try {
@@ -58,6 +69,34 @@ test('기존 파일은 덮어쓰지 않고 .gitignore에는 빠진 줄만 한 �
     run(dir);
     assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), gi);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('신규 AGENTS.md의 5절 승인 기록만 기본값으로 바꾸고 기존 파일은 보존한다', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'hc-init-agy-'));
+  t.diagnostic(`임시 폴더 ${dir}`);
+  const source = join(dir, 'template');
+  const dst = join(dir, 'project');
+  const agents = join(dst, 'AGENTS.md');
+  const row = '| Antigravity 권한 우회 승인 기록 | 2026-12-09 사용자 승인 (`AGY_MODE=bypass`) |';
+  const original = `## 1. 역할\r\n\r\n${row}\r\n\r\n## 5. 프로젝트별 설정\r\n\r\n${row}\r\n`;
+  const expected = original.slice(0, original.lastIndexOf(row)) +
+    '| Antigravity 권한 우회 승인 기록 | 없음 (승인하면 날짜와 함께 적고 .hc/local.env에 AGY_MODE=bypass) |\r\n';
+  const init = makeTemplate(source, original);
+
+  const first = runFrom(init, dst);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(readFileSync(agents, 'utf8'), expected);
+  assert.equal(readFileSync(join(source, 'AGENTS.md'), 'utf8'), original);
+
+  const again = runFrom(init, dst);
+  assert.equal(again.status, 0, again.stderr);
+  assert.doesNotMatch(again.stdout, /건너뜀: AGENTS\.md/);
+
+  writeFileSync(agents, original);
+  const existing = runFrom(init, dst);
+  assert.equal(existing.status, 0, existing.stderr);
+  assert.equal(readFileSync(agents, 'utf8'), original);
+  assert.match(existing.stdout, /건너뜀: AGENTS\.md/);
 });
 
 test('미리보기는 아무것도 쓰지 않고, 템플릿 자신과 잘못된 인자는 거부한다', () => {
@@ -118,18 +157,12 @@ test('원본 탐색이 외부 디렉터리를 복사하지 않는다', (t) => {
   const source = join(dir, 'template');
   const outside = join(dir, 'outside');
   const target = join(dir, 'project');
-  mkdirSync(source);
+  const init = makeTemplate(source);
   mkdirSync(outside);
-  mkdirSync(join(source, '.hc'));
-  for (const file of ['AGENTS.md', 'CLAUDE.md', '.claude/agents/hc-qa.md', '.claude/skills/hc-qa-review/SKILL.md', '.gitignore']) {
-    mkdirSync(dirname(join(source, file)), { recursive: true });
-    writeFileSync(join(source, file), '템플릿');
-  }
-  copyFileSync(INIT, join(source, 'init.mjs'));
   writeFileSync(join(outside, 'private.txt'), '외부 파일');
   linkDir(outside, join(source, '.hc', 'escape'));
 
-  const r = runFrom(join(source, 'init.mjs'), target);
+  const r = runFrom(init, target);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /거부.*\.hc\/escape/);
   assert.ok(!existsSync(join(target, '.hc/escape/private.txt')));

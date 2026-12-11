@@ -117,7 +117,7 @@ check_launch_args() { # 터미널JSON 역할
       else [ "$AGY_MODE" != bypass ] || { echo "AGY_MODE=bypass인데 우회 인자 없이 떠 있음"; return 1; }; fi
       has --settings || { echo "허용 목록(--settings) 없이 떠 있음"; return 1; } ;;
     claude)
-      jq -e '(.argv // []) as $v | ($v|index("hc-qa")) != null and ([range(0; ($v|length)-1) | select($v[.] == "--settings") | $v[.+1] | test("claude-qa-settings\\.json$")] | any)' <<<"$data" >/dev/null \
+      jq -e --arg want "$ROOT/.hc/claude-qa-settings.json" '(.argv // []) as $v | ([range(0; ($v|length)-1) | select($v[.] == "--agent") | $v[.+1] == "hc-qa"] | any) and ([range(0; ($v|length)-1) | select($v[.] == "--settings") | $v[.+1] == $want] | any)' <<<"$data" >/dev/null \
         || { echo "QA 에이전트(--agent hc-qa)·QA 권한 파일(--settings)로 떠 있지 않음"; return 1; }
       if has --dangerously-skip-permissions || has --permission-mode; then echo "QA가 권한 우회·모드 변경 인자로 떠 있음"; return 1; fi ;;
   esac
@@ -202,7 +202,9 @@ check_terminal() {
 
 # 권한 파일이 커밋된 내용과 다르면 띄우지 않는다(up.ps1과 같은 규칙). git 저장소가 아니면 검사하지 않는다.
 if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --verify -q HEAD >/dev/null 2>&1; then
-  CHANGED=$(git -C "$ROOT" diff --name-only HEAD -- .hc/claude-qa-settings.json .hc/agy-settings.mac.json .hc/agy-settings.win.json .claude/agents .claude/skills 2>/dev/null | tr '\n' ' ')
+  PERM_FILES=".hc/claude-qa-settings.json .hc/agy-settings.mac.json .hc/agy-settings.win.json .claude/agents .claude/skills"
+  # shellcheck disable=SC2086
+  CHANGED=$({ git -C "$ROOT" diff --name-only HEAD -- $PERM_FILES; git -C "$ROOT" ls-files --others --exclude-standard -- $PERM_FILES; } 2>/dev/null | tr '\n' ' ')
   if [ -n "${CHANGED// /}" ]; then
     echo "경고: 권한 파일이 커밋된 내용과 다릅니다: $CHANGED. 누가 왜 바꿨는지 git diff 로 확인하고, 맞으면 커밋한 뒤 다시 실행하세요." >&2
     exit 1

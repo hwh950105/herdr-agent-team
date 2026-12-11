@@ -119,12 +119,13 @@ function readTasks(hc, limit) {
   }
   tasks.sort((a, b) => b.last_ms - a.last_ms);
   events.sort((a, b) => b.ms - a.ms);
-  return { tasks: tasks.slice(0, limit), events: events.slice(0, 60) };
+  const openTasks = tasks.slice(limit).filter(({ state }) => state === 'working' || state === 'pending');
+  return { tasks: tasks.slice(0, limit), open_tasks: openTasks, events: events.slice(0, 60) };
 }
 
 function readGit(cwd) {
   function git(...args) {
-    return execFileSync('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', ...args], {
+    return execFileSync('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', ...args], {
       cwd, encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     });
   }
@@ -146,10 +147,15 @@ function readGit(cwd) {
       // 업스트림을 읽을 수 없으면 차이는 null로 유지한다.
     }
 
-    const files = git('status', '--porcelain').split(/\r?\n/).filter(Boolean);
+    const records = git('status', '--porcelain', '-z').split('\0');
+    const files = [];
     const changes = { modified: 0, added: 0, deleted: 0, untracked: 0, conflicted: 0 };
-    for (const file of files) {
+    for (let i = 0; i < records.length; i++) {
+      const file = records[i];
+      if (!file) continue;
+      files.push(file);
       const code = file.slice(0, 2);
+      if (/[RC]/.test(code)) i++; // -z는 새 경로 뒤에 원래 경로를 별도 필드로 보낸다.
       if (code === '??') changes.untracked++;
       else if (code.includes('U') || code === 'AA' || code === 'DD') changes.conflicted++;
       else if (code.includes('D')) changes.deleted++;
@@ -193,7 +199,7 @@ function buildFeed([dir, option, value, ...rest]) {
   }
   const hcDir = join(project, '.hc');
   const hc = statSync(hcDir, { throwIfNoEntry: false })?.isDirectory() ?? false;
-  const records = hc ? readTasks(hcDir, limit) : { tasks: [], events: [] };
+  const records = hc ? readTasks(hcDir, limit) : { tasks: [], open_tasks: [], events: [] };
   return { ok: true, hc, project, generated_ms: Date.now(), git: readGit(project), ...records };
 }
 

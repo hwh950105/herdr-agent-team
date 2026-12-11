@@ -73,12 +73,16 @@ function Get-NormPath([string]$Path) {
 # 사람이 골라야 하는 창(권한·신뢰·명령 승인)이 현재 화면에 떠 있으면 그 문구를, 없으면 $null.
 # Codex 첫 실행의 권한 선택 창은 떠 있어도 상태가 idle로 보이므로 상태만으로는 알 수 없다.
 # Codex 업데이트 안내·훅 신뢰 창도 Enter를 받으면 선택이 실행되므로 창으로 본다.
-$Script:DialogPatterns = @('Update Model Permissions', 'Trust this folder', 'Do you trust the contents', 'Do you trust the files', 'Requesting permission for', 'Run this command\?', 'Update available', 'Update now', 'Hooks need review', 'enter confirm', 'enter continue')
+$Script:DialogPatterns = @('Update Model Permissions', 'Trust this folder', 'Do you trust the contents', 'Do you trust the files', 'Requesting permission for', 'Run this command\?', 'Hooks need review')
+# 짧고 흔한 문구는 화면 속 일반 글(diff 등)에 걸리지 않게 마지막 15줄(창이 뜨는 자리)에서만 본다.
+$Script:DialogTailPatterns = @('Update available', 'Update now', 'enter confirm', 'enter continue')
 # 화면을 읽지 못하면 창이 없다고 보지 않는다(입력·Enter를 막는 쪽으로 판정).
 function Find-Dialog([string]$Target) {
   $R = Invoke-Hc @('read', $Target)
   if ($R.Code -ne 0) { return '화면을 읽지 못함' }
-  foreach ($Pat in $Script:DialogPatterns) { if ($R.Text -match $Pat) { return ($Pat -replace '\\', '') } }
+  foreach ($Pat in $Script:DialogPatterns) { if ($R.Text -cmatch $Pat) { return ($Pat -replace '\\', '') } }
+  $Tail = (@("$($R.Text)" -split "`r?`n") | Select-Object -Last 15) -join "`n"
+  foreach ($Pat in $Script:DialogTailPatterns) { if ($Tail -cmatch $Pat) { return $Pat } }
   return $null
 }
 

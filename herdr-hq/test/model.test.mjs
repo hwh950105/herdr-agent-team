@@ -87,6 +87,31 @@ test('리더는 활성 공간에서 live 자식 수, 상태 시각 순으로 고
   assert.ok(empty.members.every(({ address, state }) => address === null && state === 'OFFLINE'));
 });
 
+test('종료된 터미널은 종료 시각을 우선하고 없으면 상태 시각을 본다', () => {
+  const result = model({ terminals: [
+    terminal('recent-finish', { state: 'exited', exit_code: 1, finished_ms: now - ageLimit, status_ms: now - ageLimit - 1 }),
+    terminal('old-finish', { state: 'exited', exit_code: 1, finished_ms: now - ageLimit - 1, status_ms: now - 1 }),
+    terminal('missing-finish', { state: 'exited', exit_code: 0, status_ms: now - ageLimit }),
+  ] });
+  assert.equal(result.members.find(({ id }) => id === 'recent-finish')?.state, 'ERROR');
+  assert.equal(result.members.some(({ id }) => id === 'old-finish'), false);
+  assert.equal(result.members.find(({ id }) => id === 'missing-finish')?.state, 'OFFLINE');
+  assert.ok(result.alerts.some(({ member, level }) => member === 'recent-finish' && level === 'error'));
+});
+
+test('최근 목록 밖의 열린 작업도 상태·건수·보고 누락 경고에 반영한다', () => {
+  const recent = task({ id: 'recent', target: 'another' });
+  const older = task({ id: 'overdue', state: 'pending', sent_ms: now - 600_001, last_ms: now - 600_001 });
+  const result = model({ terminals: [terminal('worker')], feed: { ok: true, tasks: [recent], open_tasks: [older] } });
+  const worker = result.members.find(({ id }) => id === 'worker');
+  assert.deepEqual(result.tasks, [recent]);
+  assert.equal(worker.task, older);
+  assert.equal(worker.state, 'WAITING');
+  assert.equal(worker.open_tasks, 1);
+  assert.equal(result.members.find(({ lead }) => lead).open_tasks, 2);
+  assert.ok(result.alerts.some(({ member, text }) => member === 'worker' && text.includes(older.id)));
+});
+
 test('그림 담당(-art-codex, -art-agy)은 백엔드·프론트 규칙(-codex, -agy)보다 먼저 맞춘다', () => {
   const result = model({ terminals: [
     terminal('c', { name: 'repo-art-codex' }),

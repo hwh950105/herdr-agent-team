@@ -196,7 +196,7 @@ switch ($Cmd) {
       exit 5
     }
     # 제출이 확인된 뒤에만 기록과 예약을 확정한다(수정 재지시면 직전 예약도 이때 풀린다).
-    $null = Resolve-Pending $Id (Read-Env $Id)
+    if (-not (Resolve-Pending $Id (Read-Env $Id))) { Write-Output "보냄(제출 확정 보류, PENDING=1): $T id=$Id. task.ps1 wait $Id 가 확정하거나 4로 알립니다."; exit 0 }
     Write-Output "보냄: $T id=$Id (turn=$Turn). 기다리기: task.ps1 wait $Id"
     exit 0
   }
@@ -270,8 +270,9 @@ switch ($Cmd) {
     $Msg = "[hc-task] id=$Id from=$Me (이어서)`n이 작업의 보고 파일이 아직 없다. 원래 지시 원문은 $Orig 에 있다. 그 지시의 남은 단계가 있으면 이어서 끝까지 하고, 이미 끝났으면 바로 보고한다.`n$(Get-Footer $Id)"
     $Before = Get-Field (Get-Terminal $T) 'turn'; $Before = if ($null -eq $Before) { 0 } else { [int]$Before }
     $Turn = Send-Msg $T $Msg
-    Write-Env $Id $T $Turn ($N + 1)
-    if (-not (Confirm-Submitted $T $Before)) { Write-Output "미제출: $T 에 다시 보냈지만 차례가 시작되지 않았습니다. hc read $T --lines 40 으로 확인하세요."; exit 5 }
+    Write-Env $Id $T $Turn ($N + 1) 1 $Before
+    if (-not (Confirm-Submitted $T $Before)) { Write-Output "미제출: $T 에 다시 보냈지만 차례가 시작되지 않았습니다(PENDING=1). hc read $T --lines 40 으로 확인하세요."; exit 5 }
+    $null = Resolve-Pending $Id (Read-Env $Id)
     Write-Output "다시 보냄($($N + 1)/2): $T id=$Id. 기다리기: task.ps1 wait $Id"
     exit 0
   }

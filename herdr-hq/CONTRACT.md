@@ -35,7 +35,7 @@ node feed.mjs <프로젝트 폴더> [--limit N]     # N 기본 40, 1..200
 ```
 
 - 항상 종료 코드 0, stdout에 JSON 한 개(UTF-8). 실패도 `{"ok":false,"error":"<한국어 한 줄>"}`.
-- `<프로젝트>/.hc/`가 없으면 `{"ok":true, "hc":false, ...}`이고 tasks·events는 빈 배열.
+- `<프로젝트>/.hc/`가 없으면 `{"ok":true, "hc":false, ...}`이고 tasks·open_tasks·events는 빈 배열.
 - git이 없거나 저장소가 아니면 `git: null`. git 호출은 `child_process.execFileSync`(셸 없이), 시간 제한 5초.
 
 ```jsonc
@@ -50,7 +50,7 @@ node feed.mjs <프로젝트 폴더> [--limit N]     # N 기본 40, 1..200
     "worktree": false,                // git rev-parse --git-dir 와 --git-common-dir 가 다르면 true
     "ahead": 0, "behind": 0,          // 업스트림 없으면 null
     "changes": { "modified": 3, "added": 0, "deleted": 0, "untracked": 1, "conflicted": 0 },
-    "files": ["M .gitignore", "?? herdr-hq/"],  // git status --porcelain 앞 20줄
+    "files": [" M .gitignore", "?? herdr-hq/"], // Git 상태 앞 20개, XY + 공백 + 실제 경로(이름 변경·복사는 새 경로)
     "commits": [{ "hash": "…", "short": "…", "parents": [], "refs": [], "author": "…", "ms": 0, "subject": "…" }] // git log 최근 40개
   },
   "tasks": [                          // 최근 활동(아래 last_ms) 내림차순, limit개
@@ -76,6 +76,7 @@ node feed.mjs <프로젝트 폴더> [--limit N]     # N 기본 40, 1..200
       "last_ms": 1796910000000        // sent_ms, report.ms, closed.ms 중 최대
     }
   ],
+  "open_tasks": [],                   // tasks 한도 밖의 working·pending 전체(같은 항목 형식과 정렬, tasks와 중복 없음)
   "events": [                         // 모든 task에서 만든 이벤트, ms 내림차순, 최대 60개
     { "ms": 1796900000000, "type": "assign", "id": "rv1124-a1", "from": "t2",  "to": "t1f", "text": "<goal>" },
     { "ms": 1796910000000, "type": "report", "id": "rv1124-a1", "from": "t1f", "to": "t2",  "status": "done", "text": "<summary>" },
@@ -121,16 +122,16 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now })
 입력:
 - `terminals`: herdr `terminals()` 그대로(각 항목 `address`, `name`, `parent`, `state`("live"|"exited"…),
   `exit_code`, `status`("working"|"blocked"|"done"|"idle"|null), `report`(`{app,msg,state}`|null), `labels`,
-  `foreground`(`{name,cwd,argv}`|null), `cwd`, `created_ms`, `status_ms`, `program`(`{key,name}`)).
+  `foreground`(`{name,cwd,argv}`|null), `cwd`, `created_ms`, `status_ms`, `finished_ms`, `program`(`{key,name}`)).
 - `spaces`: herdr `spaces()`. `activeSpace`: 보여 줄 space id(없으면 `spaces`의 active).
 - `roles`: roles.json 객체. `feed`: 1절 JSON 또는 null(아직 없음·실패). `now`: ms.
 
 팀 고르기:
 1. 리더 후보 = `labels["herdr.space"] === activeSpace`이고 `status`가 있는(에이전트) live 터미널.
 2. 후보 중 live 자식(다른 터미널의 `parent`가 자기 주소)이 가장 많은 것이 리더. 동률이면 `status_ms`가 큰 것. 후보가 없으면 리더 없음.
-3. 팀원 = 리더 + `parent === 리더`인 터미널(live 또는 최근 10분 안에 끝난 것). 리더 없으면 후보 전부를 팀원으로(역할 매칭은 동일).
+3. 팀원 = 리더 + `parent === 리더`인 터미널(live 또는 종료 시각이 10분 이내). 종료 시각은 `finished_ms`를 우선하고 없으면 `status_ms`를 쓴다. 리더 없으면 후보 전부를 팀원으로(역할 매칭은 동일).
 
-상태 판정(위에서부터 첫 해당, 팀원 m, m의 "현재 작업" = feed.tasks 중 target===m.address인 가장 최근 것):
+상태 판정(위에서부터 첫 해당, 팀원 m, m의 "현재 작업" = feed.tasks와 feed.open_tasks에서 target===m.address인 가장 최근 것):
 
 | 상태 | 조건 (실제 데이터만) |
 |---|---|

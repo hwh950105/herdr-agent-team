@@ -109,7 +109,10 @@ function Test-LaunchArgs($D, [string]$Role) {
     }
     'claude' {
       $i = [Array]::IndexOf($Av, '--settings')
-      if (-not (& $Has 'hc-qa') -or $i -lt 0 -or $i + 1 -ge $Av.Count -or $Av[$i + 1] -notmatch 'claude-qa-settings\.json$') { return 'QA 에이전트(--agent hc-qa)·QA 권한 파일(--settings)로 떠 있지 않음' }
+      $Ai = [array]::IndexOf($Av, '--agent')
+      $Want = [IO.Path]::GetFullPath((Join-Path $Root '.hc\claude-qa-settings.json'))
+      $Got = if ($i -ge 0 -and $i + 1 -lt $Av.Count) { try { [IO.Path]::GetFullPath($Av[$i + 1]) } catch { '' } } else { '' }
+      if ($Ai -lt 0 -or $Ai + 1 -ge $Av.Count -or $Av[$Ai + 1] -ne 'hc-qa' -or $Got -ine $Want) { return 'QA 에이전트(--agent hc-qa)·이 프로젝트의 QA 권한 파일(--settings)로 떠 있지 않음' }
       if ((& $Has '--dangerously-skip-permissions') -or (& $Has '--permission-mode')) { return 'QA가 권한 우회·모드 변경 인자로 떠 있음' }
     }
   }
@@ -190,7 +193,7 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
   try {
     $null = & git -C $Root rev-parse --verify -q HEAD 2>$null
     if ($LASTEXITCODE -eq 0) {
-      $Changed = @(& git -C $Root diff --name-only HEAD -- @PermFiles 2>$null | Where-Object { $_ })
+      $Changed = @(@(& git -C $Root diff --name-only HEAD -- @PermFiles 2>$null) + @(& git -C $Root ls-files --others --exclude-standard -- @PermFiles 2>$null) | Where-Object { $_ })
       if ($Changed.Count -gt 0) { Fail "권한 파일이 커밋된 내용과 다릅니다: $($Changed -join ', '). 누가 왜 바꿨는지 git diff 로 확인하고, 맞으면 커밋한 뒤 다시 실행하세요." }
     }
   } finally { $ErrorActionPreference = $Prev }

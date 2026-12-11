@@ -2,7 +2,7 @@
 // 새(또는 기존) 프로젝트 폴더에 herdr-agent-team 협업 파일을 배치한다. Node 18+, 의존성 없음.
 // 사용법: node <이 저장소>/init.mjs <프로젝트 폴더> [--dry-run]
 // 규칙: 이미 있는 파일은 덮어쓰지 않는다(내용이 다르면 '건너뜀'으로 알린다). .gitignore는 빠진 줄만 덧붙인다.
-import { appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,6 +15,19 @@ const EXCLUDE_DIRS = ['.hc/tasks', '.hc/reports', '.hc/qa', '.hc/art', '.hc/logs
 const EXCLUDE_FILE = (rel) => rel === '.hc/local.env' || /^\.hc\/[^/]*\.local\.json$/.test(rel);
 // 협업 실행 기록과 개인 권한 파일이 커밋되지 않게 하는 최소 줄.
 const GITIGNORE = ['.hc/tasks/', '.hc/reports/', '.hc/qa/', '.hc/art/', '.hc/logs/', '.hc/local.env', '.hc/*.local.json', '**/.claude/settings.local.json'];
+const AGY_APPROVAL_DEFAULT = '없음 (승인하면 날짜와 함께 적고 .hc/local.env에 AGY_MODE=bypass)';
+
+function projectAgents(file) {
+  const sections = readFileSync(file, 'utf8').split(/(?=^##[ \t])/m);
+  const projectSection = sections.findIndex((section) => /^\uFEFF?##[ \t]+5\.[ \t]/.test(section));
+  if (projectSection >= 0) {
+    sections[projectSection] = sections[projectSection].replace(
+      /^(\|[ \t]*Antigravity 권한 우회 승인 기록[ \t]*\|)[^\r\n]*(\|[ \t]*)(?=\r?$)/m,
+      `$1 ${AGY_APPROVAL_DEFAULT} $2`,
+    );
+  }
+  return Buffer.from(sections.join(''));
+}
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
@@ -89,14 +102,16 @@ for (const rel of INCLUDE) walk(rel);
 for (const { rel, from } of files) {
   const to = checkedPath(DST, rel);
   if (!to) continue;
+  const content = rel === 'AGENTS.md' ? projectAgents(from) : null;
   if (existsSync(to)) {
-    (readFileSync(to).equals(readFileSync(from)) ? result.same : result.skipped).push(rel);
+    (readFileSync(to).equals(content ?? readFileSync(from)) ? result.same : result.skipped).push(rel);
     continue;
   }
   result.copied.push(rel);
   if (!dryRun) {
     mkdirSync(dirname(to), { recursive: true });
-    copyFileSync(from, to, constants.COPYFILE_EXCL);
+    if (content) writeFileSync(to, content, { flag: 'wx' });
+    else copyFileSync(from, to, constants.COPYFILE_EXCL);
   }
 }
 
