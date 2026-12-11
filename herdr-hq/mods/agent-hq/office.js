@@ -38,7 +38,7 @@ const ROOM_META = {
     wall: "#203044",
   },
   dev: {
-    title: "일하는방",
+    title: "개발실",
     accent: "#60A5FA",
     floor: "#161D31",
     wall: "#283456",
@@ -92,7 +92,7 @@ function buildRooms(W, H, twoCol) {
   const topW1 = snap((innerW - gap * 2) * 0.33);
   const topW2 = innerW - gap * 2 - topW0 - topW1;
 
-  // 휴게실은 바로 위 서버·인프라실과 같은 폭·같은 열, 일하는방은 PM실+Git 작업실 폭.
+  // 휴게실은 바로 위 서버·인프라실과 같은 폭·같은 열, 개발실은 PM실+Git 작업실 폭.
   const devW = topW0 + gap + topW1;
   const loungeW = topW2;
 
@@ -234,7 +234,7 @@ function drawRoomBase(zone, box, animate) {
       r(bx + 32, by + 4, 22, 6, "#3B82F6"),
       r(bx + 60, by + 4, 22, 6, "#A855F7"),
     );
-    // 일하는방 인테리어: 위 벽(창문·화이트보드·시계, y+32..70), 아래 벽(서류장·프린터·정수기·화분, bottom-48..bottom). 가운데 좌석 6개 영역은 비운다.
+    // 개발실 인테리어: 위 벽(창문·화이트보드·시계, y+32..70), 아래 벽(서류장·프린터·정수기·화분, bottom-48..bottom). 가운데 좌석 6개 영역은 비운다.
     const top = y + 32;
     const bottom = snap(y + h - 8);
     const winCount = w >= 480 ? 2 : 1;
@@ -649,7 +649,7 @@ export function officeView(
   // 전체 배경
   layers.push(r(0, 0, canvasW, canvasH, "#0B0F1C"));
 
-  // 방 5개 그리기(PM·Git 작업실·서버·일하는방·휴게실)
+  // 방 5개 그리기(PM·Git 작업실·서버·개발실·휴게실)
   for (const zone of Object.keys(ROOM_META)) {
     layers.push(...drawRoomBase(zone, rooms[zone], animate));
   }
@@ -814,7 +814,7 @@ export function officeView(
     linkEls.push(drawLinkDashed(fromPt, toPt, col, animate));
   }
 
-  // 인프라실 장식 봇 "편보현": 사용자 요청의 더미(그림만). 상태·클릭·모델 연동 없음.
+  // 인프라실 장식 봇 "토토": 사용자 요청의 더미(그림만). 상태·클릭·모델 연동 없음.
   const srv = rooms.server;
   const dummyH = Math.max(28, Math.min(40, Math.floor(srv.h * 0.3)));
   const dummyX0 = srv.x + 12;
@@ -829,7 +829,7 @@ export function officeView(
     .child(duckMood("stab", dummyH, { species: "bot", colors: { body: "#64748B", shade: darkenHex("#64748B", 0.72) }, still: !animate }))
     .child(
       div().px(6).py(1).rounded(4).bg("#0B1020E6").border(1).border_color("#64748B")
-        .text_size(10).font_semibold().text_color("#E2E8F0").child("편보현"),
+        .text_size(10).font_semibold().text_color("#E2E8F0").child("토토"),
     );
   // 랙 앞을 좌우로 순찰한다(네이티브 loop, 애니메이션 끄면 멈춤).
   const dummyEl = animate && dummyX1 > dummyX0

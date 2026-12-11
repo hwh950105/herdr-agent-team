@@ -2,6 +2,10 @@
 
 **English** | [한국어](README.ko.md)
 
+![Agent HQ control room in use: PM office, Git workroom, server room, dev room with a working Codex bot, lounge, and the team/task panel](docs/images/agent-hq.png)
+
+*Agent HQ, the optional control-room layout for the Herdr app ([herdr-hq/](herdr-hq/README.md)). Bots move between rooms from real agent states.*
+
 > **Work in Progress · 개발 진행 중**
 >
 > This public project is under active development and is not a stable release. Some workflows have been tested on real Windows and macOS machines; other automation is still being implemented or validated. Behaviour can vary with your environment and tool versions. Review permission settings and launch/task scripts before using it on a real project. See [verification scope](#what-has-been-verified) for tested and untested features.
