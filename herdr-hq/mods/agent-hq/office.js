@@ -9,7 +9,6 @@ import {
   safeId,
   stateColor,
   stateLabel,
-  taskStateColor,
   tc,
   withAlpha,
 } from "./ui-common.js";
@@ -26,8 +25,8 @@ const ROOM_META = {
     wall: "#2B3556",
     glass: true,
   },
-  board: {
-    title: "상황판실",
+  git: {
+    title: "Git 작업실",
     accent: "#38BDF8",
     floor: "#162133",
     wall: "#263652",
@@ -76,7 +75,7 @@ function buildRooms(W, H, twoCol) {
       canvasH: Math.max(H, totalH),
       rooms: {
         pm: { x: pad, y: y0, w: colW, h: topRowH },
-        board: { x: pad + colW + gap, y: y0, w: colW2, h: topRowH },
+        git: { x: pad + colW + gap, y: y0, w: colW2, h: topRowH },
         dev: { x: pad, y: y1, w: innerW, h: devH },
         lounge: { x: pad, y: y2, w: colW, h: botRowH },
         server: { x: pad + colW + gap, y: y2, w: colW2, h: botRowH },
@@ -93,7 +92,7 @@ function buildRooms(W, H, twoCol) {
   const topW1 = snap((innerW - gap * 2) * 0.33);
   const topW2 = innerW - gap * 2 - topW0 - topW1;
 
-  // 휴게실은 바로 위 서버·인프라실과 같은 폭·같은 열, 일하는방은 PM실+상황판실 폭.
+  // 휴게실은 바로 위 서버·인프라실과 같은 폭·같은 열, 일하는방은 PM실+Git 작업실 폭.
   const devW = topW0 + gap + topW1;
   const loungeW = topW2;
 
@@ -106,7 +105,7 @@ function buildRooms(W, H, twoCol) {
     canvasH: Math.max(H, y2 + row2H + pad),
     rooms: {
       pm: { x: pad, y: y0, w: topW0, h: row0H },
-      board: { x: pad + topW0 + gap, y: y0, w: topW1, h: row0H },
+      git: { x: pad + topW0 + gap, y: y0, w: topW1, h: row0H },
       server: { x: pad + topW0 + gap + topW1 + gap, y: y0, w: topW2, h: row0H },
       dev: { x: pad, y: y1, w: devW, h: row1H + gap + row2H },
       lounge: { x: pad + devW + gap, y: y1, w: loungeW, h: row1H + gap + row2H },
@@ -349,66 +348,59 @@ function assignDevSeats(list) {
   });
 }
 
-// 상황판실: 실제 작업 기록(model.tasks)을 4칸 칸반으로. 칸마다 개수와 최근 작업 3개(ID · 담당).
-const BOARD_COLS = [
-  { label: "진행 중", short: "진행", states: ["working", "pending"], key: "working" },
-  { label: "보고 완료", short: "보고", states: ["done"], key: "done" },
-  { label: "검증 완료", short: "검증", states: ["verified"], key: "verified" },
-  { label: "막힘", short: "막힘", states: ["blocked", "failed"], key: "blocked" },
+// Git 작업실: 실제 저장소 정보(model.git: 브랜치·원격 차이·변경 수·최근 커밋)를 칠판에. 사람 배치 없음.
+const GIT_CHANGES = [
+  ["modified", "수정", "#F59E0B"],
+  ["added", "추가", "#22C55E"],
+  ["deleted", "삭제", "#EF4444"],
+  ["untracked", "미추적", "#94A3B8"],
+  ["conflicted", "충돌", "#F43F5E"],
 ];
-function drawBoard(box, model, theme) {
-  const tasks = Array.isArray(model?.tasks) ? model.tasks : [];
-  const nameOf = new Map((model?.members ?? []).map((m) => [m.address, m.name]));
-  const compact = box.w < 360;
-  const innerH = box.h - 52;
-  const maxCards = Math.max(1, Math.min(3, Math.floor((innerH - 34) / 30)));
-  const cols = BOARD_COLS.map((c) => {
-    const list = tasks.filter((t) => c.states.includes(t.state)).sort((a, b) => (b.last_ms ?? 0) - (a.last_ms ?? 0));
-    const color = taskStateColor(c.key, theme);
-    return v_flex()
-      .flex_1()
-      .min_w(0)
-      .overflow_hidden()
-      .gap(4)
-      .child(
-        h_flex()
-          .justify_between()
-          .items_center()
-          .px(compact ? 4 : 6)
-          .py(compact ? 2 : 3)
-          .gap(compact ? 2 : 4)
-          .rounded(3)
-          .bg(withAlpha(color, "26"))
-          .border(1)
-          .border_color(withAlpha(color, "88"))
-          .child(div().min_w(0).text_size(compact ? 9 : 10).font_semibold().text_color(color).truncate().child(compact ? c.short : c.label))
-          .child(div().flex_none().text_size(compact ? 12 : 15).font_bold().text_color("#F8FAFC").child(String(list.length))),
-      )
-      .children(
-        list.slice(0, maxCards).map((t) =>
-          v_flex().px(compact ? 4 : 5).py(2).rounded(3).bg("#F8FAFC12").border_l(2).border_color(color).overflow_hidden()
-            .child(div().text_size(9).font_semibold().text_color("#E2E8F0").truncate().child(t.id))
-            .child(div().text_size(9).text_color("#94A3B8").truncate().child(nameOf.get(t.target) ?? t.target ?? "-")),
-        ),
-      )
-      .when(list.length > maxCards, (el) => el.child(div().text_size(9).text_color("#64748B").truncate().child(`외 ${list.length - maxCards}개`)));
-  });
-  return h_flex()
-    .id("office-board")
+function drawGitRoom(box, model) {
+  const git = model?.git;
+  const panel = v_flex()
+    .id("office-git")
     .absolute()
     .left(box.x + 8)
     .top(box.y + 30)
     .w(box.w - 16)
     .h(box.h - 38)
-    .p(compact ? 4 : 6)
+    .p(6)
     .gap(4)
-    .items_start()
     .rounded(4)
     .bg("#0B1222")
     .border(2)
     .border_color("#334155")
-    .overflow_hidden()
-    .children(cols);
+    .overflow_hidden();
+  if (!git) return panel.child(div().text_size(10).text_color("#94A3B8").child("Git 저장소가 아니거나 정보를 읽지 못했습니다."));
+  const ch = git.changes ?? {};
+  const sync = git.ahead == null ? "원격 없음" : `↑${git.ahead} ↓${git.behind}`;
+  const chips = GIT_CHANGES.filter(([k]) => ch[k]).map(([k, label, color]) =>
+    div().flex_none().px(5).py(1).rounded(3).bg(withAlpha(color, "26")).border(1).border_color(withAlpha(color, "88"))
+      .text_size(9).font_semibold().text_color(color).child(`${label} ${ch[k]}`));
+  // 지금 수정 중인 파일(git status --porcelain 줄: 앞 2글자 상태 + 경로). 칸이 모자라면 "외 N개".
+  const maxFiles = Math.max(1, Math.floor((box.h - 110) / 20));
+  const files = Array.isArray(git.files) ? git.files : [];
+  const total = GIT_CHANGES.reduce((n, [k]) => n + (ch[k] ?? 0), 0);
+  const fileColor = (code) => (code === "??" ? "#94A3B8" : code.includes("U") ? "#F43F5E" : code.includes("D") ? "#EF4444" : code.includes("A") ? "#22C55E" : "#F59E0B");
+  return panel
+    .child(
+      h_flex().gap(6).items_center()
+        .child(div().flex_none().px(6).py(2).rounded(3).bg("#14532D").border(1).border_color("#22C55E").text_size(11).font_bold().text_color("#BBF7D0")
+          .child(`${git.branch}${git.worktree ? " (worktree)" : ""}`))
+        .child(div().flex_none().text_size(10).font_semibold().text_color(git.ahead || git.behind ? "#FBBF24" : "#94A3B8").child(sync)),
+    )
+    .child(h_flex().gap(4).flex_wrap().children(chips.length ? chips : [div().text_size(9).text_color("#64748B").child("변경 없음")]))
+    .children(
+      files.slice(0, maxFiles).map((line) => {
+        const code = line.slice(0, 2);
+        const color = fileColor(code);
+        return h_flex().gap(6).items_center().px(5).py(1).rounded(3).bg("#F8FAFC12").border_l(2).border_color(color).overflow_hidden()
+          .child(div().flex_none().w(16).text_size(9).font_bold().text_color(color).child(code.trim() || "M"))
+          .child(div().flex_1().min_w(0).text_size(9).text_color("#E2E8F0").truncate().child(line.slice(3)));
+      }),
+    )
+    .when(total > maxFiles, (el) => el.child(div().text_size(9).text_color("#64748B").child(`외 ${total - Math.min(maxFiles, files.length)}개`)));
 }
 
 function targetZoneFor(member) {
@@ -647,11 +639,11 @@ export function officeView(
   // 전체 배경
   layers.push(r(0, 0, canvasW, canvasH, "#0B0F1C"));
 
-  // 방 5개 그리기(PM·상황판실·서버·일하는방·휴게실)
+  // 방 5개 그리기(PM·Git 작업실·서버·일하는방·휴게실)
   for (const zone of Object.keys(ROOM_META)) {
     layers.push(...drawRoomBase(zone, rooms[zone], animate));
   }
-  layers.push(drawBoard(rooms.board, model, theme));
+  layers.push(drawGitRoom(rooms.git, model));
 
   // 팀원을 방별로 묶기
   const byZone = {};
