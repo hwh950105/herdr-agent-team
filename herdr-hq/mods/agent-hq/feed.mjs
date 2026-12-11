@@ -156,7 +156,26 @@ function readGit(cwd) {
       else if (code.includes('A')) changes.added++;
       else changes.modified++;
     }
-    return { branch, toplevel, worktree, ahead, behind, changes, files: files.slice(0, 20) };
+    let commits = [];
+    try {
+      const rawLog = git('log', '-n', '40', '--pretty=format:%H%x1f%h%x1f%P%x1f%D%x1f%an%x1f%ct%x1f%s');
+      commits = rawLog.split(/\r?\n/).filter(Boolean).map((line) => {
+        const [hash, short, parentsRaw, refsRaw, author, sec, subject] = line.split('\x1f');
+        const secNum = Number(sec);
+        return {
+          hash: hash ?? '',
+          short: short ?? '',
+          parents: parentsRaw ? parentsRaw.split(' ').filter(Boolean) : [],
+          refs: refsRaw ? refsRaw.split(', ').map((s) => s.trim()).filter(Boolean) : [],
+          author: author ?? '',
+          ms: Number.isFinite(secNum) ? secNum * 1000 : null,
+          subject: truncate(subject ?? '', 160),
+        };
+      });
+    } catch {
+      // 커밋이 아직 없는 초기 저장소 등에서는 빈 배열 유지
+    }
+    return { branch, toplevel, worktree, ahead, behind, changes, files: files.slice(0, 20), commits };
   } catch {
     return null;
   }

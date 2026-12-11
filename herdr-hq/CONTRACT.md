@@ -105,7 +105,7 @@ node feed.mjs <프로젝트 폴더> [--limit N]     # N 기본 40, 1..200
 - `match`: `{lead:true}`는 팀 리더(아래 3절), `{suffix}`는 터미널 `name`이 그 문자열로 끝남, `{app}`은 에이전트 `app`과 같음.
   위에서부터 첫 일치. 아무것도 안 맞는 팀원은 `fallback`.
 - `seat: true`인 역할은 터미널이 없어도 빈 자리(`OFFLINE`)로 그린다. 역할 개수는 정해져 있지 않다.
-- `zone`: `pm` `backend` `frontend` `qa` `meeting` `lounge` `server` 중 하나.
+- `zone`: `pm` `backend` `frontend` `qa` `lounge` `server` 중 하나. 화면에서는 `backend`·`frontend`·`qa`를 하나의 일하는방(`dev`, 팀별 열 좌석 6개)에 모아 그린다(office.js `ZONE_ALIAS`). 회의실은 없앴고 그 자리는 작업 칸반을 그리는 상황판실(`board`, 사람 배치 없음)이다.
 - `species`: duck.js의 `crab` `bot` `arch` `penguin` `pi` `sheep` `herald`. 몸 색은 `color`로 칠한다.
 
 ## 3. model.js (순수 함수)

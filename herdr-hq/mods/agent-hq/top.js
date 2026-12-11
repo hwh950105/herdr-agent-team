@@ -17,6 +17,7 @@ export function topView(
     theme,
     view = "office",
     animate = true,
+    onSelectView,
     onToggleView,
     onToggleAnimate,
     onSelect,
@@ -153,24 +154,41 @@ export function topView(
           )
       : null;
 
-  const viewBtnLabel = view === "office" ? "개발 화면" : "사무실";
-  const viewBtn = h_flex()
-    .id("top-toggle-view")
+  const accent = tc(theme, "accent", "#3B82F6");
+  const views = [
+    { id: "office", label: "사무실" },
+    { id: "dev", label: "개발 화면" },
+    { id: "git", label: "Git 히스토리" },
+  ];
+  const viewSwitch = h_flex()
     .flex_none()
-    .h(24)
-    .px(8)
     .items_center()
-    .justify_center()
-    .rounded(5)
-    .bg(raised)
-    .border(1)
-    .border_color(border)
-    .text_size(11)
-    .font_semibold()
-    .text_color(fg)
-    .hover((s) => s.bg(hoverBg))
-    .on_click((_e, cx) => onToggleView?.(cx))
-    .child(viewBtnLabel);
+    .gap(3)
+    .children(
+      views.map((item) => {
+        const active = view === item.id;
+        return h_flex()
+          .id(`top-view-${item.id}`)
+          .flex_none()
+          .h(24)
+          .px(8)
+          .items_center()
+          .justify_center()
+          .rounded(5)
+          .bg(active ? withAlpha(accent, "2E") : raised)
+          .border(1)
+          .border_color(active ? accent : border)
+          .text_size(11)
+          .font_semibold()
+          .text_color(active ? fg : muted)
+          .hover((s) => s.bg(hoverBg))
+          .on_click((_e, cx) => {
+            if (onSelectView) onSelectView(item.id, cx);
+            else onToggleView?.(cx);
+          })
+          .child(item.label);
+      }),
+    );
 
   const animBtnLabel = animate ? "애니메이션 켬" : "애니메이션 끔";
   const animBtn = h_flex()
@@ -181,9 +199,9 @@ export function topView(
     .items_center()
     .justify_center()
     .rounded(5)
-    .bg(animate ? withAlpha(tc(theme, "accent", "#3B82F6"), "26") : raised)
+    .bg(animate ? withAlpha(accent, "26") : raised)
     .border(1)
-    .border_color(animate ? tc(theme, "accent", "#3B82F6") : border)
+    .border_color(animate ? accent : border)
     .text_size(11)
     .font_semibold()
     .text_color(animate ? fg : muted)
@@ -196,7 +214,7 @@ export function topView(
     .items_center()
     .gap(6)
     .when(Boolean(alertEl), (el) => el.child(alertEl))
-    .child(viewBtn)
+    .child(viewSwitch)
     .child(animBtn);
 
   return h_flex()

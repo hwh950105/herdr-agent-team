@@ -9,6 +9,7 @@ import { buildModel } from "./model.js";
 import { officeView } from "./office.js";
 import { panelView } from "./panel.js";
 import { topView } from "./top.js";
+import { gitView } from "./git-view.js";
 
 const K = { feed: "agent-hq.feed", roles: "agent-hq.roles", sel: "agent-hq.selected", anim: "agent-hq.animate" };
 const FALLBACK_ROLES = {
@@ -61,6 +62,12 @@ export default class AgentHq extends View {
     this.size = null;
     this.hot = false;
     this.ticks = 0;
+    this.selectedCommit = null;
+    this.commitDetails = {};
+    this.loadingCommit = null;
+    this.selectedWorkingFile = null;
+    this.workingFileDiffs = {};
+    this.loadingWorkingFile = null;
     if (p.loader) {
       cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "toggle") this.toggleView(); if (c === "refresh") this.dirty = true; if (c === "animate") this.toggleAnimate(); cx.notify(); } });
       if (!checking()) this.startLoader(cx);
@@ -157,8 +164,95 @@ export default class AgentHq extends View {
     setShared(K.anim, shared(K.anim) === false);
   }
 
+  selectView(child) {
+    run("layout.select", { stack: "center", child });
+  }
+
   toggleView() {
-    run("layout.select", { stack: "center", child: this.currentView() === "office" ? "dev" : "office" });
+    this.selectView(this.currentView() === "office" ? "dev" : "office");
+  }
+
+  loadCommitDetail(hash, dir, cx) {
+    if (!hash || hash === "__working__" || !dir) return;
+    if (this.commitDetails[hash] || this.loadingCommit === hash) return;
+    this.loadingCommit = hash;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec(
+          "git",
+          ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "show", "--stat", "--patch", "--format=", hash],
+          { cwd: dir, timeout: 10000 },
+        );
+        if (r.code !== 0) {
+          this.commitDetails[hash] = { error: `커밋 상세를 읽지 못했습니다 (종료 코드 ${r.code}).` };
+        } else {
+          const allLines = String(r.stdout ?? "").split(/\r?\n/);
+          const diffIdx = allLines.findIndex((l) => l.startsWith("diff --git "));
+          const statLines = (diffIdx >= 0 ? allLines.slice(0, diffIdx) : allLines).filter((l) => l.trim());
+          const rawPatch = diffIdx >= 0 ? allLines.slice(diffIdx) : [];
+          this.commitDetails[hash] = {
+            statLines: statLines.slice(0, 40),
+            patchLines: rawPatch.slice(0, 120),
+            truncated: rawPatch.length > 120,
+          };
+        }
+      } catch (e) {
+        this.commitDetails[hash] = { error: `git show 실행 실패: ${String(e?.message ?? e).slice(0, 120)}` };
+      }
+      if (this.loadingCommit === hash) this.loadingCommit = null;
+      cx.notify();
+    });
+  }
+
+  loadWorkingFileDiff(fileInfo, dir, cx) {
+    const filePath = fileInfo?.filePath;
+    if (!filePath || !dir) return;
+    if (this.loadingWorkingFile === filePath) return;
+    this.loadingWorkingFile = filePath;
+    cx.spawn(async (cx) => {
+      try {
+        if (fileInfo.code === "??") {
+          const base = String(dir).replace(/[\\/]+$/, "");
+          const text = await readTextFile(`${base}/${filePath}`);
+          if (text == null) {
+            this.workingFileDiffs[filePath] = { error: "새 파일 내용을 읽을 수 없습니다(폴더이거나 바이너리일 수 있음)." };
+          } else {
+            const raw = String(text).split(/\r?\n/);
+            this.workingFileDiffs[filePath] = {
+              note: `새 파일 미리보기${raw.length > 120 ? ` (앞 120줄 / 전체 ${raw.length}줄)` : ` (${raw.length}줄)`}`,
+              lines: raw.slice(0, 120).map((l) => `+ ${l}`),
+            };
+          }
+        } else {
+          let r = await exec(
+            "git",
+            ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "diff", "HEAD", "--", filePath],
+            { cwd: dir, timeout: 10000 },
+          );
+          if (r.code !== 0) {
+            r = await exec(
+              "git",
+              ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "diff", "--", filePath],
+              { cwd: dir, timeout: 10000 },
+            );
+          }
+          if (r.code !== 0) {
+            this.workingFileDiffs[filePath] = { error: `git diff 실행 실패 (종료 코드 ${r.code}).` };
+          } else {
+            const raw = String(r.stdout ?? "").split(/\r?\n/);
+            const clean = raw.length === 1 && raw[0] === "" ? [] : raw;
+            this.workingFileDiffs[filePath] = {
+              note: clean.length > 120 ? `변경 내용 (앞 120줄 / 전체 ${clean.length}줄)` : null,
+              lines: clean.slice(0, 120),
+            };
+          }
+        }
+      } catch (e) {
+        this.workingFileDiffs[filePath] = { error: `변경 사항 읽기 실패: ${String(e?.message ?? e).slice(0, 120)}` };
+      }
+      if (this.loadingWorkingFile === filePath) this.loadingWorkingFile = null;
+      cx.notify();
+    });
   }
 
   member(model, id) {
@@ -192,11 +286,49 @@ export default class AgentHq extends View {
       if (this.view === "top") {
         body = topView(model, {
           width: size.width, theme: t, view: this.currentView(), animate, onSelect,
+          onSelectView: (child) => this.selectView(child),
           onToggleView: () => this.toggleView(),
           onToggleAnimate: () => this.toggleAnimate(),
         });
       } else if (this.view === "panel") {
         body = panelView(model, { width: size.width, height: size.height, selected, theme: t, onSelect, onOpen });
+      } else if (this.view === "git") {
+        const commits = Array.isArray(model.git?.commits) ? model.git.commits : [];
+        const activeCommit = this.selectedCommit ?? commits[0]?.hash ?? null;
+        if (!checking() && activeCommit && activeCommit !== "__working__" && model.project?.dir && !this.commitDetails[activeCommit] && this.loadingCommit !== activeCommit) {
+          this.loadCommitDetail(activeCommit, model.project.dir, cx);
+        }
+        body = gitView(model, {
+          width: size.width,
+          height: size.height,
+          theme: t,
+          selectedCommit: activeCommit,
+          detail: activeCommit ? this.commitDetails[activeCommit] ?? null : null,
+          loadingDetail: Boolean(activeCommit && this.loadingCommit === activeCommit),
+          selectedFile: this.selectedWorkingFile,
+          fileDiff: this.selectedWorkingFile ? this.workingFileDiffs[this.selectedWorkingFile] ?? null : null,
+          loadingFile: Boolean(this.selectedWorkingFile && this.loadingWorkingFile === this.selectedWorkingFile),
+          onSelectCommit: (hash, clickCx) => {
+            this.selectedCommit = hash;
+            if (hash !== "__working__") this.selectedWorkingFile = null;
+            if (hash && hash !== "__working__" && model.project?.dir) {
+              this.loadCommitDetail(hash, model.project.dir, clickCx);
+            }
+            clickCx.notify();
+          },
+          onSelectFile: (fileInfo, clickCx) => {
+            this.selectedWorkingFile = fileInfo?.filePath ?? null;
+            if (fileInfo?.filePath && model.project?.dir) {
+              this.loadWorkingFileDiff(fileInfo, model.project.dir, clickCx);
+            }
+            clickCx.notify();
+          },
+          onRefresh: () => {
+            this.commitDetails = {};
+            this.workingFileDiffs = {};
+            run("agent-hq.refresh");
+          },
+        });
       } else {
         setAgentOrder(model.members.filter((m) => m.address).map((m) => m.address));
         body = officeView(model, { width: size.width, height: size.height, selected, animate, theme: t, onSelect, onOpen });
