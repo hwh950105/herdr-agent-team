@@ -2,6 +2,7 @@
 # macOS용: Codex·agy 하위 터미널을 띄운다. Herdr.app 안의 Claude 터미널에서 실행한다. (Windows는 up.ps1)
 # 이름: <접두사>-codex, <접두사>-agy. 기존 자식은 작업 폴더·역할·상태를 확인한다.
 # --art codex|agy: 이미지 생성 전용 <접두사>-art 를 그 에이전트로 함께 띄우거나 검사한다(필요할 때만).
+# --qa: 독립 검증 전용 <접두사>-qa 를 Claude Code(--agent hc-qa, .hc/claude-qa-settings.json)로 함께 띄우거나 검사한다.
 # 전제: hc run 은 자식 터미널에 그 터미널 자신의 HC_TERMINAL_ID/HC_TERMINAL_SOCKET 을 넣어 준다.
 #       (Codex 안에서 `echo $HC_TERMINAL_ID` 가 Codex 자기 주소인지로 확인할 수 있다)
 set -euo pipefail
@@ -15,20 +16,31 @@ if [ "${1:-}" = --prefix ] && [ "$#" -eq 1 ]; then
   printf '%s\n' "$P"
   exit 0
 fi
-ART=
-case "$#:${1:-}" in
-  0:) ;;
-  2:--art)
-    case "$2" in codex|agy) ART=$2 ;; *) echo "사용법: $0 [--prefix | --art codex|agy]" >&2; exit 1 ;; esac ;;
-  *) echo "사용법: $0 [--prefix | --art codex|agy]" >&2; exit 1 ;;
-esac
+ART= QA=
+USAGE="사용법: $0 [--prefix | [--art codex|agy] [--qa]]"
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --qa) [ -z "$QA" ] || { echo "$USAGE" >&2; exit 1; }; QA=1; shift ;;
+    --art)
+      [ -z "$ART" ] && [ "$#" -ge 2 ] || { echo "$USAGE" >&2; exit 1; }
+      case "$2" in codex|agy) ART=$2 ;; *) echo "$USAGE" >&2; exit 1 ;; esac
+      shift 2 ;;
+    *) echo "$USAGE" >&2; exit 1 ;;
+  esac
+done
 # 슬롯 = 이름 접미사:에이전트 종류
 SLOTS="codex:codex agy:agy"
 [ -z "$ART" ] || SLOTS="$SLOTS art:$ART"
+[ -z "$QA" ] || SLOTS="$SLOTS qa:claude"
 
-for CMD in hc jq codex agy; do
+for CMD in hc jq codex agy ${QA:+claude}; do
   command -v "$CMD" >/dev/null || { echo "경고: 필요한 명령 없음: $CMD" >&2; exit 1; }
 done
+if [ -n "$QA" ]; then # 무엇이든 띄우기 전에 확인한다(up.ps1과 같은 순서)
+  for F in .claude/agents/hc-qa.md .hc/claude-qa-settings.json; do
+    [ -f "$ROOT/$F" ] || { echo "경고: QA 설정 파일 없음: $F" >&2; exit 1; }
+  done
+fi
 command -v ego-browser >/dev/null || echo "경고: ego-browser 없음. 브라우저 QA 전에 설치하세요." >&2
 : "${HC_TERMINAL_ID:?Herdr.app 밖에서 실행 중입니다 (HC_TERMINAL_ID 없음)}"
 : "${HC_TERMINAL_SOCKET:?HC_TERMINAL_SOCKET 없음: Herdr.app 실행 환경을 확인하세요}"
@@ -96,6 +108,7 @@ check_terminal() {
   if ! jq -e --arg root "$ROOT" --arg cwd "$cwd" --arg role "$role" '
     .state=="live" and $cwd==$root and
     (if $role=="agy" then .status.app=="antigravity"
+     elif $role=="claude" then .status.app=="claude-code"
      else (.status.app // .agent // .foreground.name)==$role end)' <<<"$data" >/dev/null; then
     echo "경고: $target 재사용·준비 조건 불일치 ($reason; $summary).$hint hc read $target 으로 확인하세요." >&2
     return 1
@@ -132,7 +145,7 @@ check_terminal() {
   case "$status" in
     idle|done)
       # Codex 첫 실행의 권한 선택 창은 떠 있어도 idle로 보인다. 현재 화면에 사람이 골라야 하는 창이 있으면 멈춘다.
-      dialog=$(hc read "$target" 2>/dev/null | grep -o -E 'Update Model Permissions|Trust this folder|Do you trust the contents|Requesting permission for|Run this command\?' | head -1 || true)
+      dialog=$(hc read "$target" 2>/dev/null | grep -o -E 'Update Model Permissions|Trust this folder|Do you trust the contents|Do you trust the files|Requesting permission for|Run this command\?' | head -1 || true)
       if [ -n "$dialog" ]; then
         echo "경고: $target 화면에 '$dialog' 창이 떠 있습니다 ($reason). 사용자가 그 터미널에서 직접 고른 뒤 다시 실행하세요." >&2
         return 1
@@ -152,7 +165,7 @@ check_terminal() {
 
 # 기존 자식에 문제가 있으면 어느 역할도 새로 띄우지 않는다.
 # mine 오류는 '없음'으로 보지 않고, 같은 역할 자식이 여럿이면 어느 것을 쓸지 모르므로 멈춘다.
-EXISTING_codex= EXISTING_agy= EXISTING_art=
+EXISTING_codex= EXISTING_agy= EXISTING_art= EXISTING_qa=
 for SLOT in $SLOTS; do
   ROLE=${SLOT%%:*} KIND=${SLOT#*:}
   T=$(mine "$P-$ROLE") || { echo "경고: $ROLE 기존 터미널 조회 실패" >&2; exit 1; }
@@ -211,6 +224,10 @@ if [ -f "$AGY_USER" ]; then
 fi
 start_agy() { # 이름
   hc run --bg --name "$1" --cwd "$ROOT" ${LABEL[@]+"${LABEL[@]}"} -- agy --settings "$AGY_SETTINGS" >/dev/null
+}
+# QA: 세션 전체를 hc-qa 에이전트로, 권한은 이 세션에만 좁은 규칙(.hc/claude-qa-settings.json, 우회 없음).
+start_claude() { # 이름
+  hc run --bg --name "$1" --cwd "$ROOT" ${LABEL[@]+"${LABEL[@]}"} -- claude --agent hc-qa --settings "$ROOT/.hc/claude-qa-settings.json" >/dev/null
 }
 
 for SLOT in $SLOTS; do

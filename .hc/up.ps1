@@ -1,6 +1,7 @@
 ﻿# Windows용: Codex·agy 하위 터미널을 띄운다. Herdr 앱 안의 Claude 터미널에서 실행한다. (macOS는 up.sh)
-# 사용법: powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1 [--prefix | --art codex|agy]
+# 사용법: powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1 [--prefix | [--art codex|agy] [--qa]]
 # --art: 이미지 생성 전용 <접두사>-art 를 그 에이전트로 함께 띄우거나 검사한다(필요할 때만).
+# --qa: 독립 검증 전용 <접두사>-qa 를 Claude Code(--agent hc-qa, .hc\claude-qa-settings.json)로 함께 띄우거나 검사한다.
 # 이름: <접두사>-codex, <접두사>-agy. 기존 자식은 작업 폴더·역할·상태를 확인한다. 규칙은 up.sh와 같다.
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
 
@@ -13,17 +14,27 @@ if ($P -eq '') { $P = 'project' }
 if ($Rest -and $Rest.Count -eq 1 -and $Rest[0] -eq '--prefix') { Write-Output $P; exit 0 }
 
 . (Join-Path $PSScriptRoot 'hc.ps1')
-$Art = ''
-if ($Rest -and $Rest.Count -gt 0) {
-  if ($Rest.Count -eq 2 -and $Rest[0] -eq '--art' -and $Rest[1] -in 'codex', 'agy') { $Art = $Rest[1] }
-  else { Fail '사용법: up.ps1 [--prefix | --art codex|agy]' }
+$Art = ''; $Qa = $false
+$Usage = '사용법: up.ps1 [--prefix | [--art codex|agy] [--qa]]'
+for ($i = 0; $null -ne $Rest -and $i -lt $Rest.Count; $i++) {
+  if ($Rest[$i] -ceq '--qa' -and -not $Qa) { $Qa = $true }
+  elseif ($Rest[$i] -ceq '--art' -and -not $Art -and $i + 1 -lt $Rest.Count -and $Rest[$i + 1] -cin 'codex', 'agy') { $Art = $Rest[$i + 1]; $i++ }
+  else { Fail $Usage }
 }
 # 슬롯: 이름 접미사(Role)와 에이전트 종류(Kind)
 $Slots = @([pscustomobject]@{ Role = 'codex'; Kind = 'codex' }, [pscustomobject]@{ Role = 'agy'; Kind = 'agy' })
 if ($Art) { $Slots += [pscustomobject]@{ Role = 'art'; Kind = $Art } }
+if ($Qa) { $Slots += [pscustomobject]@{ Role = 'qa'; Kind = 'claude' } }
 
 $Codex = Resolve-Program 'codex'; if (-not $Codex) { Fail '필요한 명령 없음: codex' }
 $Agy = Resolve-Program 'agy'; if (-not $Agy) { Fail '필요한 명령 없음: agy' }
+$Claude = ''
+if ($Qa) {
+  $Claude = Resolve-Program 'claude'; if (-not $Claude) { Fail '필요한 명령 없음: claude (QA 에이전트)' }
+  foreach ($F in '.claude\agents\hc-qa.md', '.hc\claude-qa-settings.json') {
+    if (-not (Test-Path -LiteralPath (Join-Path $Script:Root $F))) { Fail "QA 설정 파일 없음: $F" }
+  }
+}
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { [Console]::Error.WriteLine('경고: node 없음. 브라우저 QA(Playwright) 전에 설치하세요.') }
 $Me = $Script:Me; $Root = $Script:Root
 New-Item -ItemType Directory -Force -Path (Join-Path $Root '.hc\reports') | Out-Null
@@ -84,7 +95,7 @@ function Test-Terminal([string]$Target, [string]$Role, [string]$Reason) {
   $Summary = "state=$State cwd=$CwdRaw app=$App fg=$Fg status=$Status"
   $Hint = if ($Status -eq '-') { ' 신뢰·권한 창일 수 있음.' } else { '' }
   # agy는 status.app이 antigravity다. 앱 감지가 늦으면 foreground 이름(codex.exe 등)으로 본다.
-  $Want = if ($Role -eq 'agy') { 'antigravity' } else { 'codex' }
+  $Want = switch ($Role) { 'agy' { 'antigravity' } 'claude' { 'claude-code' } default { 'codex' } }
   # Windows의 npm 설치 Codex는 node.exe로 보이므로 argv에 codex 패키지·스크립트가 있는지도 본다.
   $Argv = (@(Get-Field $D 'foreground.argv') | ForEach-Object { "$_" }) -join ' '
   $FgRole = ($Fg -replace '\.(exe|cmd)$', '') -ieq $Role
@@ -191,7 +202,12 @@ function Get-AgyArgv {
 
 foreach ($Slot in $Slots) {
   if ($Existing[$Slot.Role]) { continue }
-  $Argv = if ($Slot.Kind -eq 'codex') { Get-CodexArgv } else { Get-AgyArgv }
+  # QA: 세션 전체를 hc-qa 에이전트로, 권한은 이 세션에만 좁은 규칙(.hc\claude-qa-settings.json, 우회 없음).
+  $Argv = switch ($Slot.Kind) {
+    'codex' { Get-CodexArgv }
+    'claude' { ,@($Claude, '--agent', 'hc-qa', '--settings', (Join-Path $Root '.hc\claude-qa-settings.json')) }
+    default { Get-AgyArgv }
+  }
   Start-Child $Slot.Role $Slot.Kind $Argv
 }
 
