@@ -159,6 +159,7 @@ export function topView(
     { id: "office", label: "사무실" },
     { id: "dev", label: "개발 화면" },
     { id: "git", label: "Git 히스토리" },
+    { id: "ops", label: "운영 관리" },
   ];
   const viewSwitch = h_flex()
     .flex_none()

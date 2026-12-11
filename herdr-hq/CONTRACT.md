@@ -197,7 +197,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 | 테스트 결과 | 보고 상태·요약, verified 메모 | 부분(테스트 로그 파싱 미지원) |
 | Git 변경 | feed.git | 지원 |
 | 오류·승인 요청 | blocked 상태, failed 보고, 종료 코드 | 지원(승인 창 내용은 터미널에서 확인) |
-| 토큰 사용량·한도 | — | 미지원(각 에이전트 전역 설정 수정 없이 얻을 방법 없음) |
+| 토큰 사용량·한도 | usage.mjs (7절) | 도구별로 다름: Codex 한도·토큰 지원, Claude Code 토큰·모델 지원(한도 미지원), Antigravity 모델만 |
 | THINKING 상태 | — | 미지원 |
 
 ## 5. 공유 상태 (mod 복사본끼리)
@@ -208,7 +208,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 - `shared("agent-hq.animate")`: 상단 바의 애니메이션 끔 버튼(false면 끔).
 - `shared("agent-hq.selected")`: 선택한 member id 또는 null. 화면들이 쓴다.
 - `layoutOptions().animate` (switch, 기본 true): false면 `.loop()`·`.frames()` 같은 움직임을 쓰지 않는다.
-- 화면 전환: 레이아웃 stack `center`의 자식 `office` / `dev` / `git`. `run("layout.select", {stack:"center", child})`.
+- 화면 전환: 레이아웃 stack `center`의 자식 `office` / `dev` / `git` / `ops`. `run("layout.select", {stack:"center", child})`.
 - 선택(`onSelect`, 한 번 클릭): `shared("agent-hq.selected")` 갱신만. 열기(`onOpen`, 더블 클릭 `click_count>=2`·"터미널 열기"): `run("terminal.peek", {terminal})` — 모든 봇 같은 팝업(하단 터미널 블록 없음).
 - 모델 입력의 `status_ms`는 원본 그대로(리더 선출용). 화면의 `since_ms`만 main.js가 `agents().since`로 바꾼다.
 - feed 실패는 팀원이 있으면 `ok:true` + `alerts`의 error로 바꿔 터미널 상태를 계속 그린다. Core 연결은 `machines()`로 판단한다.
@@ -230,3 +230,123 @@ export function gitView(model, { width, height, theme, selectedCommit, detail, l
   화면 함수는 `run`·`setShared`·`exec`를 직접 부르지 않는다.
 - 모든 화면은 model.ok가 false이거나 members가 비어도 깨지지 않고 안내 문구를 보인다.
 - 모든 글자는 한국어. 색은 역할 `color`와 `theme()` 이름을 쓴다(다크 테마 기준).
+
+## 7. 운영 관리 (AI 사용량 · 작업 타임라인 · 장애 관리)
+
+상단 바의 "운영 관리" 버튼이 center stack 자식 `ops`(props `{view:"ops"}`)를 연다. 사무실 그래픽은 바꾸지 않는다.
+읽기는 지금처럼 loader 복사본의 Node 스크립트가 하고, 쓰기(복구·이력)는 7.5의 제어 스크립트 하나만 한다.
+
+### 7.1 usage.mjs (Node CLI, 읽기 전용)
+
+`node usage.mjs <프로젝트 폴더>` → stdout JSON 한 줄, 종료 코드 0(읽기 실패도 도구별 `error`로 담는다).
+
+```jsonc
+{ "ok": true, "generated_ms": 0,
+  "tools": [ {
+    "key": "claude" | "codex" | "agy",          // member.app 과 연결: claude-code→claude, codex→codex, antigravity→agy
+    "label": "Claude Code",
+    "model": "claude-opus-5-5" | null,         // 이 프로젝트에서 가장 최근 세션의 모델(로그에 적힌 값 그대로)
+    "updated_ms": 0 | null,                    // 사용한 원본 데이터의 가장 최근 시각(기록 시각 또는 파일 mtime)
+    "sessions": [ { "id": "앞 8자", "model": "…" | null, "updated_ms": 0,
+                    "tokens": { "input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "reasoning": 0 } | null } ],
+    "limits": [ { "name": "5시간" | "7일" | "<N>분", "used_percent": 0, "window_minutes": 300, "resets_ms": 0 | null } ] | null,
+    "limit_reached": true | false | null,      // 한도 도달이 원본에 기록된 경우만 true
+    "plan": "plus" | null,
+    "credits": { "balance": "0", "unlimited": false, "has_credits": false } | null,
+    "cost": { "usd": 0, "source": "원본 필드 이름", "session": "그 값을 남긴 세션 ID 앞 8자" } | null,  // sessions[].cost 에도 세션별 값   // 원본에 실제 비용 값이 있을 때만. 단가로 계산한 추정치는 넣지 않는다
+    "unsupported": { "limits": "사유", "tokens": "사유", "cost": "사유", "model": "사유" },  // null 인 항목마다 한 줄 사유
+    "recent_errors": [ { "ms": 0, "kind": "network" | "limit" | "other", "text": "120자 이내" } ],  // 최근 30분, 원본에 오류 기록이 있을 때만
+    "error": null | "읽기 실패 사유"
+  } ] }
+```
+
+- 출처(공식 로컬 기록만, AI 요청·로그인·설정 변경 없음):
+  - Codex: `$CODEX_HOME`(기본 `~/.codex`)`/sessions/**/rollout-*.jsonl`. 토큰은 `event_msg`/`token_count`의 `info.total_token_usage`, 한도는 가장 최근 `rate_limits`(primary·secondary: `used_percent`·`window_minutes`·`resets_at`초), 모델은 마지막 `turn_context.payload.model`. 세션은 `session_meta.payload.cwd`가 프로젝트 폴더인 것. 한도는 계정 단위라 폴더와 무관하게 가장 최근 값.
+  - Claude Code: `$CLAUDE_CONFIG_DIR`(기본 `~/.claude`)`/projects/<폴더 인코딩>/*.jsonl`(인코딩: 경로의 영문·숫자 밖 글자를 모두 `-`로. 예: `C:\Users\a\proj` → `C--Users-a-proj`). assistant 메시지의 `message.usage`를 `message.id`별 한 번만 합산, 모델은 `message.model`. 구독 한도는 로컬 기록이 없어 미지원(statusLine 연동은 전역 설정 변경이라 사용자 승인 필요). 
+  - Antigravity: `~/.gemini/antigravity-cli/log/cli-*.log` 중 가장 최근 파일의 마지막 `model override to backend: label="…"`. 토큰·한도·비용은 로컬 기록이 없어 미지원.
+- 범위: 최근 7일 안에 바뀐 파일만, 도구마다 세션 최대 3개. 이메일·계정 ID·전체 경로는 출력하지 않는다.
+- 캐시: `os.tmpdir()/agent-hq/usage-cache-v1.json`에 파일별 `{size, mtimeMs, offset, 누적값}`을 두고 늘어난 부분만 읽는다(크기가 줄면 처음부터). `.hc` 안에 쓰지 않는다(감시 신호가 돌지 않게).
+- loader는 운영 관리 화면이 열려 있을 때 60초, 아닐 때 300초 간격으로 실행하고 `shared("agent-hq.usage")`에 `{...결과, dir}`를 둔다. 창이 숨겨져 있으면 실행하지 않는다.
+
+### 7.2 feed.mjs 추가 필드 (하위 호환)
+
+- `timeline`: 기간 제한 없는 모든 작업의 요약 배열(최근 40개 제한과 별개).
+  `{ id, goal, from, target, kind, fix_of, attempt, nudges, state, sent_ms, started_ms|null, pending_submit, report_ms|null, report_status|null, closed_ms|null, closed_type|null }`
+  - `started_ms`: `.hc/tasks/<id>.env`의 `STARTED_MS`(task 스크립트가 대상의 차례 시작을 확인한 시각). 이 기능 전 작업은 null — 화면은 "시작 시각 기록 없음"으로 보이고 할당 시각으로 대신하지 않는다.
+  - `pending_submit`: env의 `PENDING=1`.
+- `ops_history`: `.hc/ops/history.jsonl` 마지막 200줄(형식 7.5), 최신순. 파일이 없으면 `[]`.
+- `node feed.mjs <폴더> --timeline`: `{ ok, dir, timeline, ops_history }`만 낸다(다른 프로젝트 필터용, git 읽지 않음).
+
+### 7.3 ops-model.js (순수 함수, 테스트 대상)
+
+```js
+export function buildTimeline(records, { now, from, to, members }) → {
+  rows: [ { agent: "<target 주소 또는 이름>", member_id|null, name, color, segments: [
+    { task_id, kind: "wait"|"work"|"verify"|"error", start_ms, end_ms, open: bool } ] } ],
+  parallel: [ { start_ms, end_ms, count } ],        // work 구간이 2개 이상 겹치는 시간대
+  tasks: { [id]: { ...record, wait_ms|null, work_ms|null, verify_ms|null, total_ms|null, rework: n } } }
+export function buildIncidents({ model, terminals, timeline, usage, history, core, now }) → [ Incident ]
+// terminals: Herdr terminals() 원본(exit_code·signal·finished_ms·state 사용), core: machines() 항목의 layout 값
+```
+
+- 구간: wait = sent→started, work = started→report(없으면 now, open), verify = report(done)→closed(verified), error = report(failed|blocked)→다음 재작업 sent 또는 closed. 둘 다 없으면 report 시각의 점(start=end, 화면은 최소 폭으로 그림)이며 now 까지 늘이지 않는다. started가 없으면 wait·work를 만들지 않고 sent~report를 `work`가 아닌 표시 없는 점으로 둔다(segments에 넣지 않고 tasks에만).
+- 행: 기간 안의 segments가 있는 대상 + 현재 members. 대상(주소 또는 터미널 이름)이 현재 member 가 아니면 roles 의 suffix 규칙(model.js 와 같음)으로 역할을 찾는다. 그 역할의 현재 member 가 한 명이면 그 행에 합치고, 아니면 역할 이름·색으로 따로 둔다. 역할이 없을 때만 fallback 색과 원래 이름. 에이전트가 늘거나 줄면 그대로 따라간다.
+- rework: 같은 원 작업(fix_of 사슬의 뿌리)에 붙은 재작업 수. 재작업 한도는 기존 scope.mjs의 3회를 그대로 쓴다.
+
+Incident:
+```jsonc
+{ "key": "kind:대상:작업", "kind": "exited"|"core"|"approval"|"no_start"|"report_missing"|"limit"|"network"|"repeat_fail"|"stalled",
+  "level": "confirmed" | "suspected", "member_id": "…"|null, "address": "t3g"|null, "name": "BE노예", "task_id": "…"|null,
+  "since_ms": 0, "cause": "한국어 한 줄(근거 값 포함)", "recoverable": true, "actions": ["open","recheck","nudge","retry","restart","report_pm"],
+  "attempts": 0,          // ops_history 에서 같은 key 의 복구 동작 수
+  "last_ok_ms": 0|null,   // 마지막으로 정상이 확인된 기록 시각
+  "log": "hc read <주소> --lines 100" }
+```
+
+판정 규칙(실제 값이 있을 때만, 없으면 만들지 않는다):
+
+| kind | level | 조건 |
+|---|---|---|
+| exited | confirmed | 팀원 터미널 `state`가 live가 아니고 `exit_code`≠0 또는 `signal` 있음. exit_code 0 은 열린 작업이 있을 때만 suspected |
+| core | confirmed | `machines()` layout `unavailable` |
+| approval | confirmed | 상태 BLOCKED(승인·입력 대기) |
+| no_start | confirmed / suspected | kind=task 만(claim 제외). 열린 작업이 `pending_submit` 인 채 sent 후 1분 초과·24시간 이내 → 대상이 working 이 아니면 confirmed, working 이면 suspected(수동 확정 뒤 PENDING 줄이 남은 경우). 정상 전송의 몇 초짜리 PENDING 은 제외. started 없이 sent 후 3분 초과이고, 대상이 지금 살아 있는 팀원이며 working 이 아니고, sent 가 24시간 이내 → suspected |
+| report_missing | confirmed / suspected | kind=task 만. 열린 작업(working)인데 대상이 살아 있는 팀원이고 idle·done 으로 2분 이상: started 있으면 confirmed, 없으면 suspected |
+| limit | confirmed | usage `limit_reached` true 또는 한도 `used_percent`≥100 (해당 도구를 쓰는 팀원마다) |
+| network | suspected | usage `recent_errors`에 network. Antigravity 는 로그가 전역이라 cause 에 "전역 로그 기준"을 적는다 |
+| repeat_fail | confirmed | 같은 뿌리 작업에서 failed·blocked 보고 2회 이상, 또는 재작업 3회 도달. 계열에 열린 작업이 없고 마지막 작업이 done 보고·verified·released 로 끝났으면 해소(만들지 않음) |
+| stalled | suspected | WORKING 상태가 30분 넘게 바뀌지 않고 열린 작업 보고 없음. 절대 confirmed 로 만들지 않는다 |
+
+- actions: open·recheck 는 항상. nudge = report_missing·no_start(suspected) 이고 nudges<2·보고 없음. retry = 마지막 보고가 failed·blocked 이고 재작업 3회 미만·같은 뿌리에 열린 작업 없음. restart = exited, 또는 task_id 가 없는 장애(열린 작업이 있으면 ops-control 이 거부하므로 넣지 않음)이면서 approval 아님 && 대상이 working 아님. report_pm = 대상이 리더가 아닐 때. 승인 대기(approval)는 자동 처리하지 않고 open 만 권한다.
+
+### 7.4 화면 (Antigravity)
+
+```js
+// ops-view.js
+export function opsView(model, { width, height, theme, tab, usage, timeline, incidents, period, project, projects, selectedTask, confirming, busy, lastResult,
+  onSelectTab, onSelectPeriod, onSelectProject, onSelectTask, onAction, onOpen, onRefresh }) → Element
+```
+
+- tab: `"usage"|"timeline"|"incidents"`. period: `"today"|"24h"|"7d"|"all"`. projects: `[{dir, name}]`(Workspace별 리더 폴더). confirming: 확인 대기 중인 `{key, action}` 또는 null.
+- onAction(action, incident, cx): restart 는 첫 클릭에 confirming 만 켜고 두 번째 클릭(같은 버튼 "정말 재시작")에서 실행. 다른 동작은 바로 실행. busy 동안 버튼 비활성.
+- 사용량: 도구별 카드, 한도는 진행 바(사용 %, 남은 %, 초기화 시각). 토큰·비용·모델·갱신 시각. null 항목은 "미지원 — 사유". 진행 바는 실제 used_percent 만 쓴다.
+- 타임라인: 가로 시간, 세로 에이전트, 역할 색. wait(옅게)·work(진하게)·verify(테두리)·error(빨강) 구분, parallel 은 위쪽 띠. 진행 중(open)은 now 까지. 클릭하면 아래 상세(ID·목표·담당·할당·시작·보고·검증·소요·대기·재작업·nudge).
+- 장애: confirmed 와 suspected 를 따로 묶고, 항목마다 7.3 필드와 actions 버튼.
+
+### 7.5 ops-control.mjs (제어 계층, Claude)
+
+`node ops-control.mjs <프로젝트 폴더> <동작> --lead <리더 주소> [--task <ID>] [--target <주소>] [--key <장애 key>] [--confirm]` → stdout JSON `{ ok, code, message, task? }`.
+
+| 동작 | 실제 처리 | 막는 조건 |
+|---|---|---|
+| recheck | 이력만 남긴다(화면이 다시 읽음) | — |
+| nudge | `task.ps1`·`task.sh nudge <ID>` (HC_TERMINAL_ID=리더) | 스크립트의 기존 검사(보고 있음, 2회 초과, PENDING, 창) |
+| retry | 원 지시 본문으로 새 ID `<ID>-r<n>`을 `send <대상> <새ID> --fix-of <ID>` | 마지막 보고가 failed·blocked 아님, 같은 뿌리에 열린 작업, 대상 working, scope 재작업 한도(코드 6) |
+| restart | `--confirm` 필수. `hc kill <대상>` 뒤 기동 스크립트(`up.ps1`·`up.sh`, 역할에 맞는 `--qa`·`--art`) | 리더의 자식이 아닌 터미널, 대상이 working, 대상에 열린 작업이 있는데 터미널이 살아 있음 |
+| report_pm | `hc send <리더> "[hc-ops] 장애 보고 …"` | 대상이 리더 |
+| record | 장애 열림·해소를 이력에 남긴다(`--key`, `--state open|resolved`) | — |
+
+- `--key`는 `[A-Za-z0-9._:-]` 160자 이내만 받는다(줄바꿈·`[hc-` 머리말 끼워 넣기 방지). report_pm 은 `--key`가 필수다. 메시지는 "Agent HQ 제어 스크립트 실행"이라고만 적고 누가 눌렀는지 단정하지 않는다(받는 쪽은 지시가 아닌 알림으로만 다룬다).
+- main.js 는 제어 호출 제한 시간을 restart 240초, 그 밖 120초로 둔다. 장애 판정·record 동기화는 매초가 아니라 feed·usage 갱신 시와 10초 간격으로 하고, 시작·프로젝트 전환 시 열린 장애 집합을 `ops_history`의 key별 마지막 record 상태로 다시 만든다(중복 open 방지, 사라진 장애는 resolved).
+- 모든 동작은 `.hc/ops/history.jsonl`에 한 줄을 덧붙인다: `{ms, action, key, task, target, ok, code, message}`. 파일 삭제·작업 파일 수정은 하지 않는다.
+- 승인 창은 누르지 않는다. 기존 스크립트가 거부하면 그 메시지와 종료 코드를 그대로 돌려준다.

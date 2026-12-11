@@ -244,3 +244,32 @@ test('.hc가 없거나 CLI 입력이 잘못되어도 JSON 한 개로 응답한�
     assert.match(error.error, /^[^\r\n]*[가-힣][^\r\n]*$/);
   }
 });
+
+test('타임라인은 한도 밖 작업의 시작·제출·보고·종료 시각과 최근 운영 이력을 담는다', (t) => {
+  const dir = project(t);
+  fixture(dir, 'tasks/old.md', '[hc-task] id=old from=t1\n목표: 타임라인 테스트\n');
+  fixture(dir, 'tasks/old.env', `\ufeffTARGET=t2\r\nSTARTED_MS=${base + 50}\r\nNUDGES=1\r\n`);
+  fixture(dir, 'reports/old.md', '[hc-report] id=old status=done\n', base + 100);
+  fixture(dir, 'tasks/old.verified.json', JSON.stringify({ at: new Date(base + 150).toISOString() }));
+  fixture(dir, 'tasks/new.md', '[hc-task] id=new from=t1\n', base + 200);
+  fixture(dir, 'tasks/new.env', 'TARGET=t3\nPENDING=1\nSTARTED_MS=broken\n');
+  const history = Array.from({ length: 202 }, (_, i) => JSON.stringify({ ms: base + i, action: 'recheck', key: 'core:-:-', ok: true }));
+  fixture(dir, 'ops/history.jsonl', `${history.join('\r\n')}\r\n{broken}\r\n`);
+
+  const feed = runFeed(dir, [dir, '--limit', '1']);
+  assert.equal(feed.tasks.length, 1);
+  assert.deepEqual(feed.timeline, [
+    { id: 'new', goal: '', from: 't1', target: 't3', kind: 'task', fix_of: null, attempt: 0, nudges: 0,
+      state: 'working', sent_ms: base + 200, started_ms: null, pending_submit: true, report_ms: null,
+      report_status: null, closed_ms: null, closed_type: null },
+    { id: 'old', goal: '타임라인 테스트', from: 't1', target: 't2', kind: 'task', fix_of: null, attempt: 0, nudges: 1,
+      state: 'verified', sent_ms: base, started_ms: base + 50, pending_submit: false, report_ms: base + 100,
+      report_status: 'done', closed_ms: base + 150, closed_type: 'verified' },
+  ]);
+  assert.equal(feed.ops_history.length, 199);
+  assert.equal(feed.ops_history[0].ms, base + 201);
+  assert.equal(feed.ops_history.at(-1).ms, base + 3);
+  assert.deepEqual(runFeed(dir, [dir, '--timeline']), { ok: true, dir, timeline: feed.timeline, ops_history: feed.ops_history });
+  const missing = project(t);
+  assert.deepEqual(runFeed(missing, [missing, '--timeline']), { ok: true, dir: missing, timeline: [], ops_history: [] });
+});

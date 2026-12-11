@@ -44,7 +44,9 @@
                                   "header": { "content": { "mod": "pane" }, "height": 28, "position": "top", "reveal": "always" } } } }
                   ] },
                 { "id": "git", "type": "block", "background": "#0b0d16",
-                  "content": { "mod": "agent-hq", "props": { "view": "git" } } }
+                  "content": { "mod": "agent-hq", "props": { "view": "git" } } },
+                { "id": "ops", "type": "block", "background": "#0b0d16",
+                  "content": { "mod": "agent-hq", "props": { "view": "ops" } } }
               ] }
           ] },
         { "id": "panel", "type": "block", "size": { "px": 340 }, "min": 220, "max": 640, "background": "chrome",

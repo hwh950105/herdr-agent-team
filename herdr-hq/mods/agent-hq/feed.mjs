@@ -96,12 +96,22 @@ function readTask(hc, id) {
   }
   if (verified) events.push({ ms: verified.ms, type: 'verify', id, from, to: null, text: verified.note });
   if (released) events.push({ ms: released.ms, type: 'release', id, from, to: null, text: released.note });
-  return { task, events };
+  const started = Number(env?.text.match(/^STARTED_MS=(\d+)[ \t]*\r?$/m)?.[1]);
+  const { goal: summary, kind, fix_of, attempt, nudges, state, sent_ms } = task;
+  const timeline = {
+    id, goal: summary, from, target: to, kind, fix_of, attempt, nudges, state, sent_ms,
+    started_ms: Number.isSafeInteger(started) ? started : null,
+    pending_submit: /^PENDING=1[ \t]*\r?$/m.test(env?.text ?? ''),
+    report_ms: report?.ms ?? null, report_status: report?.status ?? null,
+    closed_ms: closed?.ms ?? null, closed_type: closed?.type ?? null,
+  };
+  return { task, events, timeline };
 }
 
 function readTasks(hc, limit) {
   const tasks = [];
   const events = [];
+  const timeline = [];
   const ids = new Set();
   try {
     for (const name of readdirSync(join(hc, 'tasks')).sort()) {
@@ -116,11 +126,24 @@ function readTasks(hc, limit) {
     if (!record) continue;
     tasks.push(record.task);
     events.push(...record.events);
+    timeline.push(record.timeline);
   }
   tasks.sort((a, b) => b.last_ms - a.last_ms);
   events.sort((a, b) => b.ms - a.ms);
+  timeline.sort((a, b) => b.sent_ms - a.sent_ms);
   const openTasks = tasks.slice(limit).filter(({ state }) => state === 'working' || state === 'pending');
-  return { tasks: tasks.slice(0, limit), open_tasks: openTasks, events: events.slice(0, 60) };
+  return { tasks: tasks.slice(0, limit), open_tasks: openTasks, events: events.slice(0, 60), timeline };
+}
+
+function readOpsHistory(hc) {
+  const file = readFile(join(hc, 'ops', 'history.jsonl'));
+  if (!file) return [];
+  return file.text.replace(/\r?\n$/, '').split(/\r?\n/).slice(-200).reverse().flatMap((line) => {
+    try {
+      const entry = JSON.parse(line);
+      return entry && typeof entry === 'object' && !Array.isArray(entry) ? [entry] : [];
+    } catch { return []; }
+  });
 }
 
 function readGit(cwd) {
@@ -189,8 +212,9 @@ function readGit(cwd) {
 
 function buildFeed([dir, option, value, ...rest]) {
   if (!dir) return { ok: false, error: '프로젝트 폴더를 지정해 주세요.' };
-  const limit = option === undefined ? 40 : Number(value);
-  if (rest.length || (option !== undefined && (option !== '--limit' || !/^\d+$/.test(value ?? '') || limit < 1 || limit > 200))) {
+  const timelineOnly = option === '--timeline' && value === undefined;
+  const limit = option === '--limit' ? Number(value) : 40;
+  if (!timelineOnly && (rest.length || (option !== undefined && (option !== '--limit' || !/^\d+$/.test(value ?? '') || limit < 1 || limit > 200)))) {
     return { ok: false, error: '--limit에는 1부터 200까지의 정수를 지정해 주세요.' };
   }
   const project = resolve(dir);
@@ -199,8 +223,10 @@ function buildFeed([dir, option, value, ...rest]) {
   }
   const hcDir = join(project, '.hc');
   const hc = statSync(hcDir, { throwIfNoEntry: false })?.isDirectory() ?? false;
-  const records = hc ? readTasks(hcDir, limit) : { tasks: [], open_tasks: [], events: [] };
-  return { ok: true, hc, project, generated_ms: Date.now(), git: readGit(project), ...records };
+  const records = hc ? readTasks(hcDir, limit) : { tasks: [], open_tasks: [], events: [], timeline: [] };
+  const ops_history = hc ? readOpsHistory(hcDir) : [];
+  if (timelineOnly) return { ok: true, dir: project, timeline: records.timeline, ops_history };
+  return { ok: true, hc, project, generated_ms: Date.now(), git: readGit(project), ...records, ops_history };
 }
 
 let result;

@@ -1,0 +1,4 @@
+{"timestamp":"2026-01-01T12:00:00Z","type":"session_meta","payload":{"id":"11111111-0000-0000-0000-000000000000","cwd":"__PROJECT__"}}
+{"timestamp":"2026-01-01T12:01:00Z","type":"turn_context","payload":{"model":"gpt-fixture"}}
+{"timestamp":"2026-01-01T12:02:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":20,"output_tokens":6,"cached_input_tokens":5,"cache_write_input_tokens":0,"reasoning_output_tokens":2}},"rate_limits":{"primary":{"used_percent":44,"window_minutes":300,"resets_at":1790000000},"secondary":{"used_percent":12,"window_minutes":10080},"credits":{"balance":"6","has_credits":true,"unlimited":false},"plan_type":"plus","rate_limit_reached_type":null}}}
+{"timestamp":"2026-01-01T12:03:00Z","type":"event_msg","payload":{"type":"error","message":"ECONNRESET secret-fixture@example.invalid C:\\Private\\file"}}

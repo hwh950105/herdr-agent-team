@@ -4,7 +4,7 @@
 
 ![Agent HQ control room in use: PM office, Git workroom, server room, dev room with a working Codex bot, lounge, and the team/task panel](docs/images/agent-hq.png)
 
-*Agent HQ, the optional control-room layout for the Herdr app ([herdr-hq/](herdr-hq/README.md)). Bots move between rooms from real agent states.*
+*Agent HQ, the optional control-room layout for the Herdr app ([herdr-hq/](herdr-hq/README.md)). Bots move between rooms from real agent states. An Operations view adds AI usage (from each CLI's local records; unsupported values are marked, not guessed), a task timeline, and incident detection with guarded recovery actions.*
 
 > **Work in Progress · 개발 진행 중**
 >

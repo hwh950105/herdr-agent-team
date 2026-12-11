@@ -11,10 +11,10 @@ const SRC = realpathSync.native(templatePath);
 // 배치할 템플릿 파일(디렉터리는 안의 파일 전부). herdr-hq·docs·README는 프로젝트에 넣지 않는다.
 const INCLUDE = ['AGENTS.md', 'CLAUDE.md', '.hc', '.claude/agents/hc-qa.md', '.claude/skills/hc-qa-review'];
 // 실행 기록·로컬 승인·개인 설정은 배포하지 않는다.
-const EXCLUDE_DIRS = ['.hc/tasks', '.hc/reports', '.hc/qa', '.hc/art', '.hc/logs', '.hc/hermes'];
+const EXCLUDE_DIRS = ['.hc/tasks', '.hc/reports', '.hc/qa', '.hc/art', '.hc/logs', '.hc/hermes', '.hc/ops'];
 const EXCLUDE_FILE = (rel) => rel === '.hc/local.env' || /^\.hc\/[^/]*\.local\.json$/.test(rel);
 // 협업 실행 기록과 개인 권한 파일이 커밋되지 않게 하는 최소 줄.
-const GITIGNORE = ['.hc/tasks/', '.hc/reports/', '.hc/qa/', '.hc/art/', '.hc/logs/', '.hc/local.env', '.hc/*.local.json', '**/.claude/settings.local.json'];
+const GITIGNORE = ['.hc/tasks/', '.hc/reports/', '.hc/qa/', '.hc/art/', '.hc/ops/', '.hc/logs/', '.hc/local.env', '.hc/*.local.json', '**/.claude/settings.local.json'];
 const AGY_APPROVAL_DEFAULT = '없음 (승인하면 날짜와 함께 적고 .hc/local.env에 AGY_MODE=bypass)';
 
 function projectAgents(file) {

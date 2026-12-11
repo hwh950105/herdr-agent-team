@@ -4,7 +4,7 @@
 
 ![사용 중인 Agent HQ 관제실: PM 사무실, Git 작업실, 서버·인프라실, 작업 중인 Codex가 앉은 개발실, 휴게 공간, 팀원·작업 현황 패널](docs/images/agent-hq.png)
 
-*Herdr 앱용 선택 레이아웃 Agent HQ([herdr-hq/](herdr-hq/README.md)). 봇은 실제 에이전트 상태에 따라 방을 옮겨 다닙니다.*
+*Herdr 앱용 선택 레이아웃 Agent HQ([herdr-hq/](herdr-hq/README.md)). 봇은 실제 에이전트 상태에 따라 방을 옮겨 다닙니다. 「운영 관리」 화면에서 AI 사용량(각 CLI의 로컬 기록만, 없는 값은 미지원 표시), 작업 타임라인, 장애 감지와 안전한 복구 동작을 볼 수 있습니다.*
 
 > **Work in Progress · 개발 진행 중**
 >

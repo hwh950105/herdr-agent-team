@@ -73,8 +73,9 @@ send_msg() { # 대상 메시지 → 전송 후 turn 출력
 }
 
 record_send() {
-  local id=$1 t=$2 msg=$3 n=$4 f before turn tmp data
+  local id=$1 t=$2 msg=$3 n=$4 f before turn tmp data started
   f="$TASKS/$id.env"
+  started=$([ -f "$f" ] && get_var STARTED_MS "$f" || true)
   data=$(hc get "$t") || die "$t 조회 실패"
   before=$(jq -er --arg target "$t" '
     select(.address == $target and .state == "live" and
@@ -87,6 +88,7 @@ record_send() {
   else
     tmp=$(mktemp "$f.XXXXXX")
     printf 'TARGET=%s\nTURN=%s\nNUDGES=%s\nPENDING=1\n' "$t" "$before" "$n" > "$tmp"
+    [ -z "$started" ] || printf 'STARTED_MS=%s\n' "$started" >> "$tmp"
     mv "$tmp" "$f"
   fi
   turn=$(send_msg "$t" "$msg") || die "전송 여부 미확인: $id. 화면과 보고 파일을 먼저 확인하세요"
@@ -94,8 +96,10 @@ record_send() {
     echo "제출 여부 미확인: $id. hc read $t --lines 40 으로 화면을 확인하세요."
     exit 5
   }
+  # 실제 시작 확인 시각(Agent HQ 타임라인용). 다시 보내도 처음 값을 유지한다.
+  [ -n "$started" ] || started="$(date +%s)000"
   tmp=$(mktemp "$f.XXXXXX")
-  printf 'TARGET=%s\nTURN=%s\nNUDGES=%s\n' "$t" "$turn" "$n" > "$tmp"
+  printf 'TARGET=%s\nTURN=%s\nNUDGES=%s\nSTARTED_MS=%s\n' "$t" "$turn" "$n" "$started" > "$tmp"
   mv "$tmp" "$f"
 }
 

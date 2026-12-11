@@ -78,10 +78,14 @@ function Read-Env([string]$Id) {
   return $H
 }
 # PENDING=1: 보냈지만 제출(차례 시작)을 확인하지 못함. BEFORE는 보내기 직전 차례 번호로, 나중에 시작 여부를 판정한다.
-function Write-Env([string]$Id, [string]$Target, [int]$Turn, [int]$Nudges, [int]$Pending = 0, [int]$Before = -1) {
+function Write-Env([string]$Id, [string]$Target, [int]$Turn, [int]$Nudges, [int]$Pending = 0, [int]$Before = -1, [string]$Started = '') {
   $Text = "TARGET=$Target`nTURN=$Turn`nNUDGES=$Nudges`n"
   if ($Pending) { $Text += "PENDING=1`nBEFORE=$Before`n" }
-  [IO.File]::WriteAllText((Join-Path $Tasks "$Id.env"), $Text, $Utf8)
+  # 실제 시작 감지 시각(Agent HQ 타임라인용). 처음 확인한 값을 유지한다.
+  $Path = Join-Path $Tasks "$Id.env"
+  if (-not $Started -and (Test-Path -LiteralPath $Path)) { $Started = "$((Get-Content -LiteralPath $Path -Encoding UTF8) -match '^STARTED_MS=\d+$' | Select-Object -First 1)" -replace '^STARTED_MS=', '' }
+  if ($Started) { $Text += "STARTED_MS=$Started`n" }
+  [IO.File]::WriteAllText($Path, $Text, $Utf8)
 }
 # 제출 미확인 기록을 다시 판정한다. 차례가 시작됐으면 기록을 확정하고(예약 sent 포함) $true.
 function Resolve-Pending([string]$Id, [hashtable]$E) {
@@ -91,7 +95,8 @@ function Resolve-Pending([string]$Id, [hashtable]$E) {
   if ($null -eq $D) { return $false }
   $Cur = Get-Field $D 'turn'; $Cur = if ($null -eq $Cur) { 0 } else { [int]$Cur }
   if ("$(Get-Field $D 'status.state')" -ne 'working' -and $Cur -le $Before) { return $false }
-  Write-Env $Id $T ([int]$E['TURN']) ([int]$E['NUDGES'])
+  $Started = if ($E['STARTED_MS']) { $E['STARTED_MS'] } else { [string][DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+  Write-Env $Id $T ([int]$E['TURN']) ([int]$E['NUDGES']) 0 -1 $Started
   if (Test-Path -LiteralPath (Join-Path $Tasks "$Id.scope.json")) {
     $null = Invoke-Node @((Join-Path $PSScriptRoot 'scope.mjs'), 'sent', $Id)
     if ($LASTEXITCODE -ne 0) { Write-Output '제출은 확인했지만 예약 확정에 실패했습니다. 기록과 화면을 확인하세요.'; exit $LASTEXITCODE }
