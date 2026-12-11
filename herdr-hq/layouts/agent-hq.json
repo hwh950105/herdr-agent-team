@@ -1,0 +1,52 @@
+{
+  "id": "root",
+  "type": "column",
+  "title": "Agent HQ",
+  "preview": "layouts/agent-hq.png",
+  "theme": "graphite",
+  "options": {
+    "animate": {
+      "kind": "switch",
+      "label": "캐릭터 애니메이션",
+      "description": "끄면 픽셀 캐릭터와 연결선이 움직이지 않습니다(24시간 운영 시 CPU 절약).",
+      "default": true
+    },
+    "side_panel": {
+      "kind": "switch",
+      "label": "우측 작업 현황",
+      "default": true,
+      "set": { "on": { "panel": { "hidden": false } }, "off": { "panel": { "hidden": true } } }
+    }
+  },
+  "divider": { "width": 1, "color": "border" },
+  "resizable": false,
+  "children": [
+    { "id": "top", "type": "block", "size": { "px": 44 }, "background": "chrome",
+      "content": { "mod": "agent-hq", "props": { "view": "top", "loader": true } } },
+    { "id": "body", "type": "row", "divider": { "width": 1, "color": "border" },
+      "children": [
+        { "id": "sidebar", "type": "block", "size": { "px": 220 }, "min": 40, "max": 420, "background": "chrome",
+          "content": { "mod": "spaces" } },
+        { "id": "work", "type": "column", "divider": { "width": 1, "color": "border" },
+          "children": [
+            { "id": "center", "type": "stack", "active": "office",
+              "children": [
+                { "id": "office", "type": "block", "background": "#0b0d16",
+                  "content": { "mod": "agent-hq", "props": { "view": "office" } } },
+                { "id": "dev", "type": "column",
+                  "children": [
+                    { "id": "tabs", "type": "block", "size": { "px": 30 }, "content": { "mod": "tabs" } },
+                    { "id": "main", "type": "block", "background": "canvas",
+                      "content": { "tab": "active",
+                        "pane": { "gap": 4, "background": "background",
+                                  "border": { "width": 1, "color": "border" },
+                                  "focus": { "width": 1, "color": "accent" },
+                                  "header": { "content": { "mod": "pane" }, "height": 28, "position": "top", "reveal": "always" } } } }
+                  ] }
+              ] }
+          ] },
+        { "id": "panel", "type": "block", "size": { "px": 340 }, "min": 220, "max": 640, "background": "chrome",
+          "content": { "mod": "agent-hq", "props": { "view": "panel" } } }
+      ] }
+  ]
+}

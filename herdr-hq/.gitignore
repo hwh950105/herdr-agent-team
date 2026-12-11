@@ -1,0 +1,5 @@
+# herdr-app check가 mod 폴더에 자동 생성하는 파일
+mods/agent-hq/jsconfig.json
+mods/agent-hq/*.d.ts
+# Pixel HQ 원본은 로컬 보관만 한다(설치·커밋 안 함, vendor/README-보관.md 참고)
+vendor/pixel-hq/

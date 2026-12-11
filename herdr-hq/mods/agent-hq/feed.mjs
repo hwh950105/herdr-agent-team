@@ -1,0 +1,187 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+function readFile(path) {
+  try {
+    const stat = statSync(path);
+    if (!stat.isFile()) return null;
+    return { text: readFileSync(path, 'utf8').replace(/^\uFEFF/, ''), ms: stat.mtimeMs };
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+    throw error;
+  }
+}
+
+function readJson(path) {
+  const file = readFile(path);
+  if (!file) return null;
+  try {
+    const data = JSON.parse(file.text);
+    return data && typeof data === 'object' && !Array.isArray(data) ? { ...file, data } : null;
+  } catch {
+    return null;
+  }
+}
+
+function readReport(path, id) {
+  const file = readFile(path);
+  if (!file) return null;
+  const [header, ...body] = file.text.split(/\r?\n/);
+  const match = header.match(/^\[hc-report\]\s+id=(\S+)\s+status=(done|failed|blocked)(?:\s|$)/);
+  const summaryIndex = body.findIndex((line) => /^##\s+요약\s*$/.test(line.trim()));
+  const summaryLine = summaryIndex >= 0 ? body.slice(summaryIndex + 1).find((line) => line.trim()) : null;
+  const isContent = (line) => line?.trim() && !/^#{1,6}\s/.test(line.trim());
+  const summary = isContent(summaryLine) ? summaryLine : body.find(isContent);
+  return { status: match?.[1] === id ? match[2] : 'unknown', ms: file.ms, summary: truncate(summary?.trim() ?? '', 200) };
+}
+
+function truncate(text, length) {
+  return Array.from(text).slice(0, length).join('');
+}
+
+function readClosure(path, type, noteKey) {
+  const file = readJson(path);
+  if (!file) return null;
+  const ms = Date.parse(file.data.at);
+  return { type, ms: Number.isFinite(ms) ? ms : file.ms, note: file.data[noteKey] ?? '' };
+}
+
+function readTask(hc, id) {
+  const prefix = join(hc, 'tasks', id);
+  const scope = readJson(`${prefix}.scope.json`);
+  const isClaim = scope?.data.kind === 'claim';
+  const body = readFile(`${prefix}.md`);
+  const sent = isClaim ? scope : body;
+  if (!sent) return null;
+
+  const env = readFile(`${prefix}.env`);
+  const report = readReport(join(hc, 'reports', `${id}.md`), id);
+  const verified = readClosure(`${prefix}.verified.json`, 'verified', 'note');
+  const released = readClosure(`${prefix}.released.json`, 'released', 'reason');
+  const closed = released ?? verified;
+  const text = body?.text ?? '';
+  const header = text.split(/\r?\n/, 1)[0].match(/^\[hc-task\]\s+id=(\S+)\s+from=(\S+)/);
+  let goal = text.match(/^목표:[ \t]*([^\r\n]*)/m)?.[1].trim() ?? '';
+  if (isClaim && !goal) {
+    const rawScope = scope.data.scope?.raw;
+    goal = rawScope ? `직접 작업: ${rawScope}` : '직접 작업';
+  }
+  const task = {
+    id,
+    from: isClaim ? scope.data.target ?? null : (header?.[1] === id ? header[2] : null),
+    target: env?.text.match(/^TARGET=([^\r\n]*)/m)?.[1].trim() || scope?.data.target || null,
+    kind: isClaim ? 'claim' : 'task',
+    fix_of: scope?.data.fixOf ?? null,
+    attempt: scope?.data.attempt ?? 0,
+    goal: truncate(goal, 160),
+    scope: text.match(/^담당 파일:[ \t]*([^\r\n]*)/m)?.[1].trim() ?? '',
+    browser: /^브라우저:[ \t]*필요[ \t]*\r?$/m.test(text),
+    nudges: Number(env?.text.match(/^NUDGES=(\d+)[ \t]*\r?$/m)?.[1] ?? 0),
+    sent_ms: sent.ms,
+    report,
+    closed,
+    state: closed?.type ?? report?.status ?? (env ? 'working' : 'pending'),
+    last_ms: Math.max(sent.ms, report?.ms ?? sent.ms, closed?.ms ?? sent.ms),
+  };
+
+  const { from, target: to } = task;
+  const events = [];
+  if (!isClaim) {
+    const type = task.fix_of ? 'fix' : task.browser ? 'qa' : 'assign';
+    events.push({ ms: task.sent_ms, type, id, from, to, text: task.goal });
+  }
+  if (report) {
+    events.push({ ms: report.ms, type: 'report', id, from: to, to: from, status: report.status, text: report.summary });
+  }
+  if (verified) events.push({ ms: verified.ms, type: 'verify', id, from, to: null, text: verified.note });
+  if (released) events.push({ ms: released.ms, type: 'release', id, from, to: null, text: released.note });
+  return { task, events };
+}
+
+function readTasks(hc, limit) {
+  const tasks = [];
+  const events = [];
+  const ids = new Set();
+  try {
+    for (const name of readdirSync(join(hc, 'tasks')).sort()) {
+      const match = name.match(/^(.+?)(?:\.scope\.json|\.md)$/);
+      if (match) ids.add(match[1]);
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+  }
+  for (const id of ids) {
+    const record = readTask(hc, id);
+    if (!record) continue;
+    tasks.push(record.task);
+    events.push(...record.events);
+  }
+  tasks.sort((a, b) => b.last_ms - a.last_ms);
+  events.sort((a, b) => b.ms - a.ms);
+  return { tasks: tasks.slice(0, limit), events: events.slice(0, 60) };
+}
+
+function readGit(cwd) {
+  function git(...args) {
+    return execFileSync('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', ...args], {
+      cwd, encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  }
+
+  try {
+    const [toplevel, gitDir, commonDir] = git('rev-parse', '--show-toplevel', '--git-dir', '--git-common-dir').trimEnd().split(/\r?\n/);
+    const worktree = resolve(cwd, gitDir) !== resolve(cwd, commonDir);
+    let branch;
+    try {
+      branch = git('symbolic-ref', '--quiet', '--short', 'HEAD').trim();
+    } catch {
+      branch = git('rev-parse', '--short', 'HEAD').trim();
+    }
+    let ahead = null;
+    let behind = null;
+    try {
+      [behind, ahead] = git('rev-list', '--left-right', '--count', '@{upstream}...HEAD').trim().split(/\s+/).map(Number);
+    } catch {
+      // 업스트림을 읽을 수 없으면 차이는 null로 유지한다.
+    }
+
+    const files = git('status', '--porcelain').split(/\r?\n/).filter(Boolean);
+    const changes = { modified: 0, added: 0, deleted: 0, untracked: 0, conflicted: 0 };
+    for (const file of files) {
+      const code = file.slice(0, 2);
+      if (code === '??') changes.untracked++;
+      else if (code.includes('U') || code === 'AA' || code === 'DD') changes.conflicted++;
+      else if (code.includes('D')) changes.deleted++;
+      else if (code.includes('A')) changes.added++;
+      else changes.modified++;
+    }
+    return { branch, toplevel, worktree, ahead, behind, changes, files: files.slice(0, 20) };
+  } catch {
+    return null;
+  }
+}
+
+function buildFeed([dir, option, value, ...rest]) {
+  if (!dir) return { ok: false, error: '프로젝트 폴더를 지정해 주세요.' };
+  const limit = option === undefined ? 40 : Number(value);
+  if (rest.length || (option !== undefined && (option !== '--limit' || !/^\d+$/.test(value ?? '') || limit < 1 || limit > 200))) {
+    return { ok: false, error: '--limit에는 1부터 200까지의 정수를 지정해 주세요.' };
+  }
+  const project = resolve(dir);
+  if (!statSync(project, { throwIfNoEntry: false })?.isDirectory()) {
+    return { ok: false, error: '프로젝트 폴더를 찾을 수 없습니다.' };
+  }
+  const hcDir = join(project, '.hc');
+  const hc = statSync(hcDir, { throwIfNoEntry: false })?.isDirectory() ?? false;
+  const records = hc ? readTasks(hcDir, limit) : { tasks: [], events: [] };
+  return { ok: true, hc, project, generated_ms: Date.now(), git: readGit(project), ...records };
+}
+
+let result;
+try {
+  result = buildFeed(process.argv.slice(2));
+} catch {
+  result = { ok: false, error: '프로젝트 데이터를 읽을 수 없습니다.' };
+}
+process.stdout.write(`${JSON.stringify(result)}\n`);
