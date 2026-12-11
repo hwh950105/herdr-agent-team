@@ -45,6 +45,7 @@ pi: 사용자 개인용 (개발 분담 제외)
 
 | 파일 | 내용 |
 |---|---|
+| `init.mjs` | 퀵 셋팅 설치 명령. 프로젝트 폴더에 아래 협업 파일을 배치한다(덮어쓰지 않음). 시험은 `init.test.mjs` |
 | `AGENTS.md` | 세 에이전트가 매 세션 읽는 공통 규칙. 역할·소유 경계, 보고 원칙, 안전 규칙, 프로젝트별 설정 칸 |
 | `CLAUDE.md` | Claude Code 전용 메모. `@AGENTS.md`와 `@.hc/docs/lead.md`를 불러온다 |
 | `.hc/docs/lead.md` | Claude 전용 지휘 절차: 기동, 지시·대기·종료 코드, `hc` 명령, OS별 명령, Codex·agy 권한 설정 |
@@ -69,6 +70,40 @@ pi: 사용자 개인용 (개발 분담 제외)
 | `docs/public-readiness.md` | 공개 파일·이력 점검, 권한 기본값 변경, 남은 한계 |
 | `LICENSE` | 이 저장소 코드·문서에 적용되는 MIT 라이선스 |
 
+## 퀵 셋팅: 새 프로젝트에 가져오기
+
+이 저장소는 **프로젝트를 시작할 때 가져다 쓰는 템플릿**입니다. 템플릿은 한 번만 받아 두고, 프로젝트마다 설치 명령 하나로 협업 파일을 배치합니다. Node 18+와 Git이 필요합니다.
+
+```bash
+# 1) 템플릿 받기 (PC마다 한 번. 이후 갱신은 git pull)
+git clone https://github.com/hwh950105/herdr-agent-team.git ~/herdr-agent-team
+
+# 2) 프로젝트에 배치 (새 폴더든 기존 프로젝트든). 먼저 --dry-run 으로 무엇이 바뀌는지 볼 수 있다
+node ~/herdr-agent-team/init.mjs ~/work/my-app --dry-run
+node ~/herdr-agent-team/init.mjs ~/work/my-app
+```
+
+Windows PowerShell에서는 `~` 대신 `$HOME`을 씁니다: `node $HOME\herdr-agent-team\init.mjs C:\work\my-app`
+
+| 무엇이 배치되나 | 내용 |
+|---|---|
+| `AGENTS.md`, `CLAUDE.md` | 공동 규칙과 지휘자 지침 |
+| `.hc/` | 기동·지시 스크립트(macOS·Windows), 범위 검사, 권한 기본값, 절차 문서 |
+| `.claude/agents/hc-qa.md`, `.claude/skills/hc-qa-review/` | QA 에이전트(필요할 때 `--qa`로 띄움) |
+| `.gitignore` | 없으면 템플릿 전체, 있으면 실행 기록·로컬 설정 제외 줄만 덧붙임 |
+
+- **이미 있는 파일은 덮어쓰지 않습니다.** 내용이 다르면 "건너뜀"으로 알려 주니 직접 비교해 합칩니다. 다시 실행해도 안전합니다.
+- 실행 기록(`.hc/tasks`·`reports`·`qa`), 로컬 승인(`.hc/local.env`), Agent HQ(`herdr-hq/`), 이 README는 배치하지 않습니다.
+
+배치한 뒤:
+
+1. 프로젝트의 `AGENTS.md` **5절**(기술 스택, 담당 영역, 계약 파일, 개발 서버·테스트 명령)을 채웁니다.
+2. Herdr 앱에서 프로젝트 폴더를 열고, **앱 안 터미널**에서 `claude`를 실행합니다.
+3. Claude에게 "에이전트 팀 띄워 줘"라고 합니다. Claude가 `.hc\up.ps1`(macOS `.hc/up.sh`)로 Codex·Antigravity를 띄우고, 독립 검증이 필요하면 `--qa`를 붙입니다. 첫 실행의 폴더 신뢰·권한 창은 사람이 직접 고릅니다.
+4. (선택, Windows) 관제실 화면 Agent HQ: 템플릿 폴더에서 `powershell -NoProfile -ExecutionPolicy Bypass -File herdr-hq\install.ps1 -Switch` 한 번. 모든 Workspace에 공통으로 적용되며 프로젝트마다 할 필요가 없습니다([herdr-hq/README.md](herdr-hq/README.md)).
+
+처음 쓰는 PC라 Herdr·각 CLI 설치부터 필요하면 아래 "빠른 시작"의 문장을 Claude에게 붙여 넣어 셋팅을 맡깁니다.
+
 ## 빠른 시작: 에이전트에게 셋팅 맡기기
 
 Herdr 앱을 설치하고, 이 폴더에서 **Herdr 앱 안의 터미널**로 Claude Code(`claude`)를 켠 뒤 아래 문장을 붙여 넣습니다. Herdr와 Claude Code 설치·로그인은 사람이 직접 합니다.
@@ -86,7 +121,7 @@ README.ko.md의 "에이전트용 셋팅 절차"에서 지금 OS에 맞는 표를
 | 1. 프로그램 확인 | Git, Node(`node --version`), 셸과 각 CLI 버전을 확인한다. 범위 검사는 Node 18+가 필요하며 지원 중인 LTS와 각 도구의 요구사항을 확인한다. macOS는 Bash·jq, Windows 스크립트는 PowerShell을 사용한다 |
 | 2. Herdr 설치 | [Herdr 공식 안내](https://herdr.dev/)로 앱을 설치하고 앱 안 터미널에서 `hc --version`을 확인한다 |
 | 3. 에이전트 설치·로그인 | [Claude Code](https://code.claude.com/docs/en/setup), [Codex CLI](https://developers.openai.com/codex/cli/), [Antigravity](https://antigravity.google/download) 공식 안내를 따른다. `claude --version`, `codex --version`, `agy --version`을 확인하고 로그인은 직접 한다. PowerShell이 npm/Codex 스크립트를 막으면 `npm.cmd`/`codex.cmd`를 쓴다 |
-| 4. 프로젝트 설정 | 깨끗한 checkout의 추적 파일과 추적된 `.hc/` 파일만 복사한다. 기존 작업 폴더의 `.git`, 로컬 설정, 에이전트 인증정보·보고·브라우저 세션은 복사하지 않는다. 프로젝트의 기존 manifest는 유지하고 `AGENTS.md` 5절에 스택·담당 범위·계약·테스트 명령을 채운다 |
+| 4. 프로젝트 설정 | [퀵 셋팅](#퀵-셋팅-새-프로젝트에-가져오기)의 `node <템플릿>/init.mjs <프로젝트>`로 배치한다(손으로 복사할 때는 깨끗한 checkout의 추적 파일과 추적된 `.hc/` 파일만 복사한다). 기존 작업 폴더의 `.git`, 로컬 설정, 에이전트 인증정보·보고·브라우저 세션은 복사하지 않는다. 프로젝트의 기존 manifest는 유지하고 `AGENTS.md` 5절에 스택·담당 범위·계약·테스트 명령을 채운다 |
 | 5. 에이전트 실행 | 프로젝트 폴더의 Herdr 터미널에서 Claude를 실행한다. 위임이 필요할 때 Claude가 OS에 맞는 기동 스크립트를 실행하며, 작은 작업은 단독 처리할 수 있다 |
 | 6. 통신·권한 확인 | [지휘 절차](.hc/docs/lead.md)에 따라 `담당 파일: 없음`인 읽기 전용 작업부터 보내고 보고·터미널 상태를 확인한다. 신뢰·로그인·권한 창은 사용자가 직접 처리하고 기본 샌드박스를 유지한다 |
 | 7. 작은 테스트 | `node --test .hc/scope.test.mjs .hc/task.test.mjs`(두 번째는 `hc`를 흉내 낸 macOS 작업 스크립트 테스트)로 통과·실패·건너뜀을 기록한다. 이어서 담당 경로와 검사 명령이 명확한 작은 작업을 시도한다. 브라우저 검증은 OS별 도구와 실행 승인이 필요할 수 있다 |
