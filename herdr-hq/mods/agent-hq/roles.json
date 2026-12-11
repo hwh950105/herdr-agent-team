@@ -1,10 +1,11 @@
 {
   "roles": [
     { "key": "pm", "name": "PM노예", "label": "PM · 총괄", "agent": "Claude Code", "color": "#F59E0B", "species": "crab", "zone": "pm", "seat": true, "match": { "lead": true } },
+    { "key": "art-codex", "name": "ART코덱스", "label": "이미지 생성(Codex)", "agent": "art", "color": "#EC4899", "species": "sheep", "zone": "art", "seat": false, "match": { "suffix": "-art-codex" } },
+    { "key": "art-agy", "name": "ART안티", "label": "이미지 생성(Antigravity)", "agent": "art", "color": "#F472B6", "species": "sheep", "zone": "art", "seat": false, "match": { "suffix": "-art-agy" } },
     { "key": "backend", "name": "BE노예", "label": "백엔드·로직", "agent": "Codex", "color": "#22C55E", "species": "bot", "zone": "backend", "seat": true, "match": { "suffix": "-codex" } },
     { "key": "frontend", "name": "FE노예", "label": "프론트·브라우저 검증", "agent": "Antigravity", "color": "#3B82F6", "species": "arch", "zone": "frontend", "seat": true, "match": { "suffix": "-agy" } },
-    { "key": "qa", "name": "QA노예", "label": "QA · 코드 리뷰", "agent": "Claude Code QA", "color": "#A855F7", "species": "crab", "zone": "qa", "seat": true, "match": { "suffix": "-qa" } },
-    { "key": "art", "label": "이미지 생성", "agent": "art", "color": "#EC4899", "species": "sheep", "zone": "lounge", "seat": false, "match": { "suffix": "-art" } }
+    { "key": "qa", "name": "QA노예", "label": "QA · 코드 리뷰", "agent": "Claude Code QA", "color": "#A855F7", "species": "crab", "zone": "qa", "seat": true, "match": { "suffix": "-qa" } }
   ],
   "fallback": { "key": "guest", "label": "게스트", "agent": "기타", "color": "#94A3B8", "species": "sheep", "zone": "lounge", "seat": false }
 }

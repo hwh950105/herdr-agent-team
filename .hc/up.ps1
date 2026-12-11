@@ -1,6 +1,6 @@
 ﻿# Windows용: Codex·agy 하위 터미널을 띄운다. Herdr 앱 안의 Claude 터미널에서 실행한다. (macOS는 up.sh)
-# 사용법: powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1 [--prefix | [--art codex|agy] [--qa]]
-# --art: 이미지 생성 전용 <접두사>-art 를 그 에이전트로 함께 띄우거나 검사한다(필요할 때만).
+# 사용법: powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1 [--prefix | [--art codex|agy]... [--qa]]
+# --art: 이미지 생성 전용 <접두사>-art-<codex|agy> 를 함께 띄우거나 검사한다(필요할 때만). 두 번 쓰면(--art codex --art agy) 둘 다 띄운다.
 # --qa: 독립 검증 전용 <접두사>-qa 를 Claude Code(--agent hc-qa, .hc\claude-qa-settings.json)로 함께 띄우거나 검사한다.
 # 이름: <접두사>-codex, <접두사>-agy. 기존 자식은 작업 폴더·역할·상태를 확인한다. 규칙은 up.sh와 같다.
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
@@ -14,16 +14,16 @@ if ($P -eq '') { $P = 'project' }
 if ($Rest -and $Rest.Count -eq 1 -and $Rest[0] -eq '--prefix') { Write-Output $P; exit 0 }
 
 . (Join-Path $PSScriptRoot 'hc.ps1')
-$Art = ''; $Qa = $false
-$Usage = '사용법: up.ps1 [--prefix | [--art codex|agy] [--qa]]'
+$Art = @(); $Qa = $false
+$Usage = '사용법: up.ps1 [--prefix | [--art codex|agy]... [--qa]]'
 for ($i = 0; $null -ne $Rest -and $i -lt $Rest.Count; $i++) {
   if ($Rest[$i] -ceq '--qa' -and -not $Qa) { $Qa = $true }
-  elseif ($Rest[$i] -ceq '--art' -and -not $Art -and $i + 1 -lt $Rest.Count -and $Rest[$i + 1] -cin 'codex', 'agy') { $Art = $Rest[$i + 1]; $i++ }
+  elseif ($Rest[$i] -ceq '--art' -and $i + 1 -lt $Rest.Count -and $Rest[$i + 1] -cin 'codex', 'agy' -and $Art -cnotcontains $Rest[$i + 1]) { $Art += $Rest[$i + 1]; $i++ }
   else { Fail $Usage }
 }
 # 슬롯: 이름 접미사(Role)와 에이전트 종류(Kind)
 $Slots = @([pscustomobject]@{ Role = 'codex'; Kind = 'codex' }, [pscustomobject]@{ Role = 'agy'; Kind = 'agy' })
-if ($Art) { $Slots += [pscustomobject]@{ Role = 'art'; Kind = $Art } }
+foreach ($K in $Art) { $Slots += [pscustomobject]@{ Role = "art-$K"; Kind = $K } }
 if ($Qa) { $Slots += [pscustomobject]@{ Role = 'qa'; Kind = 'claude' } }
 
 $Codex = Resolve-Program 'codex'; if (-not $Codex) { Fail '필요한 명령 없음: codex' }
@@ -159,10 +159,7 @@ foreach ($Slot in $Slots) {
   $T = @(Find-Mine "$P-$Role")
   if ($T.Count -gt 1) { Fail "$Role 하위 터미널이 여러 개입니다 ($($T -join ' ')). 하나만 남기고 다시 실행하세요." }
   if ($T.Count -eq 1) {
-    if (-not (Test-Terminal $T[0] $Slot.Kind '재사용')) {
-      if ($Role -eq 'art') { [Console]::Error.WriteLine("참고: $($T[0]) 가 다른 에이전트로 떠 있으면, 자기가 띄운 터미널이므로 hc kill $($T[0]) 후 다시 실행하세요.") }
-      exit 1
-    }
+    if (-not (Test-Terminal $T[0] $Slot.Kind '재사용')) { exit 1 }
   }
   $Existing[$Role] = if ($T.Count -eq 1) { $T[0] } else { '' }
 }

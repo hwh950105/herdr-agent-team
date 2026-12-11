@@ -87,6 +87,19 @@ test('리더는 활성 공간에서 live 자식 수, 상태 시각 순으로 고
   assert.ok(empty.members.every(({ address, state }) => address === null && state === 'OFFLINE'));
 });
 
+test('그림 담당(-art-codex, -art-agy)은 백엔드·프론트 규칙(-codex, -agy)보다 먼저 맞춘다', () => {
+  const result = model({ terminals: [
+    terminal('c', { name: 'repo-art-codex' }),
+    terminal('g', { name: 'repo-art-agy' }),
+    terminal('b', { name: 'repo-codex' }),
+    terminal('f', { name: 'repo-agy' }),
+  ] });
+  const keyOf = Object.fromEntries(result.members.filter((m) => m.address).map((m) => [m.address, m.role.key]));
+  assert.deepEqual(keyOf, { lead: 'pm', c: 'art-codex', g: 'art-agy', b: 'backend', f: 'frontend' });
+  assert.equal(result.members.filter((m) => m.name === 'BE노예').length, 1);
+  assert.equal(result.members.filter((m) => m.name === 'FE노예').length, 1);
+});
+
 test('역할 순서와 주소순을 지키고 빈 자리, fallback, 표시 필드를 채운다', () => {
   const cwd = 'C:\\tmp\\project\\';
   const lead = terminal('lead', { labels: { 'herdr.space': 'one' }, foreground: { cwd }, cwd: 'C:\\tmp' });
@@ -106,7 +119,7 @@ test('역할 순서와 주소순을 지키고 빈 자리, fallback, 표시 필�
   assert.deepEqual(result.members.map(({ id }) => id), ['lead', 'a', 'b', 'seat:frontend', 'seat:qa', 'custom', 'guest']);
   const [, a, , , emptySeat, custom, guest] = result.members;
   assert.deepEqual(a, {
-    id: 'a', address: 'a', role: roles.roles[1], lead: false, name: 'BE노예', state: 'IDLE', status: 'idle',
+    id: 'a', address: 'a', role: roles.roles.find((r) => r.key === 'backend'), lead: false, name: 'BE노예', state: 'IDLE', status: 'idle',
     since_ms: now - 1000, uptime_ms: 3000, app: 'codex', program: 'Codex', msg: '검토 중', cwd, task: null, open_tasks: 0,
   });
   assert.equal(emptySeat.state, 'OFFLINE');

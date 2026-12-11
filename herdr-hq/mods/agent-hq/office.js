@@ -53,7 +53,7 @@ const ROOM_META = {
 
 const VALID_ZONES = new Set(Object.keys(ROOM_META));
 // 리모델링: 백엔드·프론트·QA 좌석을 하나의 개발실로 합쳤다. roles.json의 zone 값은 그대로 두고 여기서 모은다.
-const ZONE_ALIAS = { backend: "dev", frontend: "dev", qa: "dev" };
+const ZONE_ALIAS = { backend: "dev", frontend: "dev", qa: "dev", art: "dev" }; // art는 팀 열 없이 남는 빈 좌석에 앉는다.
 
 function buildRooms(W, H, twoCol) {
   const pad = 12;
@@ -422,13 +422,23 @@ function findRecentLinkText(model, memberId) {
   return "소통 중";
 }
 
+// "...!!!"를 잘라 보이는 폭만 왕복시켜 ". → .. → ... → ...!!!"로 보이게 한다(네이티브 loop, 다시 그리기 없음).
+// 팀원마다 주기를 조금씩 달리해 동시에 깜빡이지 않게 한다.
+function typingDots(idx, animate) {
+  const text = div().text_size(18).font_bold().whitespace_nowrap().child("...!!!");
+  if (!animate) return div().w(18).h(26).overflow_hidden().child(text);
+  return div().h(26).overflow_hidden().child(text)
+    .loop("width", { from: 6, to: 40, period: 2400 + (idx % 3) * 400, easing: "linear" });
+}
+
 function memberVisual(member, model) {
   const now = model?.now ?? Date.now();
   switch (member.state) {
+    // 일하는 동안은 말 대신 점·느낌표만(". .. ... !!!"), 테스트는 보라색.
     case "WORKING":
-      return { mood: "stab", bubble: null };
+      return { mood: "stab", bubble: { dots: true, text: "...", color: "#38BDF8" } };
     case "TESTING":
-      return { mood: "stab", bubble: { text: "테스트", color: "#A855F7" } };
+      return { mood: "stab", bubble: { dots: true, text: "...", color: "#A855F7" } };
     case "COMMUNICATING":
       return {
         mood: "stab",
@@ -747,8 +757,8 @@ export function officeView(
             .font_semibold()
             .text_color(vis.bubble.color)
             .when(big, (el) => el.flex_none().whitespace_nowrap()) // 큰 글자는 자르지 않는다
-            .when(!big, (el) => el.truncate())
-            .child(vis.bubble.text)
+            .when(!big && !vis.bubble.dots, (el) => el.truncate())
+            .child(vis.bubble.dots ? typingDots(idx, animate) : vis.bubble.text)
         : null;
 
       const figureEl = !isOffline

@@ -166,12 +166,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1 nudge <작업ID
 
 ## 6. 이미지 생성 (art)
 
-이미지가 필요하면 Claude가 직접 만들지 않고 이미지 전용 터미널 `<접두사>-art`에 맡긴다.
+이미지가 필요하면 Claude가 직접 만들지 않고 이미지 전용 터미널 `<접두사>-art-codex` 또는 `<접두사>-art-agy`에 맡긴다.
 
 1. **사용자에게 먼저 묻는다:** 이번 이미지를 Codex(OpenAI 이미지 모델)로 만들지, Antigravity(Gemini 이미지 모델)로 만들지. 이미지 작업마다 묻는다.
-2. **art 터미널을 그 에이전트로 띄운다:** macOS `.hc/up.sh --art codex|agy`, Windows `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1 --art codex|agy`. codex·agy 검사도 함께 한다. 이미 art가 다른 에이전트로 떠 있으면 스크립트가 경고하고 멈춘다. 자기가 띄운 터미널이므로 `hc kill <접두사>-art` 뒤 다시 실행한다.
-3. **작업 스크립트로 지시한다:** 대상은 `<접두사>-art`. 본문에는 용도, 크기·비율, 스타일, 장 수, 파일 형식, 저장 경로(`담당 파일:`)를 적는다. 저장 경로를 정하지 않았으면 `.hc/art/<작업ID>/`(git 제외)에 두게 하고, 쓸 이미지는 Claude가 프로젝트 폴더로 옮긴다.
+2. **art 터미널을 그 에이전트로 띄운다:** macOS `.hc/up.sh --art codex|agy`, Windows `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1 --art codex|agy`. 터미널 이름은 `<접두사>-art-codex`·`<접두사>-art-agy`로 에이전트마다 따로라서, `--art codex --art agy`로 둘을 동시에 띄워 둘 수 있다. codex·agy 검사도 함께 한다.
+3. **작업 스크립트로 지시한다:** 대상은 고른 에이전트의 `<접두사>-art-codex` 또는 `<접두사>-art-agy`. 본문에는 용도, 크기·비율, 스타일, 장 수, 파일 형식, 저장 경로(`담당 파일:`)를 적는다. 저장 경로를 정하지 않았으면 `.hc/art/<작업ID>/`(git 제외)에 두게 하고, 쓸 이미지는 Claude가 프로젝트 폴더로 옮긴다.
 4. **결과 확인:** `wait` 0이면 보고의 파일 경로를 열어 이미지를 직접 본다. 고칠 점이 있으면 새 작업 ID로 다시 지시한다.
 
 - art는 이미지 파일만 만든다(`AGENTS.md` 1절의 art 금지). 권한 모드와 허용 목록은 고른 에이전트의 설정(5절)을 그대로 쓴다.
-- art 터미널은 계속 띄워 두어도 되고, 다른 에이전트로 바꿀 때만 종료한다.
+- art 터미널은 계속 띄워 두어도 된다. 옛 이름 `<접두사>-art` 터미널이 남아 있으면 스크립트가 찾지 못하므로 자기가 띄운 것이면 `hc kill` 한다.

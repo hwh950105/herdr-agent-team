@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # macOS용: Codex·agy 하위 터미널을 띄운다. Herdr.app 안의 Claude 터미널에서 실행한다. (Windows는 up.ps1)
 # 이름: <접두사>-codex, <접두사>-agy. 기존 자식은 작업 폴더·역할·상태를 확인한다.
-# --art codex|agy: 이미지 생성 전용 <접두사>-art 를 그 에이전트로 함께 띄우거나 검사한다(필요할 때만).
+# --art codex|agy: 이미지 생성 전용 <접두사>-art-<codex|agy> 를 함께 띄우거나 검사한다(필요할 때만). 두 번 쓰면(--art codex --art agy) 둘 다 띄운다.
 # --qa: 독립 검증 전용 <접두사>-qa 를 Claude Code(--agent hc-qa, .hc/claude-qa-settings.json)로 함께 띄우거나 검사한다.
 # 전제: hc run 은 자식 터미널에 그 터미널 자신의 HC_TERMINAL_ID/HC_TERMINAL_SOCKET 을 넣어 준다.
 #       (Codex 안에서 `echo $HC_TERMINAL_ID` 가 Codex 자기 주소인지로 확인할 수 있다)
@@ -17,20 +17,22 @@ if [ "${1:-}" = --prefix ] && [ "$#" -eq 1 ]; then
   exit 0
 fi
 ART= QA=
-USAGE="사용법: $0 [--prefix | [--art codex|agy] [--qa]]"
+USAGE="사용법: $0 [--prefix | [--art codex|agy]... [--qa]]"
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --qa) [ -z "$QA" ] || { echo "$USAGE" >&2; exit 1; }; QA=1; shift ;;
     --art)
-      [ -z "$ART" ] && [ "$#" -ge 2 ] || { echo "$USAGE" >&2; exit 1; }
-      case "$2" in codex|agy) ART=$2 ;; *) echo "$USAGE" >&2; exit 1 ;; esac
+      [ "$#" -ge 2 ] || { echo "$USAGE" >&2; exit 1; }
+      case "$2" in codex|agy) ;; *) echo "$USAGE" >&2; exit 1 ;; esac
+      case " $ART " in *" $2 "*) echo "$USAGE" >&2; exit 1 ;; esac
+      ART="$ART $2"
       shift 2 ;;
     *) echo "$USAGE" >&2; exit 1 ;;
   esac
 done
 # 슬롯 = 이름 접미사:에이전트 종류
 SLOTS="codex:codex agy:agy"
-[ -z "$ART" ] || SLOTS="$SLOTS art:$ART"
+for K in $ART; do SLOTS="$SLOTS art-$K:$K"; done
 [ -z "$QA" ] || SLOTS="$SLOTS qa:claude"
 
 for CMD in hc jq codex agy ${QA:+claude}; do
@@ -174,7 +176,7 @@ check_terminal() {
 
 # 기존 자식에 문제가 있으면 어느 역할도 새로 띄우지 않는다.
 # mine 오류는 '없음'으로 보지 않고, 같은 역할 자식이 여럿이면 어느 것을 쓸지 모르므로 멈춘다.
-EXISTING_codex= EXISTING_agy= EXISTING_art= EXISTING_qa=
+EXISTING_codex= EXISTING_agy= EXISTING_art_codex= EXISTING_art_agy= EXISTING_qa=
 for SLOT in $SLOTS; do
   ROLE=${SLOT%%:*} KIND=${SLOT#*:}
   T=$(mine "$P-$ROLE") || { echo "경고: $ROLE 기존 터미널 조회 실패" >&2; exit 1; }
@@ -184,11 +186,10 @@ for SLOT in $SLOTS; do
   fi
   if [ -n "$T" ]; then
     if ! check_terminal "$T" "$KIND" 재사용; then
-      [ "$ROLE" != art ] || echo "참고: $T 가 다른 에이전트로 떠 있으면, 자기가 띄운 터미널이므로 hc kill $T 후 다시 실행하세요." >&2
       exit 1
     fi
   fi
-  printf -v "EXISTING_$ROLE" '%s' "$T"
+  printf -v "EXISTING_${ROLE//-/_}" '%s' "$T"
 done
 
 STARTED=()
@@ -244,7 +245,7 @@ start_claude() { # 이름
 
 for SLOT in $SLOTS; do
   ROLE=${SLOT%%:*} KIND=${SLOT#*:}
-  E="EXISTING_$ROLE"
+  E="EXISTING_${ROLE//-/_}"
   [ -z "${!E}" ] || continue
   N=$(pick_name "$P-$ROLE") || start_failed "$ROLE"
   "start_$KIND" "$N" || start_failed "$ROLE"
