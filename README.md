@@ -68,6 +68,26 @@ Both use the same Herdr app and `hc` commands; the message format (`[hc-task]` /
 | `docs/public-readiness.md` | Public-repository audit, permission changes and remaining limitations (Korean) |
 | `LICENSE` | MIT license for this repository's code and documentation |
 
+## Quick setup: bring it into a project
+
+This repository is a **template you pull in when a project starts**. Clone it once, then place the collaboration files into each project with one command. Requires Node 18+ and Git.
+
+```bash
+# 1) Get the template (once per machine; update later with git pull)
+git clone https://github.com/hwh950105/herdr-agent-team.git ~/herdr-agent-team
+
+# 2) Place it into a project (new or existing). --dry-run shows what would change
+node ~/herdr-agent-team/init.mjs ~/work/my-app --dry-run
+node ~/herdr-agent-team/init.mjs ~/work/my-app
+```
+
+On Windows PowerShell use `$HOME` instead of `~`: `node $HOME\herdr-agent-team\init.mjs C:\work\my-app`
+
+- It places `AGENTS.md`, `CLAUDE.md`, `.hc/` (launch/task scripts for both OSes, scope checks, permission defaults, procedure docs) and the QA agent (`.claude/agents/hc-qa.md`, `.claude/skills/hc-qa-review/`). `.gitignore` is created from the template, or only the missing run-record/local-settings lines are appended.
+- **Existing files are never overwritten**; differing files are reported as skipped so you can merge them. Re-running is safe. Run records, `.hc/local.env`, `herdr-hq/` and this README are not copied.
+
+Then: fill section 5 of the project's `AGENTS.md`, open the folder in the Herdr app, run `claude` in an in-app terminal and ask it to start the agent team (`.hc/up.ps1` / `.hc/up.sh`, add `--qa` for independent review). Approve first-run trust/permission dialogs yourself. Optional on Windows: install the Agent HQ control-room layout once with `herdr-hq\install.ps1 -Switch` from the template folder.
+
 ## Quick start
 
 Install the Herdr app, open **a terminal inside the Herdr app** in this folder, start `claude`, and paste:

@@ -1,0 +1,55 @@
+{
+  "ok": true,
+  "error": null,
+  "now": 1796950000000,
+  "project": { "name": "herdr-agent-team", "dir": "C:\\Users\\hwh\\herdr-agent-team" },
+  "space": { "id": "sp0a57", "name": "herdr-agent-team" },
+  "git": {
+    "branch": "feat/agent-hq", "toplevel": "C:/Users/hwh/herdr-agent-team", "worktree": false, "ahead": 2, "behind": 0,
+    "changes": { "modified": 3, "added": 1, "deleted": 0, "untracked": 2, "conflicted": 0 },
+    "files": ["M .gitignore", "A herdr-hq/CONTRACT.md", "?? herdr-hq/mods/"]
+  },
+  "members": [
+    { "id": "t2", "address": "t2", "role": { "key": "pm", "label": "PM · 총괄", "agent": "Claude Code", "color": "#F59E0B", "species": "crab", "zone": "pm", "seat": true, "match": { "lead": true } },
+      "lead": true, "name": "Claude Code", "state": "WAITING", "status": "idle", "since_ms": 1796949000000, "uptime_ms": 5400000,
+      "app": "claude-code", "program": "Claude Code", "msg": "보고 대기 중", "cwd": "C:\\Users\\hwh\\herdr-agent-team", "task": null, "open_tasks": 2 },
+    { "id": "t3g", "address": "t3g", "role": { "key": "backend", "label": "백엔드·로직", "agent": "Codex", "color": "#22C55E", "species": "bot", "zone": "backend", "seat": true, "match": { "suffix": "-codex" } },
+      "lead": false, "name": "herdr-agent-team-codex", "state": "WORKING", "status": "working", "since_ms": 1796948000000, "uptime_ms": 1200000,
+      "app": "codex", "program": "Codex", "msg": null, "cwd": "C:\\Users\\hwh\\herdr-agent-team",
+      "task": { "id": "hq1211-c1", "from": "t2", "target": "t3g", "kind": "task", "fix_of": null, "attempt": 0, "goal": "feed.mjs와 model.js를 계약대로 구현하고 테스트한다.", "scope": "herdr-hq/mods/agent-hq/feed.mjs, herdr-hq/mods/agent-hq/model.js, herdr-hq/test/", "browser": false, "nudges": 0, "sent_ms": 1796947000000, "report": null, "closed": null, "state": "working", "last_ms": 1796947000000 },
+      "open_tasks": 1 },
+    { "id": "t3h", "address": "t3h", "role": { "key": "frontend", "label": "프론트·브라우저 검증", "agent": "Antigravity", "color": "#3B82F6", "species": "arch", "zone": "frontend", "seat": true, "match": { "suffix": "-agy" } },
+      "lead": false, "name": "herdr-agent-team-agy", "state": "COMMUNICATING", "status": "working", "since_ms": 1796949990000, "uptime_ms": 1200000,
+      "app": "antigravity", "program": "Antigravity", "msg": null, "cwd": "C:\\Users\\hwh\\herdr-agent-team",
+      "task": { "id": "hq1211-a1", "from": "t2", "target": "t3h", "kind": "task", "fix_of": null, "attempt": 0, "goal": "픽셀 사무실·패널·상단 바 화면을 구현한다.", "scope": "herdr-hq/mods/agent-hq/office.js", "browser": false, "nudges": 0, "sent_ms": 1796949990000, "report": null, "closed": null, "state": "working", "last_ms": 1796949990000 },
+      "open_tasks": 1 },
+    { "id": "seat:qa", "address": null, "role": { "key": "qa", "label": "QA · 코드 리뷰", "agent": "Claude Code QA", "color": "#A855F7", "species": "crab", "zone": "qa", "seat": true, "match": { "suffix": "-qa" } },
+      "lead": false, "name": "Claude Code QA", "state": "OFFLINE", "status": null, "since_ms": null, "uptime_ms": null,
+      "app": null, "program": null, "msg": null, "cwd": null, "task": null, "open_tasks": 0 },
+    { "id": "t3k", "address": "t3k", "role": { "key": "art", "label": "이미지 생성", "agent": "art", "color": "#EC4899", "species": "sheep", "zone": "lounge", "seat": false, "match": { "suffix": "-art" } },
+      "lead": false, "name": "herdr-agent-team-art", "state": "BLOCKED", "status": "blocked", "since_ms": 1796949500000, "uptime_ms": 300000,
+      "app": "codex", "program": "Codex", "msg": null, "cwd": "C:\\Users\\hwh\\herdr-agent-team", "task": null, "open_tasks": 0 }
+  ],
+  "tasks": [
+    { "id": "hq1211-a1", "from": "t2", "target": "t3h", "kind": "task", "fix_of": null, "attempt": 0, "goal": "픽셀 사무실·패널·상단 바 화면을 구현한다.", "scope": "herdr-hq/mods/agent-hq/office.js", "browser": false, "nudges": 0, "sent_ms": 1796949990000, "report": null, "closed": null, "state": "working", "last_ms": 1796949990000 },
+    { "id": "hq1211-c1", "from": "t2", "target": "t3g", "kind": "task", "fix_of": null, "attempt": 0, "goal": "feed.mjs와 model.js를 계약대로 구현하고 테스트한다.", "scope": "herdr-hq/mods/agent-hq/feed.mjs", "browser": false, "nudges": 0, "sent_ms": 1796947000000, "report": null, "closed": null, "state": "working", "last_ms": 1796947000000 },
+    { "id": "rv1124-c1", "from": "t2", "target": "t1e", "kind": "task", "fix_of": null, "attempt": 0, "goal": "유지보수 문서를 리뷰한다.", "scope": "없음", "browser": false, "nudges": 0, "sent_ms": 1796800000000, "report": { "status": "done", "ms": 1796810000000, "summary": "중요 지적 2건, 사소 3건" }, "closed": { "type": "verified", "ms": 1796820000000, "note": "문서 반영" }, "state": "verified", "last_ms": 1796820000000 },
+    { "id": "fx1124-c2", "from": "t2", "target": "t1e", "kind": "task", "fix_of": "fx1124-c1", "attempt": 1, "goal": "실패한 테스트를 고친다.", "scope": ".hc/scope.mjs", "browser": false, "nudges": 0, "sent_ms": 1796700000000, "report": { "status": "failed", "ms": 1796710000000, "summary": "spawn EPERM으로 테스트 실패" }, "closed": null, "state": "failed", "last_ms": 1796710000000 }
+  ],
+  "events": [
+    { "ms": 1796949990000, "type": "assign", "id": "hq1211-a1", "from": "t2", "to": "t3h", "text": "픽셀 사무실·패널·상단 바 화면을 구현한다." },
+    { "ms": 1796947000000, "type": "assign", "id": "hq1211-c1", "from": "t2", "to": "t3g", "text": "feed.mjs와 model.js를 계약대로 구현하고 테스트한다." },
+    { "ms": 1796820000000, "type": "verify", "id": "rv1124-c1", "from": "t2", "to": null, "text": "문서 반영" },
+    { "ms": 1796810000000, "type": "report", "id": "rv1124-c1", "from": "t1e", "to": "t2", "status": "done", "text": "중요 지적 2건, 사소 3건" },
+    { "ms": 1796710000000, "type": "report", "id": "fx1124-c2", "from": "t1e", "to": "t2", "status": "failed", "text": "spawn EPERM으로 테스트 실패" },
+    { "ms": 1796700000000, "type": "fix", "id": "fx1124-c2", "from": "t2", "to": "t1e", "text": "실패한 테스트를 고친다." }
+  ],
+  "links": [
+    { "from": "t2", "to": "t3h", "type": "assign", "id": "hq1211-a1", "ms": 1796949990000, "text": "픽셀 사무실·패널·상단 바 화면을 구현한다." }
+  ],
+  "counts": { "total": 5, "OFFLINE": 1, "ERROR": 0, "BLOCKED": 1, "COMMUNICATING": 1, "TESTING": 0, "WORKING": 1, "WAITING": 1, "COMPLETED": 0, "IDLE": 0 },
+  "alerts": [
+    { "level": "warn", "text": "art(t3k)가 승인을 기다립니다", "member": "t3k" }
+  ],
+  "unsupported": ["THINKING 상태", "토큰 사용량·한도", "모델명", "테스트 로그 상세"]
+}

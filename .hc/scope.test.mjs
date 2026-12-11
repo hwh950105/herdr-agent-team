@@ -124,6 +124,20 @@ test('완료 후 변경 분류: 범위 안 0, 다른 작업 범위는 표시만,
   } finally { t.cleanup(); }
 });
 
+test('의존성·캐시 폴더(.venv, __pycache__ 등)는 어느 깊이든 범위 검사에서 뺀다', () => {
+  const t = project();
+  try {
+    t.start('BE', 'src/');
+    t.write('.venv/Lib/site-packages/x/__init__.py');
+    t.write('src/__pycache__/a.cpython-312.pyc');
+    t.write('.pytest_cache/v/cache/nodeids');
+    t.write('test/.mypy_cache/x.json'); t.write('.ruff_cache/x');
+    const r = t.run('check', 'BE');
+    assert.equal(r.code, 0, r.out);
+    assert.doesNotMatch(r.out, /\.venv|__pycache__|_cache/);
+  } finally { t.cleanup(); }
+});
+
 test('verify: done 보고만, 범위 밖 변경 있으면 거부(7), 이후 범위 파일이 바뀌면 status 에 표시', () => {
   const t = project();
   try {

@@ -1,0 +1,227 @@
+# Agent HQ 계약 (Claude 소유)
+
+Herdr Desktop용 커스텀 레이아웃 `agent-hq`의 데이터 계약이다. 이 파일은 Claude만 고친다.
+다른 담당자는 계약과 다른 점을 찾으면 고치지 말고 `blocked`로 보고한다.
+
+## 0. 폴더와 실행 환경
+
+```
+herdr-hq/
+  CONTRACT.md            이 파일
+  layouts/agent-hq.json  레이아웃 (Claude)
+  mods/agent-hq/         mod 하나 (props.view로 화면 구분)
+    mod.json, main.js    진입점·데이터 적재·공유 상태 (Claude)
+    roles.json           역할 설정 (Claude) — 역할 추가·제거는 이 파일만 고친다
+    feed.mjs             Node CLI: .hc·git 읽기 (Codex)
+    model.js             순수 함수: 상태 판정 (Codex)
+    office.js            픽셀 사무실 화면 (Antigravity)
+    panel.js, top.js     우측 패널·상단 바 (Antigravity)
+    duck.js, scene.js    Pixel HQ에서 복사한 MIT 그림 코드 (NOTICE.md 참고)
+  test/                  feed·model 테스트 (Codex)
+  fixtures/              화면 개발용 예시 모델 (Claude)
+```
+
+- mod 코드는 Herdr의 gpui-kit JavaScript다. HTML·CSS·DOM·Node API·`setTimeout`이 없다.
+  타입 정의: `C:\Users\hwh\.config\herdr-app\gpui-kit.d.ts`, `herdr.d.ts`. 규약: 같은 폴더의 `AGENTS.md`.
+- `model.js`, `office.js`, `panel.js`, `top.js`는 `import`로 `gpui-kit`·`gpui-base`·같은 폴더 파일만 쓴다.
+  `model.js`는 아무것도 import하지 않는 순수 ES 모듈이다(Node 테스트에서도 그대로 불러온다).
+- `feed.mjs`는 Node 18+ 표준 라이브러리만 쓴다. 쓰기 작업을 하지 않는다(읽기 전용).
+
+## 1. feed.mjs (Node CLI)
+
+```
+node feed.mjs <프로젝트 폴더> [--limit N]     # N 기본 40, 1..200
+```
+
+- 항상 종료 코드 0, stdout에 JSON 한 개(UTF-8). 실패도 `{"ok":false,"error":"<한국어 한 줄>"}`.
+- `<프로젝트>/.hc/`가 없으면 `{"ok":true, "hc":false, ...}`이고 tasks·events는 빈 배열.
+- git이 없거나 저장소가 아니면 `git: null`. git 호출은 `child_process.execFileSync`(셸 없이), 시간 제한 5초.
+
+```jsonc
+{
+  "ok": true,
+  "hc": true,                         // .hc 폴더 존재
+  "project": "C:\\Users\\hwh\\herdr-agent-team",
+  "generated_ms": 1796950000000,
+  "git": {
+    "branch": "main",                 // 분리된 HEAD면 짧은 커밋 해시
+    "toplevel": "C:/Users/hwh/herdr-agent-team",
+    "worktree": false,                // git rev-parse --git-dir 와 --git-common-dir 가 다르면 true
+    "ahead": 0, "behind": 0,          // 업스트림 없으면 null
+    "changes": { "modified": 3, "added": 0, "deleted": 0, "untracked": 1, "conflicted": 0 },
+    "files": ["M .gitignore", "?? herdr-hq/"]   // git status --porcelain 앞 20줄
+  },
+  "tasks": [                          // 최근 활동(아래 last_ms) 내림차순, limit개
+    {
+      "id": "rv1124-a1",
+      "from": "t2",                   // tasks/<id>.md 첫 줄 "[hc-task] id=… from=…"
+      "target": "t1f",                // tasks/<id>.env 의 TARGET=, 없으면 scope.json target, 없으면 null
+      "kind": "task",                 // scope.json kind ("task"|"claim"), 없으면 "task"
+      "fix_of": null,                 // scope.json fixOf
+      "attempt": 0,
+      "goal": "유지보수 절차 문서를 읽기 전용으로 리뷰한다.",   // "목표:" 줄 값, 160자 자름
+      "scope": "없음",                // "담당 파일:" 줄 값
+      "browser": false,               // "브라우저: 필요" 줄 존재
+      "nudges": 0,                    // env NUDGES=
+      "sent_ms": 1796900000000,       // tasks/<id>.md mtime (claim이면 scope.json mtime)
+      "report": {                     // reports/<id>.md 없으면 null
+        "status": "done",             // 첫 줄 "[hc-report] id=<id> status=(done|failed|blocked)", 형식 불일치면 "unknown"
+        "ms": 1796910000000,          // mtime
+        "summary": "…"                // "## 요약" 다음 첫 비어있지 않은 줄, 없으면 첫 줄 다음 첫 내용 줄. 200자 자름
+      },
+      "closed": null,                 // tasks/<id>.verified.json → {"type":"verified","ms","note"}, released.json → {"type":"released","ms","note":reason}
+      "state": "done",                // released > verified > report.status > (env 있음 ? "working" : "pending")
+      "last_ms": 1796910000000        // sent_ms, report.ms, closed.ms 중 최대
+    }
+  ],
+  "events": [                         // 모든 task에서 만든 이벤트, ms 내림차순, 최대 60개
+    { "ms": 1796900000000, "type": "assign", "id": "rv1124-a1", "from": "t2",  "to": "t1f", "text": "<goal>" },
+    { "ms": 1796910000000, "type": "report", "id": "rv1124-a1", "from": "t1f", "to": "t2",  "status": "done", "text": "<summary>" },
+    { "ms": 1796920000000, "type": "verify", "id": "rv1124-a1", "from": "t2",  "to": null, "text": "<note>" }
+  ]
+}
+```
+
+- `kind:"claim"`(Claude 직접 작업 예약)은 `from`을 scope.json target으로, 빈 `goal`을 `"직접 작업: <scope>"`로 채우고 assign 이벤트를 만들지 않는다.
+- 이벤트 `type`: `assign`(일반 지시), `fix`(fix_of가 있는 재작업 지시), `qa`(browser가 true인 지시),
+  `report`(보고 도착), `verify`(verified.json), `release`(released.json). 우선순위 fix > qa > assign.
+- 파일은 BOM을 제거하고 CRLF·LF 모두 읽는다. 깨진 JSON·없는 파일은 그 항목만 건너뛴다.
+- `tasks/*.body.txt`, `*.scope.json` 내용 중 baseline 등 큰 필드는 출력하지 않는다.
+
+## 2. roles.json (역할 설정, 동적)
+
+```jsonc
+{
+  "roles": [
+    { "key": "pm", "label": "PM · 총괄", "agent": "Claude Code", "color": "#F59E0B",
+      "species": "crab", "zone": "pm", "seat": true, "match": { "lead": true } },
+    { "key": "backend", "label": "백엔드", "agent": "Codex", "color": "#22C55E",
+      "species": "bot", "zone": "backend", "seat": true, "match": { "suffix": "-codex" } }
+  ],
+  "fallback": { "key": "guest", "label": "게스트", "agent": "기타", "color": "#94A3B8", "species": "sheep", "zone": "lounge", "seat": false }
+}
+```
+
+- `match`: `{lead:true}`는 팀 리더(아래 3절), `{suffix}`는 터미널 `name`이 그 문자열로 끝남, `{app}`은 에이전트 `app`과 같음.
+  위에서부터 첫 일치. 아무것도 안 맞는 팀원은 `fallback`.
+- `seat: true`인 역할은 터미널이 없어도 빈 자리(`OFFLINE`)로 그린다. 역할 개수는 정해져 있지 않다.
+- `zone`: `pm` `backend` `frontend` `qa` `meeting` `lounge` `server` 중 하나.
+- `species`: duck.js의 `crab` `bot` `arch` `penguin` `pi` `sheep` `herald`. 몸 색은 `color`로 칠한다.
+
+## 3. model.js (순수 함수)
+
+```js
+export const STATES = ["OFFLINE","ERROR","BLOCKED","COMMUNICATING","TESTING","WORKING","WAITING","COMPLETED","IDLE"];
+export const UNSUPPORTED = [ /* 아래 4절 표의 미지원 항목 문자열 */ ];
+export function buildModel({ terminals, spaces, activeSpace, roles, feed, now }) → Model
+```
+
+입력:
+- `terminals`: herdr `terminals()` 그대로(각 항목 `address`, `name`, `parent`, `state`("live"|"exited"…),
+  `exit_code`, `status`("working"|"blocked"|"done"|"idle"|null), `report`(`{app,msg,state}`|null), `labels`,
+  `foreground`(`{name,cwd,argv}`|null), `cwd`, `created_ms`, `status_ms`, `program`(`{key,name}`)).
+- `spaces`: herdr `spaces()`. `activeSpace`: 보여 줄 space id(없으면 `spaces`의 active).
+- `roles`: roles.json 객체. `feed`: 1절 JSON 또는 null(아직 없음·실패). `now`: ms.
+
+팀 고르기:
+1. 리더 후보 = `labels["herdr.space"] === activeSpace`이고 `status`가 있는(에이전트) live 터미널.
+2. 후보 중 live 자식(다른 터미널의 `parent`가 자기 주소)이 가장 많은 것이 리더. 동률이면 `status_ms`가 큰 것. 후보가 없으면 리더 없음.
+3. 팀원 = 리더 + `parent === 리더`인 터미널(live 또는 최근 10분 안에 끝난 것). 리더 없으면 후보 전부를 팀원으로(역할 매칭은 동일).
+
+상태 판정(위에서부터 첫 해당, 팀원 m, m의 "현재 작업" = feed.tasks 중 target===m.address인 가장 최근 것):
+
+| 상태 | 조건 (실제 데이터만) |
+|---|---|
+| OFFLINE | 터미널 없음(seat 빈 자리) 또는 state가 live가 아님(exit_code 0) |
+| ERROR | state가 live가 아니고 exit_code가 0이 아님, 또는 현재 작업 report.status==="failed"이고 그 보고가 10분 이내이고 m이 working이 아님 |
+| BLOCKED | status==="blocked", 또는 현재 작업 report.status==="blocked"(10분 이내, working 아님) |
+| COMMUNICATING | m이 from 또는 to인 feed 이벤트가 20초 이내 |
+| TESTING | status==="working"이고 (현재 작업이 열려 있고 browser===true, 또는 foreground.name이 테스트 실행기 `pytest` `vitest` `jest` `playwright` 포함, 또는 역할 zone==="qa") |
+| WORKING | status==="working" |
+| WAITING | (리더) 열린 작업(state가 working·pending)이 1개 이상 / (팀원) 현재 작업이 열려 있음 |
+| COMPLETED | status==="done"이고 status_ms 1분 이내, 또는 현재 작업 state가 done·verified이고 그 시각 1분 이내(지나면 IDLE=휴식) |
+| IDLE | 그 밖 (status idle 또는 에이전트 상태 보고 없음) |
+
+THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않는다(UNSUPPORTED에 넣는다).
+
+출력:
+
+```jsonc
+{
+  "ok": true, "error": null,            // feed.ok가 false면 ok:false, error=feed.error (모델은 터미널만으로 계속 만든다)
+  "now": 0,
+  "project": { "name": "herdr-agent-team", "dir": "C:\\…" } | null,   // 리더 cwd(foreground.cwd 우선) 기준, 이름은 마지막 폴더명
+  "space": { "id": "...", "name": "..." } | null,
+  "git": <feed.git> | null,
+  "members": [{
+    "id": "t3g" | "seat:qa",            // 주소, 빈 자리면 "seat:<role.key>"
+    "address": "t3g" | null,
+    "role": { /* roles.json 항목 그대로 */ },
+    "lead": false,
+    "name": "herdr-agent-team-codex",   // 터미널 name, 없으면 role.agent
+    "state": "WORKING",
+    "status": "working" | null,         // herdr 원본
+    "since_ms": 0 | null,               // status_ms
+    "uptime_ms": 0 | null,              // now - created_ms
+    "app": "codex" | null,
+    "program": "Codex" | null,          // program.name
+    "msg": "…" | null,                  // report.msg (에이전트가 스스로 알린 현재 활동)
+    "cwd": "…" | null,
+    "task": <feed task> | null,         // 현재 작업
+    "open_tasks": 0                     // 리더: 열린 작업 수, 팀원: 자기 열린 작업 수
+  }],                                    // 순서: roles.json 순서, 같은 역할은 주소순, fallback은 맨 끝
+  "tasks": <feed.tasks> | [],
+  "events": <feed.events> | [],
+  "links": [{ "from": "t2", "to": "t3g", "type": "assign", "id": "…", "ms": 0, "text": "…" }],
+                                         // 60초 이내 이벤트 중 from·to가 모두 팀원 id인 것. ms 내림차순, 최대 8
+  "counts": { "total": 4, "OFFLINE": 1, "WORKING": 2, … },   // STATES 모든 키 포함(0 포함)
+  "alerts": [{ "level": "error" | "warn", "text": "…", "member": "t3g" | null }],
+                                         // ERROR·BLOCKED 팀원, feed 실패, 보고 누락 의심(열린 작업인데 대상이 idle이고 sent 5분 경과)
+  "unsupported": [ … ]
+}
+```
+
+## 4. 정보 지원 범위
+
+| 항목 | 출처 | 지원 |
+|---|---|---|
+| 현재 프로젝트·Workspace | 리더 cwd, `spaces()` | 지원 |
+| 담당 업무·진행 상태 | feed.tasks, report.msg | 지원 |
+| 실행 시간 | created_ms, status_ms | 지원 |
+| 사용 AI 엔진 | app·program.name | 지원(모델명은 미지원: 전역 statusLine 설정이 필요) |
+| 브랜치·Worktree | feed.git | 지원 |
+| 에이전트 간 메시지 | feed.events (.hc 작업·보고 파일) | 지원 |
+| 테스트 결과 | 보고 상태·요약, verified 메모 | 부분(테스트 로그 파싱 미지원) |
+| Git 변경 | feed.git | 지원 |
+| 오류·승인 요청 | blocked 상태, failed 보고, 종료 코드 | 지원(승인 창 내용은 터미널에서 확인) |
+| 토큰 사용량·한도 | — | 미지원(각 에이전트 전역 설정 수정 없이 얻을 방법 없음) |
+| THINKING 상태 | — | 미지원 |
+
+## 5. 공유 상태 (mod 복사본끼리)
+
+- `shared("agent-hq.feed")`: 1절 feed JSON + `dir`. main.js의 loader 복사본만 쓴다.
+  각 화면 복사본은 render마다 `buildModel`을 직접 불러 Model을 만든다(터미널 상태는 Herdr 실시간 데이터).
+- `shared("agent-hq.roles")`: roles.json 내용. loader가 시작할 때 한 번 쓴다.
+- `shared("agent-hq.animate")`: 상단 바의 애니메이션 끔 버튼(false면 끔).
+- `shared("agent-hq.selected")`: 선택한 member id 또는 null. 화면들이 쓴다.
+- `layoutOptions().animate` (switch, 기본 true): false면 `.loop()`·`.frames()` 같은 움직임을 쓰지 않는다.
+- 화면 전환: 레이아웃 stack `center`의 자식 `office` / `dev`. `run("layout.select", {stack:"center", child})`.
+- 선택(`onSelect`, 한 번 클릭): `shared("agent-hq.selected")` 갱신만. 열기(`onOpen`, 더블 클릭 `click_count>=2`·"터미널 열기"): `run("terminal.peek", {terminal})` — 모든 봇 같은 팝업(하단 터미널 블록 없음).
+- 모델 입력의 `status_ms`는 원본 그대로(리더 선출용). 화면의 `since_ms`만 main.js가 `agents().since`로 바꾼다.
+- feed 실패는 팀원이 있으면 `ok:true` + `alerts`의 error로 바꿔 터미널 상태를 계속 그린다. Core 연결은 `machines()`로 판단한다.
+
+## 6. 화면 함수 (Antigravity)
+
+```js
+// office.js
+export function officeView(model, { width, height, selected, animate, theme, onSelect, onOpen }) → Element
+// panel.js
+export function panelView(model, { width, height, selected, theme, onSelect, onOpen }) → Element
+// top.js
+export function topView(model, { width, theme, view, animate, onToggleView, onToggleAnimate, onSelect }) → Element
+```
+
+- `onSelect(memberId, cx)`, `onOpen(memberId, cx)`, `onToggleView(cx)`, `onToggleAnimate(cx)`는 main.js가 넘긴다.
+  화면 함수는 `run`·`setShared`·`exec`를 직접 부르지 않는다.
+- 모든 화면은 model.ok가 false이거나 members가 비어도 깨지지 않고 안내 문구를 보인다.
+- 모든 글자는 한국어. 색은 역할 `color`와 `theme()` 이름을 쓴다(다크 테마 기준).

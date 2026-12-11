@@ -4,6 +4,10 @@
 .hc/local.env
 .hc/tasks/
 node_modules/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
 .hc/art/
 
 # 환경 변수·로컬 설정. 예시에는 실제 비밀 값을 넣지 않는다.

@@ -72,7 +72,7 @@ function Get-NormPath([string]$Path) {
 
 # 사람이 골라야 하는 창(권한·신뢰·명령 승인)이 현재 화면에 떠 있으면 그 문구를, 없으면 $null.
 # Codex 첫 실행의 권한 선택 창은 떠 있어도 상태가 idle로 보이므로 상태만으로는 알 수 없다.
-$Script:DialogPatterns = @('Update Model Permissions', 'Trust this folder', 'Do you trust the contents', 'Requesting permission for', 'Run this command\?')
+$Script:DialogPatterns = @('Update Model Permissions', 'Trust this folder', 'Do you trust the contents', 'Do you trust the files', 'Requesting permission for', 'Run this command\?')
 function Find-Dialog([string]$Target) {
   $R = Invoke-Hc @('read', $Target)
   if ($R.Code -ne 0) { return $null }

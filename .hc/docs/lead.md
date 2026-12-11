@@ -25,6 +25,7 @@
 - 위임 전에 기동 스크립트를 한 번 실행한다. 정상인 하위 터미널이 있으면 새로 띄우지 않고 폴더·역할·상태만 검사한다. 이상하면 경고 후 `exit 1`.
   - macOS: `.hc/up.sh`
   - Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1`
+- 독립 검증이 필요하면 `--qa`를 붙인다(macOS `.hc/up.sh --qa`, Windows `up.ps1 --qa`, `--art`와 함께 써도 된다). `<접두사>-qa`가 Claude Code `--agent hc-qa --settings .hc/claude-qa-settings.json`으로 뜬다. QA 지시도 같은 작업 스크립트로 보내고 `담당 파일: 없음`(읽기·검사 전용)으로 쓴다. 판정은 보고 본문의 `판정:` 줄을 본다.
 - 하위 이름은 `<접두사>-codex`, `<접두사>-agy`. 접두사는 폴더명을 소문자 `a-z0-9_-`로 정규화한 18자 이내 값이다(`up.sh --prefix`, `up.ps1 --prefix`).
 - 하위 터미널은 `parent`가 Claude다. 프로젝트 이름이나 `where` 라벨로 찾지 않는다. Claude가 종료되면 같이 종료되고, `hc ls`는 종료된 터미널을 숨기므로(`--all`로 보임) 목록에 없으면 기동 스크립트를 다시 실행한다.
 - agy는 막 띄운 직후 잠깐 `blocked`로 보여 `exit 1`이 날 수 있다. 화면에 창이 없으면 몇 초 뒤 다시 실행한다.
@@ -113,7 +114,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1 wait <작업ID>
 powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1 nudge <작업ID>
 ```
 
-- Windows에서 agy에게 명령 실행을 시킬 때는 지시문에 `node <스크립트> [인자]`처럼 **단독 명령**으로 적는다. 기본 허용 목록에는 `node`가 없으므로 실행 승인이 필요할 수 있다. 사용자가 선택한 확장 허용 목록에서도 `$env:X='...'; node ...` 형식은 `node` 규칙에 맞지 않는다. 과거 검증 환경에서는 `localhost`·Playwright·`.hc\qa` 쓰기가 샌드박스에서 차단돼 밖에서 재시도했다. 현재 환경에서도 같은지 확인하고 승인 창은 사용자가 직접 처리한다.
+- Windows에서 agy에게 명령 실행을 시킬 때는 지시문에 `node <스크립트> [인자]`처럼 **단독 명령**으로 적는다. 기본 허용 목록에는 `node`가 없으므로 실행 승인이 필요할 수 있다. 사용자가 선택한 확장 허용 목록에서도 `$env:X='...'; node ...` 형식은 `node` 규칙에 맞지 않는다. agy 샌드박스는 프로젝트 밖 경로(예: 다른 폴더의 `node_modules\playwright`)와 `localhost` 접속을 막아, Playwright 검증 스크립트는 샌드박스 안에서 `EPERM`으로 실패한 뒤 밖에서 다시 실행된다. 이때 Auto 검토 에이전트가 판단하지 못하거나 데이터를 쓰는 요청이라며 **매 실행마다 사람 승인 창**을 띄웠다(2026-11-25, agy 1.5.14, 스크립트 수정 후 재실행 포함 2회). 승인 창은 사용자가 직접 처리한다. 창의 명령이 지시문 명령과 같은지 사용자에게 함께 알린다. 반복 실행이 예상되면 사용자가 창의 "이 대화에서만 허용"을 고를 수 있다(Persist는 고르지 않는다).
 - Claude Code의 셸이 Git Bash여도 위 `powershell ...` 명령을 그대로 쓴다. Git Bash의 `hc read`는 한글이 깨지므로 화면은 PowerShell로 읽는다.
 - Windows 스크립트는 `.hc\hc.ps1`(공용 함수)을 함께 읽는다. 직접 실행하지 않는다. `jq`는 필요 없다.
 
@@ -143,8 +144,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1 nudge <작업ID
   - Windows: `HC_TERMINAL_SOCKET`이 파일 경로이면 그 폴더를 `--add-dir`로 쓰기 허용에 넣는다. 실제 Windows에서는 named pipe(`\\.\pipe\herdr-core-...`)여서 붙지 않았다. npm 설치 `codex.cmd`는 `up.ps1`이 실제 경로를 찾아 넘긴다. 실제 정책이 `workspace-write`인 Codex에서는 named pipe 접근이 거부돼(오류 5) 보고 `hc send`가 실패한다(2026-11-22 확인. 2026-11-21의 "동작함" 기록은 전역 설정 때문에 실제로는 Full Access였던 것으로 보인다). 보고 메시지는 오지 않지만 `wait`가 보고 파일로 완료를 판정한다.
   - Windows 샌드박스 Codex에서는 `node --test`가 테스트 파일마다 하위 프로세스를 띄우다 `spawn EPERM`으로 실패한다. Codex에게 보내는 검증 명령은 `node --test --test-isolation=none <파일>`로 적는다(Node 22.8+).
   - Windows Codex의 PowerShell은 실행 정책 때문에 `npm`(`npm.ps1`)이 막힐 수 있다. 지시문의 명령은 `npm.cmd test`처럼 `.cmd`로 적는다.
+  - Windows 샌드박스 Codex에서는 pytest의 `tmp_path`·`--basetemp`가 접근 거부로 실패했다(2026-11-25, Python 3.12). pytest가 임시 폴더를 `mode=0o700`으로 만들면 최근 Windows Python은 현재 사용자 전용 권한을 붙이는데, 샌드박스 사용자가 그 폴더를 열지 못하는 것으로 보인다(원인 추정). Codex가 우회 스크립트로 통과시키며 `test-results/`와 잘못된 이름의 폴더를 남겼다. pytest 검증은 Claude가 직접 다시 돌려 확인하고, Codex 지시문에는 `tmp_path`가 실패하면 우회하지 말고 결과를 보고하라고 적는다.
 - 우회 모드(`--dangerously-bypass-approvals-and-sandbox`)는 `.hc/local.env`에 `CODEX_MODE=bypass` 한 줄이 있을 때만 쓴다. 사용자 승인 뒤에만 만들고, 승인 기록은 `AGENTS.md` 5절에 적는다. `.hc/local.env`는 git에 올라가지 않으므로 복사한 프로젝트는 샌드박스로 시작한다.
-- 샌드박스 Codex가 첫 실행 권한 선택 창에서 Full Access로 바뀌면 사실상 우회 모드다. 인자는 `-s workspace-write`로 남아 있어도 실제 세션 정책은 `danger-full-access`가 된다. `up.sh`·`up.ps1`은 Codex 화면 기록(최근 3000줄)에서 마지막 `• Permission selection requested:` 값이 정확히 `Full Access`이면 경고하고 멈추고, 화면을 읽지 못해도 멈춘다. 그 줄이 3000줄 밖으로 밀려난 오래된 세션은 찾지 못한다. Windows는 권한 창의 선택이 전역 `%USERPROFILE%\.codex\config.toml`의 `sandbox_mode`에 저장된 사례가 있으니, 이 경고가 나오면 그 값도 사용자가 확인한다. 그렇게 쓸 거면 처음부터 `CODEX_MODE=bypass`로 띄운다. 실제 정책은 `~/.codex/sessions/.../rollout-*.jsonl`의 마지막 `turn_context`에 있는 `sandbox_policy`로 확인한다.
+- 샌드박스 Codex가 첫 실행 권한 선택 창에서 Full Access로 바뀌면 사실상 우회 모드다. 인자는 `-s workspace-write`로 남아 있어도 실제 세션 정책은 `danger-full-access`가 된다. `up.sh`·`up.ps1`은 Codex 화면 기록(최근 3000줄)에서 마지막 `• Permission selection requested:` 값이 정확히 `Full Access`이면 경고하고 멈추고, 화면을 읽지 못해도 멈춘다. 그 줄이 3000줄 밖으로 밀려난 오래된 세션은 찾지 못한다. Windows는 권한 창의 선택이 전역 `%USERPROFILE%\.codex\config.toml`의 `sandbox_mode`에 저장된 사례가 있으니, 이 경고가 나오면 그 값도 사용자가 확인한다. 그렇게 쓸 거면 처음부터 `CODEX_MODE=bypass`로 띄운다. 실제 정책은 `~/.codex/sessions/.../rollout-*.jsonl`의 마지막 `turn_context`에 있는 `sandbox_policy`로 확인한다. 새 폴더에서 처음 띄우면 폴더 신뢰 창 뒤에 권한 선택 창이 이어서 뜬다. 2026-11-25 Windows에서 이 창을 거친 Codex가 `Full Access`로 기록돼 경고가 났고, 작업을 보내기 전이라 `hc kill` 뒤 다시 띄우자 권한 창 없이 샌드박스로 정상 기동했다(전역 `sandbox_mode`는 `workspace-write` 그대로).
 - 우회 모드에서는 범위·승인 규칙이 도구로 강제되지 않으므로 Codex의 변경을 실제 파일로 확인한다.
 
 ### Antigravity

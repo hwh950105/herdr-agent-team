@@ -1,0 +1,72 @@
+# Agent HQ — herdr-agent-team 관제실 레이아웃
+
+Herdr Desktop용 커스텀 레이아웃이다. herdr-agent-team의 에이전트(Claude·Codex·Antigravity·QA·art)를
+픽셀아트 개발 회사 사무실에 배치하고, Herdr Core의 실제 상태와 `.hc/` 작업·보고 파일로 움직인다.
+Pixel HQ(bnhan2710/pixel-hq, MIT)의 그림 코드(`duck.js`, `scene.js`)를 가져와 고쳐 썼다. 자세한 고지: `mods/agent-hq/NOTICE.md`.
+
+## 화면
+
+| 위치 | 내용 |
+|---|---|
+| 상단 | 팀 상태 칩(상태별 인원), 알림 1개, 사무실↔개발 화면 전환, 애니메이션 켬/끔 |
+| 좌측 | 프로젝트·Workspace 목록(Herdr 기본 `spaces` mod) |
+| 중앙 | 픽셀 사무실(PM실·백엔드·프론트·QA·회의실·휴게실·서버실) ↔ 개발 화면(탭·pane) |
+| 우측 | 선택한 에이전트 상세, 작업 현황, 최근 메시지, Git 변경, 미지원 항목 |
+
+- 캐릭터 한 번 클릭: 선택(오른쪽 상세가 그 에이전트로 바뀜). 더블 클릭 또는 오른쪽 "터미널 열기": 실제 터미널을 팝업(`terminal.peek`)으로 띄운다.
+- 명령 팔레트: `Agent HQ: 사무실 ↔ 개발 화면 전환`, `Agent HQ: 작업 현황 새로 읽기`, `Agent HQ 레이아웃으로 전환`.
+- 설정 > Look의 레이아웃 옵션: 캐릭터 애니메이션, 우측 작업 현황.
+
+## 상태 표현 (실제 데이터만)
+
+판정 규칙은 `CONTRACT.md` 3절. Herdr가 알려 주는 `working·blocked·done·idle`, 터미널 종료 코드,
+`.hc/tasks`·`.hc/reports`·`verified.json`의 시각과 상태로만 정한다. THINKING은 Herdr가 working과
+구분해 주지 않아 표시하지 않는다.
+
+## 역할 추가·제거
+
+`mods/agent-hq/roles.json`만 고친다. 예: QA 에이전트를 `<접두사>-qa` 이름의 하위 터미널로 띄우면
+`{"suffix":"-qa"}` 역할(보라색)로 QA 공간에 앉는다. `seat:true` 역할은 터미널이 없으면 빈 자리로 보인다.
+역할 수에 제한은 없고, 맞는 역할이 없는 팀원은 `fallback`(게스트)으로 휴게실에 앉는다.
+
+방 배치: PM은 늘 PM실. 다른 팀원은 작업 중이면 자기 자리, 테스트 중이면 QA 공간, 소통 중(최근 지시·보고)이면 회의실, 대기·완료(1분 후 휴식)·승인 대기면 휴게실. 서버·인프라실의 "편보현"은 그림만 있는 장식 봇으로 실제 상태와 연동되지 않는다.
+
+## 설치
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File herdr-hq\install.ps1 -Switch
+```
+
+- `%USERPROFILE%\.config\herdr-app\layouts\agent-hq.json`과 `mods\agent-hq\`만 복사한다.
+  같은 이름이 이미 있으면 `%USERPROFILE%\herdr-app-backups\agent-hq-<시각>\`로 옮긴 뒤 설치한다.
+- 이름이 `agent-hq`라 Pixel HQ(`pixel-hq`, `company-*`)나 Herdr 기본 레이아웃 업데이트에 덮어써지지 않는다.
+  이 mod에는 자동 업데이트 기능이 없다.
+- 필요: Herdr Desktop 0.1.21+, herdr-core 0.1.23+, Node.js(작업·메시지 현황용. 없으면 터미널 상태만 표시).
+
+## 복구
+
+| 상황 | 방법 |
+|---|---|
+| 원래 레이아웃으로 | `ctrl-shift-l` 또는 `herdr-app do layout.switch --name main` |
+| 화면이 깨져 조작 불가 | `ctrl-alt-shift-escape` (Herdr 비상 복구: main 레이아웃으로) |
+| 제거 | `install.ps1 -Uninstall` (파일을 백업 폴더로 옮김, 삭제하지 않음) |
+| 설치 전 상태 전체 | `%USERPROFILE%\herdr-app-backups\2026-12-11-before-agent-hq\` (설치 전 설정 폴더 사본) |
+
+## 운영(24시간)
+
+- 다시 그리기: 시간 의존 상태(소통 중 20초·연결선 60초)가 있을 때만 5초마다, 그 밖에는 30초마다. 창이 숨겨지면 멈춘다.
+- `.hc/` 읽기: 폴더 감시(`watchFolder`) 신호가 올 때와 30초마다 한 번, 동시에 하나만. 내용이 같으면 공유 상태를 바꾸지 않는다.
+- 움직임은 Herdr 네이티브 `.loop()`라 스크립트 타이머를 쓰지 않는다. 애니메이션을 끄면 모두 정지 그림.
+- Herdr Core 연결이 끊기면 안내 문구를 보이고, 복구되면 자동으로 다시 그린다. 터미널·에이전트 세션은 건드리지 않는다
+  (`hc send`·`kill` 등 쓰기 명령을 쓰지 않음. 읽기: `terminals()`, `node feed.mjs`, `git status`).
+
+## 원본 Pixel HQ
+
+`vendor/pixel-hq/`에 원본을 보관만 한다(Herdr에 설치하지 않음). 원본의 `company-agents` mod는 처음 표시될 때
+`~/.claude/settings.json`·`~/.gemini/antigravity-cli/settings.json`의 statusLine 추가, `~/.codex`에 파일 복사,
+GitHub 자동 업데이트를 하고, music mod는 외부 텔레메트리를 보낸다. 2026-12-11 사용자 결정으로 설치하지 않았다.
+
+## 파일
+
+`CONTRACT.md`(데이터 계약), `layouts/agent-hq.json`, `mods/agent-hq/`(main·model·feed·office·panel·top·duck·scene·roles),
+`test/`(feed·model 테스트), `fixtures/model.sample.json`(화면 개발용 예시), `install.ps1`, `vendor/pixel-hq/`.
