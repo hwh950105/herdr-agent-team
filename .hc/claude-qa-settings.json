@@ -1,6 +1,6 @@
 {
   "permissions": {
-    "defaultMode": "default",
+    "defaultMode": "auto",
     "allow": [
       "Edit(.hc/reports/**)",
       "Edit(.hc/qa/**)",
@@ -26,7 +26,19 @@
       "Bash(git rev-parse:*)",
       "Bash(mkdir -p .hc/qa/:*)",
       "Bash(echo:*)",
-      "Bash(mkdir -p .hc/qa/*)"
+      "Bash(mkdir -p .hc/qa/*)",
+      "Bash(claude --version)",
+      "Bash(claude --help)",
+      "Bash(claude plugin --help)",
+      "Bash(claude plugin marketplace --help)",
+      "Bash(claude plugin marketplace add --help)",
+      "Bash(claude plugin install --help)",
+      "Bash(codex --help)",
+      "Bash(codex --version)",
+      "Bash(agy --help)",
+      "Bash(hc --help)",
+      "Bash(herdr-app commands)",
+      "Bash(herdr-app --help)"
     ],
     "deny": [
       "Bash(git push:*)",
