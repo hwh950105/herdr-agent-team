@@ -26,12 +26,32 @@ function findNode(node, id) {
   return null;
 }
 
+// macOS Herdr는 터미널에 herdr.space 라벨을 붙이지 않는다: 없으면 agents()의 space로,
+// 그것도 없으면(pane 없는 하위 에이전트) 부모 쪽으로 올라가며 찾은 space로 채운다.
+function withSpaceLabels(all) {
+  const byAddr = new Map(all.map((t) => [t.address, t]));
+  const agentSpace = new Map((agents() ?? []).map((a) => [a.address, a.space]));
+  const spaceOf = (t) => {
+    for (let cur = t, hops = 0; cur && hops < 16; cur = byAddr.get(cur.parent), hops++) {
+      const s = cur.labels?.["herdr.space"] ?? agentSpace.get(cur.address);
+      if (s != null) return s;
+      if (cur.parent == null || cur.parent === cur.address) break;
+    }
+    return null;
+  };
+  return all.map((t) => {
+    if (t.labels?.["herdr.space"] != null) return t;
+    const s = spaceOf(t);
+    return s == null ? t : { ...t, labels: { ...(t.labels ?? {}), "herdr.space": s } };
+  });
+}
+
 // tick()용 경량 조회: buildModel 전체를 돌리지 않고 model.js와 같은 규칙으로 활성 공간 리더의 cwd만 찾는다.
 function activeProjectDir() {
   const active = (spaces() ?? []).find((s) => s.active) ?? null;
   const spaceId = active?.id ?? null;
   if (spaceId == null) return null;
-  const all = terminals() ?? [];
+  const all = withSpaceLabels(terminals() ?? []);
   const liveChildCount = new Map();
   for (const t of all) {
     if (t.state === "live" && t.parent != null && t.parent !== t.address) {
@@ -47,7 +67,7 @@ function activeProjectDir() {
 // 화면이 보는 모델: 터미널만으로 한 번 만들고, 같은 프로젝트의 feed가 있으면 그것까지 넣어 다시 만든다.
 export function currentModel() {
   const roles = shared(K.roles) ?? FALLBACK_ROLES;
-  const all = terminals() ?? [];
+  const all = withSpaceLabels(terminals() ?? []);
   const sp = spaces() ?? [];
   const active = sp.find((s) => s.active) ?? null;
   const input = { terminals: all, spaces: sp, activeSpace: active?.id ?? null, roles, now: Date.now() };

@@ -94,7 +94,7 @@ Windows PowerShell에서는 `~` 대신 `$HOME`을 씁니다: `node $HOME\herdr-a
 |---|---|
 | `AGENTS.md`, `CLAUDE.md` | 공동 규칙과 지휘자 지침 |
 | `.hc/` | 기동·지시 스크립트(macOS·Windows), 범위 검사, 권한 기본값, 절차 문서 |
-| `.claude/agents/hc-qa.md`, `.claude/skills/hc-qa-review/` | QA 에이전트(필요할 때 `--qa`로 띄움) |
+| `.claude/agents/hc-qa.md`, `.claude/skills/hc-qa-review/` | QA 에이전트(기본으로 함께 뜸. 빼려면 `--no-qa`) |
 | `.gitignore` | 없으면 템플릿 전체, 있으면 실행 기록·로컬 설정 제외 줄만 덧붙임 |
 
 - **이미 있는 파일은 덮어쓰지 않습니다.** 내용이 다르면 "건너뜀"으로 알려 주니 직접 비교해 합칩니다. 다시 실행해도 안전합니다.
@@ -104,7 +104,7 @@ Windows PowerShell에서는 `~` 대신 `$HOME`을 씁니다: `node $HOME\herdr-a
 
 1. 프로젝트의 `AGENTS.md` **5절**(기술 스택, 담당 영역, 계약 파일, 개발 서버·테스트 명령)을 채웁니다.
 2. Herdr 앱에서 프로젝트 폴더를 열고, **앱 안 터미널**에서 `claude`를 실행합니다.
-3. Claude에게 "에이전트 팀 띄워 줘"라고 합니다. Claude가 `.hc\up.ps1`(macOS `.hc/up.sh`)로 Codex·Antigravity를 띄우고, 독립 검증이 필요하면 `--qa`를 붙입니다. 첫 실행의 폴더 신뢰·권한 창은 사람이 직접 고릅니다.
+3. Claude에게 "에이전트 팀 띄워 줘"라고 합니다. Claude가 `.hc\up.ps1`(macOS `.hc/up.sh`)로 Codex·Antigravity·QA를 띄웁니다(QA를 빼려면 `--no-qa`). 첫 실행의 폴더 신뢰·권한 창은 사람이 직접 고릅니다.
 4. (선택, Windows) 관제실 화면 Agent HQ: 템플릿 폴더에서 `powershell -NoProfile -ExecutionPolicy Bypass -File herdr-hq\install.ps1 -Switch` 한 번. 모든 Workspace에 공통으로 적용되며 프로젝트마다 할 필요가 없습니다([herdr-hq/README.md](herdr-hq/README.md)).
 
 처음 쓰는 PC라 Herdr·각 CLI 설치부터 필요하면 아래 "빠른 시작"의 문장을 Claude에게 붙여 넣어 셋팅을 맡깁니다.

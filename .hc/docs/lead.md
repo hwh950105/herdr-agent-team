@@ -26,7 +26,7 @@
 - 권한 파일(`.hc/claude-qa-settings.json`, `.hc/agy-settings.*.json`, `.claude/agents`, `.claude/skills`)이 커밋된 내용(HEAD)과 다르면 기동 스크립트가 멈춘다. 샌드박스 에이전트도 프로젝트 안 파일을 고칠 수 있어서, 몰래 넓힌 허용 목록이 다음 기동에 적용되지 않게 하려는 것이다. `git diff`로 누가 왜 바꿨는지 확인하고, 맞으면 커밋한 뒤 다시 실행한다. git 저장소가 아니거나 첫 커밋 전이면 검사하지 않는다.
   - macOS: `.hc/up.sh`
   - Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1`
-- 독립 검증이 필요하면 `--qa`를 붙인다(macOS `.hc/up.sh --qa`, Windows `up.ps1 --qa`, `--art`와 함께 써도 된다). `<접두사>-qa`가 Claude Code `--agent hc-qa --settings .hc/claude-qa-settings.json`으로 뜬다. QA 지시도 같은 작업 스크립트로 보내고 `담당 파일: 없음`(읽기·검사 전용)으로 쓴다. 판정은 보고 본문의 `판정:` 줄을 본다.
+- QA는 기본으로 함께 뜬다(빼려면 `--no-qa`. `--qa`는 예전 호환용으로 받는다). `<접두사>-qa`가 Claude Code `--agent hc-qa --settings .hc/claude-qa-settings.json`으로 뜬다. QA 지시도 같은 작업 스크립트로 보내고 `담당 파일: 없음`(읽기·검사 전용)으로 쓴다. 판정은 보고 본문의 `판정:` 줄을 본다.
 - 하위 이름은 `<접두사>-codex`, `<접두사>-agy`. 접두사는 폴더명을 소문자 `a-z0-9_-`로 정규화한 18자 이내 값이다(`up.sh --prefix`, `up.ps1 --prefix`).
 - 하위 터미널은 `parent`가 Claude다. 프로젝트 이름이나 `where` 라벨로 찾지 않는다. Claude가 종료되면 같이 종료되고, `hc ls`는 종료된 터미널을 숨기므로(`--all`로 보임) 목록에 없으면 기동 스크립트를 다시 실행한다.
 - agy는 막 띄운 직후 잠깐 `blocked`로 보여 `exit 1`이 날 수 있다. 화면에 창이 없으면 몇 초 뒤 다시 실행한다.

@@ -91,7 +91,7 @@ On Windows PowerShell use `$HOME` instead of `~`: `node $HOME\herdr-agent-team\i
 - It places `AGENTS.md`, `CLAUDE.md`, `.hc/` (launch/task scripts for both OSes, scope checks, permission defaults, procedure docs) and the QA agent (`.claude/agents/hc-qa.md`, `.claude/skills/hc-qa-review/`). `.gitignore` is created from the template, or only the missing run-record/local-settings lines are appended.
 - **Existing files are never overwritten**; differing files are reported as skipped so you can merge them. Re-running is safe. Run records, `.hc/local.env`, `herdr-hq/` and this README are not copied.
 
-Then: fill section 5 of the project's `AGENTS.md`, open the folder in the Herdr app, run `claude` in an in-app terminal and ask it to start the agent team (`.hc/up.ps1` / `.hc/up.sh`, add `--qa` for independent review). Approve first-run trust/permission dialogs yourself. Optional on Windows: install the Agent HQ control-room layout once with `herdr-hq\install.ps1 -Switch` from the template folder.
+Then: fill section 5 of the project's `AGENTS.md`, open the folder in the Herdr app, run `claude` in an in-app terminal and ask it to start the agent team (`.hc/up.ps1` / `.hc/up.sh`, the QA reviewer starts by default; `--no-qa` skips it). Approve first-run trust/permission dialogs yourself. Optional on Windows: install the Agent HQ control-room layout once with `herdr-hq\install.ps1 -Switch` from the template folder.
 
 ## Quick start
 

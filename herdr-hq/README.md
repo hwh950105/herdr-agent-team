@@ -40,6 +40,8 @@ Git 히스토리 화면은 상단 바의 「Git 히스토리」 버튼으로 열
 powershell -NoProfile -ExecutionPolicy Bypass -File herdr-hq\install.ps1 -Switch
 ```
 
+macOS·Linux는 `herdr-hq/install.sh --switch`(제거 `--uninstall`). 경로는 `~/.config/herdr-app`, 백업은 `~/herdr-app-backups/`이고 동작은 아래와 같다.
+
 - `%USERPROFILE%\.config\herdr-app\layouts\agent-hq.json`과 `mods\agent-hq\`만 복사한다.
   같은 이름이 이미 있으면 `%USERPROFILE%\herdr-app-backups\agent-hq-<시각>\`로 옮긴 뒤 설치한다.
 - 이름이 `agent-hq`라 Pixel HQ(`pixel-hq`, `company-*`)나 Herdr 기본 레이아웃 업데이트에 덮어써지지 않는다.

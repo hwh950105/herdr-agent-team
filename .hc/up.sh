@@ -2,7 +2,7 @@
 # macOS용: Codex·agy 하위 터미널을 띄운다. Herdr.app 안의 Claude 터미널에서 실행한다. (Windows는 up.ps1)
 # 이름: <접두사>-codex, <접두사>-agy. 기존 자식은 작업 폴더·역할·상태를 확인한다.
 # --art codex|agy: 이미지 생성 전용 <접두사>-art-<codex|agy> 를 함께 띄우거나 검사한다(필요할 때만). 두 번 쓰면(--art codex --art agy) 둘 다 띄운다.
-# --qa: 독립 검증 전용 <접두사>-qa 를 Claude Code(--agent hc-qa, .hc/claude-qa-settings.json)로 함께 띄우거나 검사한다.
+# QA: 독립 검증 전용 <접두사>-qa 를 Claude Code(--agent hc-qa, .hc/claude-qa-settings.json)로 기본으로 함께 띄우거나 검사한다. --no-qa면 빼고, --qa는 예전 호환용(기본과 같음).
 # 전제: hc run 은 자식 터미널에 그 터미널 자신의 HC_TERMINAL_ID/HC_TERMINAL_SOCKET 을 넣어 준다.
 #       (Codex 안에서 `echo $HC_TERMINAL_ID` 가 Codex 자기 주소인지로 확인할 수 있다)
 set -euo pipefail
@@ -16,11 +16,11 @@ if [ "${1:-}" = --prefix ] && [ "$#" -eq 1 ]; then
   printf '%s\n' "$P"
   exit 0
 fi
-ART= QA=
-USAGE="사용법: $0 [--prefix | [--art codex|agy]... [--qa]]"
+ART= QA=1 QA_SEEN=
+USAGE="사용법: $0 [--prefix | [--art codex|agy]... [--qa | --no-qa]]"
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --qa) [ -z "$QA" ] || { echo "$USAGE" >&2; exit 1; }; QA=1; shift ;;
+    --qa|--no-qa) [ -z "$QA_SEEN" ] || { echo "$USAGE" >&2; exit 1; }; QA_SEEN=1; [ "$1" = --qa ] && QA=1 || QA=; shift ;;
     --art)
       [ "$#" -ge 2 ] || { echo "$USAGE" >&2; exit 1; }
       case "$2" in codex|agy) ;; *) echo "$USAGE" >&2; exit 1 ;; esac
@@ -110,8 +110,11 @@ check_launch_args() { # 터미널JSON 역할
   has() { jq -e --arg x "$1" '(.argv // []) | index($x) != null' <<<"$data" >/dev/null; }
   case "$role" in
     codex)
-      if [ "$CODEX_MODE" = bypass ]; then has --dangerously-bypass-approvals-and-sandbox || { echo "CODEX_MODE=bypass인데 우회 인자 없이 떠 있음"; return 1; }
-      elif has --dangerously-bypass-approvals-and-sandbox || ! has workspace-write; then echo "sandbox 설정인데 샌드박스 인자(-s workspace-write)로 떠 있지 않음"; return 1; fi ;;
+      # start_codex는 sh -c '<스크립트>' sh <모드>로 띄운다: 모드는 마지막 인자로만 남는다.
+      local mode
+      mode=$(jq -r '(.argv // []) as $v | if ($v[0] == "sh" and $v[1] == "-c") then $v[-1] elif ($v | index("--dangerously-bypass-approvals-and-sandbox")) then "bypass" elif ($v | index("workspace-write")) then "sandbox" else "-" end' <<<"$data")
+      if [ "$CODEX_MODE" = bypass ]; then [ "$mode" = bypass ] || { echo "CODEX_MODE=bypass인데 우회 인자 없이 떠 있음"; return 1; }
+      elif [ "$mode" != sandbox ]; then echo "sandbox 설정인데 샌드박스 인자(-s workspace-write)로 떠 있지 않음"; return 1; fi ;;
     agy)
       if has --dangerously-skip-permissions; then [ "$AGY_MODE" = bypass ] || { echo "AGY_MODE=$AGY_MODE 인데 우회 인자로 떠 있음"; return 1; }
       else [ "$AGY_MODE" != bypass ] || { echo "AGY_MODE=bypass인데 우회 인자 없이 떠 있음"; return 1; }; fi

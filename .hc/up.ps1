@@ -1,7 +1,7 @@
 ﻿# Windows용: Codex·agy 하위 터미널을 띄운다. Herdr 앱 안의 Claude 터미널에서 실행한다. (macOS는 up.sh)
-# 사용법: powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1 [--prefix | [--art codex|agy]... [--qa]]
+# 사용법: powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1 [--prefix | [--art codex|agy]... [--qa | --no-qa]]
 # --art: 이미지 생성 전용 <접두사>-art-<codex|agy> 를 함께 띄우거나 검사한다(필요할 때만). 두 번 쓰면(--art codex --art agy) 둘 다 띄운다.
-# --qa: 독립 검증 전용 <접두사>-qa 를 Claude Code(--agent hc-qa, .hc\claude-qa-settings.json)로 함께 띄우거나 검사한다.
+# QA: 독립 검증 전용 <접두사>-qa 를 Claude Code(--agent hc-qa, .hc\claude-qa-settings.json)로 기본으로 함께 띄우거나 검사한다. --no-qa면 빼고, --qa는 예전 호환용(기본과 같음).
 # 이름: <접두사>-codex, <접두사>-agy. 기존 자식은 작업 폴더·역할·상태를 확인한다. 규칙은 up.sh와 같다.
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
 
@@ -14,10 +14,10 @@ if ($P -eq '') { $P = 'project' }
 if ($Rest -and $Rest.Count -eq 1 -and $Rest[0] -eq '--prefix') { Write-Output $P; exit 0 }
 
 . (Join-Path $PSScriptRoot 'hc.ps1')
-$Art = @(); $Qa = $false
-$Usage = '사용법: up.ps1 [--prefix | [--art codex|agy]... [--qa]]'
+$Art = @(); $Qa = $true; $QaSeen = $false
+$Usage = '사용법: up.ps1 [--prefix | [--art codex|agy]... [--qa | --no-qa]]'
 for ($i = 0; $null -ne $Rest -and $i -lt $Rest.Count; $i++) {
-  if ($Rest[$i] -ceq '--qa' -and -not $Qa) { $Qa = $true }
+  if ($Rest[$i] -cin '--qa', '--no-qa' -and -not $QaSeen) { $QaSeen = $true; $Qa = $Rest[$i] -ceq '--qa' }
   elseif ($Rest[$i] -ceq '--art' -and $i + 1 -lt $Rest.Count -and $Rest[$i + 1] -cin 'codex', 'agy' -and $Art -cnotcontains $Rest[$i + 1]) { $Art += $Rest[$i + 1]; $i++ }
   else { Fail $Usage }
 }
