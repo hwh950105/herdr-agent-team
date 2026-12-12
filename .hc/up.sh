@@ -185,7 +185,8 @@ check_terminal() {
       # Codex 첫 실행의 권한 선택 창은 떠 있어도 idle로 보인다. 현재 화면에 사람이 골라야 하는 창이 있으면 멈춘다.
       # 화면을 읽지 못하면 창이 없다고 보지 않는다.
       screen=$(hc read "$target" 2>/dev/null) || { echo "경고: $target 화면을 읽지 못해 창 여부를 확인할 수 없습니다 ($reason). hc read $target --lines 60 으로 확인하세요." >&2; return 1; }
-      dialog=$(printf '%s\n' "$screen" | grep -o -E 'Update Model Permissions|Trust this folder|Do you trust the contents|Do you trust the files|Requesting permission for|Run this command\?|Update available|Update now|Hooks need review|enter confirm|enter continue' | head -1 || true)
+      # 짧고 흔한 문구(Codex 시작 화면의 업데이트 안내 배너 등)는 창이 뜨는 마지막 15줄에서만 본다(hc.ps1과 같은 규칙).
+      dialog=$({ printf '%s\n' "$screen" | grep -o -E 'Update Model Permissions|Trust this folder|Do you trust the contents|Do you trust the files|Requesting permission for|Run this command\?|Hooks need review'; printf '%s\n' "$screen" | tail -n 15 | grep -o -E 'Update available|Update now|enter confirm|enter continue'; } | head -1 || true)
       if [ -n "$dialog" ]; then
         echo "경고: $target 화면에 '$dialog' 창이 떠 있습니다 ($reason). 사용자가 그 터미널에서 직접 고른 뒤 다시 실행하세요." >&2
         return 1

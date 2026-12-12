@@ -48,7 +48,8 @@ turn_of() { hc get "$1" | jq -r '.turn // 0'; }
 check_dialog() {
   local screen d
   screen=$(hc read "$1" 2>/dev/null) || die "$1 화면 조회 실패. 입력 전에 상태와 화면을 확인하세요"
-  d=$(printf '%s\n' "$screen" | grep -o -E 'Update Model Permissions|Trust this folder|Do you trust the contents|Do you trust the files|Requesting permission for|Run this command\?|Update available|Update now|Hooks need review|enter confirm|enter continue' | head -1 || true)
+  # 짧고 흔한 문구(Codex 시작 화면의 업데이트 안내 배너 등)는 창이 뜨는 마지막 15줄에서만 본다(hc.ps1과 같은 규칙).
+  d=$({ printf '%s\n' "$screen" | grep -o -E 'Update Model Permissions|Trust this folder|Do you trust the contents|Do you trust the files|Requesting permission for|Run this command\?|Hooks need review'; printf '%s\n' "$screen" | tail -n 15 | grep -o -E 'Update available|Update now|enter confirm|enter continue'; } | head -1 || true)
   [ -z "$d" ] || die "$1 화면에 '$d' 창이 떠 있습니다. 사용자가 직접 고른 뒤 다시 보내세요"
 }
 

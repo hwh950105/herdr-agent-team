@@ -9,7 +9,7 @@
 | `-art-agy` | `art-agy.md` |
 | `-codex` | `codex.md` |
 | `-agy` | `agy.md` |
-| `-qa` | `qa.md` (기본은 없음. QA는 `.claude/agents/hc-qa.md`가 지침이다) |
+| `-qa` | `qa.md` (QA 세션의 기본 지침은 `.claude/agents/hc-qa.md`. 이 파일은 지시마다 덧붙는 보충) |
 
 - 공동 규칙은 `AGENTS.md`에 둔다. 여기에는 그 봇에만 해당하는 것(담당 기술, 코딩 스타일, 자주 하는 실수, 검증 명령)만 적는다.
 - 우선순위: 지시문 > `AGENTS.md` > 이 폴더의 봇 지침. 서로 다르면 앞쪽을 따른다.
