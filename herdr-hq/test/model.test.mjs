@@ -212,3 +212,18 @@ test('roles.json의 고정 name이 터미널 이름(프로젝트 접두사)보�
   assert.equal(result.members.find((m) => m.id === 'lead').name, 'PM노예');
   assert.equal(result.members.find((m) => m.id === 'g').name, 'repo-misc'); // 고정 이름 없는 역할은 터미널 이름
 });
+
+test('에이전트가 아닌 하위 터미널(-dev 서버 등)은 server 역할이고 팀원 집계에서 빠진다', () => {
+  const m = model({ terminals: [
+    terminal('t9', { name: 'proj-dev', status: null }),
+    terminal('t8', { name: 'watch', status: null }),
+    terminal('t7', { name: 'proj-codex', status: null, app: 'codex' }),
+  ] });
+  const byAddr = new Map(m.members.map((x) => [x.address, x]));
+  assert.equal(byAddr.get('t9').role.key, 'server');
+  assert.equal(byAddr.get('t8').role.key, 'server');
+  assert.equal(byAddr.get('t7').role.key, 'backend'); // 상태 보고 전 에이전트도 이름 규칙이 먼저
+  assert.equal(m.counts.total, m.members.filter((x) => x.role.key !== 'server').length);
+  const crashed = model({ terminals: [terminal('t9', { name: 'proj-dev', status: null, state: 'exited', exit_code: 1, finished_ms: now - 1000 })] });
+  assert.ok(crashed.alerts.some((a) => a.member === 't9' && a.level === 'error'));
+});

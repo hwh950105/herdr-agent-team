@@ -30,7 +30,9 @@ function roleMatches(role, terminal, lead) {
   return Boolean(match && (
     (match.lead === true && terminal === lead) ||
     (match.suffix && terminal.name?.endsWith(match.suffix)) ||
-    (match.app && match.app === terminalApp(terminal))
+    (match.app && match.app === terminalApp(terminal)) ||
+    // agent:false = 에이전트 상태를 보고하지 않는 터미널(hc run --bg로 띄운 서버·watch 등)
+    (match.agent === false && terminal !== lead && terminal.status == null && !terminalApp(terminal))
   ));
 }
 
@@ -126,11 +128,11 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now })
     .sort((a, b) => b.ms - a.ms).slice(0, 8)
     .map(({ from, to, type, id, ms, text }) => ({ from, to, type, id, ms, text }));
 
-  const counts = { total: members.length };
+  const counts = { total: members.filter((m) => m.role?.zone !== 'server').length };
   for (const state of STATES) counts[state] = 0;
   const alerts = [];
   for (const m of members) {
-    counts[m.state]++;
+    if (m.role?.zone !== 'server') counts[m.state]++; // 서버는 팀원 인원·상태 집계에서 뺀다(오류 알림은 남김)
     if (m.state === 'ERROR') alerts.push({ level: 'error', text: `${m.name}(${m.id})에서 오류가 발생했습니다.`, member: m.id });
     if (m.state === 'BLOCKED') alerts.push({ level: 'warn', text: `${m.name}(${m.id})의 작업이 막혔습니다.`, member: m.id });
   }

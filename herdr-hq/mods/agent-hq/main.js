@@ -1,9 +1,10 @@
 // Agent HQ: herdr-agent-team 관제실. 한 mod를 props.view(top·office·panel)로 나눠 쓰고,
 // loader 복사본 하나만 .hc·git을 읽는다(feed.mjs). 나머지는 공유 상태와 Herdr 실시간 데이터로 그린다.
 import { View, div } from "gpui-kit";
+import { InputState } from "gpui-base";
 import {
   terminals, agents, spaces, theme, shared, setShared, run, exec, appHome, readTextFile,
-  watchFolder, window, checking, layoutOptions, nextCommand, layout, setAgentOrder, props, machines,
+  watchFolder, window, checking, layoutOptions, nextCommand, layout, setAgentOrder, props, machines, panes,
 } from "herdr";
 import { buildModel } from "./model.js";
 import { officeView } from "./office.js";
@@ -11,7 +12,7 @@ import { panelView } from "./panel.js";
 import { topView } from "./top.js";
 import { gitView } from "./git-view.js";
 
-const K = { feed: "agent-hq.feed", roles: "agent-hq.roles", sel: "agent-hq.selected" };
+const K = { feed: "agent-hq.feed", roles: "agent-hq.roles", sel: "agent-hq.selected", totoName: "agent-hq.totoName" };
 const FALLBACK_ROLES = {
   roles: [{ key: "pm", label: "PM · 총괄", agent: "Claude Code", color: "#F59E0B", species: "crab", zone: "pm", seat: true, match: { lead: true } }],
   fallback: { key: "guest", label: "게스트", agent: "기타", color: "#94A3B8", species: "sheep", zone: "lounge", seat: false },
@@ -100,6 +101,12 @@ export default class AgentHq extends View {
     this.size = null;
     this.hot = false;
     this.ticks = 0;
+    this.totoEditing = false;
+    this.totoInput = null;
+    try {
+      const saved = cx?.window?.localStorage?.getItem(K.totoName);
+      if (saved && typeof saved === "string" && saved.trim()) setShared(K.totoName, saved.trim());
+    } catch {}
     this.resetGitState(null);
     if (p.loader) {
       cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "toggle") this.toggleView(); if (c === "refresh") this.dirty = true; cx.notify(); } });
@@ -193,6 +200,17 @@ export default class AgentHq extends View {
 
   selectView(child) {
     run("layout.select", { stack: "center", child });
+    if (child === "dev") this.showLead();
+  }
+
+  // 개발 화면은 항상 PM(리더) 세션을 보여 준다. 리더가 pane 없는 하위 터미널이면(공간의 셸에서 띄운 claude 등)
+  // 한 번 탭을 만들어 주고(terminal.keep), 이미 pane이 있으면 그 pane에 초점을 둔다.
+  showLead() {
+    const lead = currentModel().members.find((m) => m.lead)?.address;
+    if (!lead) return;
+    // keep은 새 탭을 만들어 바로 보여 주지만 비동기라, 이어서 pane.focus를 보내면 "no such pane"이 된다.
+    if ((panes() ?? []).some((p) => p.terminal === lead)) run("pane.focus", { terminal: lead });
+    else run("terminal.keep", { terminal: lead });
   }
 
   toggleView() {
@@ -313,6 +331,54 @@ export default class AgentHq extends View {
     if (m?.address) run("terminal.peek", { terminal: m.address }); // 모든 봇 공통: 탭 위 팝업(닫기·탭으로 두기 버튼 포함)
   }
 
+  getTotoName(cx) {
+    const cur = shared(K.totoName);
+    if (typeof cur === "string" && cur.trim()) return cur.trim();
+    try {
+      const saved = cx?.window?.localStorage?.getItem(K.totoName);
+      if (typeof saved === "string" && saved.trim()) return saved.trim();
+    } catch {}
+    return "토토";
+  }
+
+  openTotoEditor(cx) {
+    if (this.totoEditing && this.totoInput) {
+      try { this.totoInput.focus(); } catch {}
+      return;
+    }
+    try {
+      const cur = this.getTotoName(cx);
+      const st = InputState.new({ placeholder: "봇 이름", value: cur });
+      st.on("submit", (_ev, subCx) => this.commitTotoName(subCx));
+      this.totoInput = st;
+      this.totoEditing = true;
+      st.focus();
+      cx.notify();
+    } catch {
+      this.totoEditing = false;
+      this.totoInput = null;
+    }
+  }
+
+  commitTotoName(cx) {
+    let raw = "";
+    try { raw = String(this.totoInput?.value() ?? ""); } catch {}
+    const next = raw.replace(/\s+/g, " ").trim().slice(0, 20) || "토토";
+    setShared(K.totoName, next);
+    try { cx?.window?.localStorage?.setItem(K.totoName, next); } catch {}
+    this.closeTotoEditor(cx);
+  }
+
+  closeTotoEditor(cx) {
+    const prev = this.totoInput;
+    this.totoEditing = false;
+    this.totoInput = null;
+    if (prev) {
+      try { prev.release(); } catch {}
+    }
+    cx.notify();
+  }
+
   render(cx) {
     const t = theme();
     let model;
@@ -382,7 +448,21 @@ export default class AgentHq extends View {
         });
       } else {
         setAgentOrder(model.members.filter((m) => m.address).map((m) => m.address));
-        body = officeView(model, { width: size.width, height: size.height, selected, animate, theme: t, onSelect, onOpen });
+        body = officeView(model, {
+          width: size.width,
+          height: size.height,
+          selected,
+          animate,
+          theme: t,
+          onSelect,
+          onOpen,
+          totoName: this.getTotoName(cx),
+          totoEditing: this.totoEditing,
+          totoInput: this.totoInput,
+          onEditToto: (clickCx) => this.openTotoEditor(clickCx),
+          onSaveToto: (clickCx) => this.commitTotoName(clickCx),
+          onCancelToto: (clickCx) => this.closeTotoEditor(clickCx),
+        });
       }
     } catch (e) {
       body = div().p(12).text_size(12).text_color(t.blocked).child(`Agent HQ 화면 오류(${this.view}): ${e?.message ?? e}`);

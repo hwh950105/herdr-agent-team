@@ -1,6 +1,6 @@
 // Agent HQ 픽셀아트 사무실 화면 (gpui-kit 네이티브, 4px 격자)
 import { div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { Input, h_flex, v_flex } from "gpui-base";
 import { duckMood, duckWidth } from "./duck.js";
 import {
   clip,
@@ -138,37 +138,7 @@ function drawRoomBase(zone, box, animate) {
 
   // 방별 픽셀 가구 소품 (4px 격자)
   if (zone === "server") {
-    const rackCount = w >= 240 ? 3 : 2;
-    const rackW = 36;
-    const rackH = Math.min(84, snap(h - 44));
-    const startX = snap(x + (w - (rackCount * rackW + (rackCount - 1) * 12)) / 2);
-    const ry = snap(y + h - rackH - 12);
-    const ledColors = ["#22C55E", "#38BDF8", "#F59E0B", "#22C55E"];
-    for (let i = 0; i < rackCount; i++) {
-      const rx = startX + i * (rackW + 12);
-      out.push(
-        r(rx, ry, rackW, rackH, "#0F172A"),
-        r(rx + 4, ry + 4, rackW - 8, rackH - 8, "#1E293B"),
-      );
-      const rows = Math.min(4, Math.floor((rackH - 16) / 16));
-      for (let k = 0; k < rows; k++) {
-        const ly = ry + 10 + k * 16;
-        const c = ledColors[(i + k) % ledColors.length];
-        out.push(r(rx + 8, ly, rackW - 16, 8, "#0F172A"));
-        const led = r(rx + 10, ly + 2, 4, 4, c);
-        out.push(
-          animate
-            ? led.loop("opacity", {
-                from: 0.2,
-                to: 1,
-                period: 520 + ((i * 190 + k * 270) % 700),
-                easing: "ease-in-out",
-              })
-            : led,
-        );
-        out.push(r(rx + 18, ly + 2, 8, 4, "#334155"));
-      }
-    }
+    // 랙 3개는 drawServerRacks가 그린다(실행 중인 서버만 불이 켜진다).
   } else if (zone === "lounge") {
     // 휴게실 인테리어: 위 벽(책장·TV·커피바), 아래(러그·소파·테이블·조명), 구석 화분. 가운데는 캐릭터 자리로 비운다.
     const compact = w < 280 || h < 250;
@@ -589,7 +559,53 @@ function drawGitRoom(box, model) {
     .when(total > maxFiles, (el) => el.child(div().text_size(9).text_color("#64748B").child(`외 ${total - Math.min(maxFiles, files.length)}개`)));
 }
 
+// 인프라실 랙 3개: 실행 중인 서버(roles.json의 server 역할)가 앞에서부터 한 칸씩 차지해 녹색으로 켜지고,
+// 나머지 칸은 평소처럼 여러 색 불이 깜빡이는 장식 랙으로 보인다. 켜진 랙 클릭은 팀원과 같다(선택·더블 클릭 터미널). 4개 이상이면 마지막 랙에 +N.
+const RACK_SLOTS = 3;
+const IDLE_LEDS = ["#22C55E", "#38BDF8", "#F59E0B", "#22C55E"];
+function drawServerRacks(box, servers, { animate, selected, onSelect, onOpen }) {
+  const active = servers.filter((m) => m.state !== "ERROR" && m.state !== "OFFLINE");
+  const rackW = 44, gap = 14, on = "#22C55E";
+  const rackH = Math.min(84, snap(box.h - 70));
+  const startX = snap(box.x + (box.w - (RACK_SLOTS * rackW + (RACK_SLOTS - 1) * gap)) / 2);
+  const ry = snap(box.y + box.h - rackH - 30);
+  const rows = Math.min(4, Math.floor((rackH - 16) / 16));
+  const out = [];
+  for (let i = 0; i < RACK_SLOTS; i++) {
+    const m = active[i] ?? null;
+    const units = [];
+    for (let k = 0; k < rows; k++) {
+      // 빈 랙은 예전 장식 랙처럼 여러 색 불이 깜빡이고, 서버가 켜진 랙은 녹색으로만 깜빡인다.
+      const led = r(6, 12 + k * 16, 4, 4, m ? on : IDLE_LEDS[(i + k) % IDLE_LEDS.length]);
+      const period = m ? 600 + ((i * 170 + k * 230) % 600) : 520 + ((i * 190 + k * 270) % 700);
+      units.push(
+        r(4, 10 + k * 16, rackW - 8, 8, "#0F172A"),
+        animate ? led.loop("opacity", { from: m ? 0.25 : 0.2, to: 1, period, easing: "ease-in-out" }) : led,
+        r(14, 12 + k * 16, rackW - 22, 4, "#334155"),
+      );
+    }
+    const isSelected = m != null && selected === m.id;
+    const rack = div().relative().w(rackW).h(rackH).bg("#1E293B")
+      .border(isSelected ? 2 : 1).border_color(isSelected ? "#F8FAFC" : m ? on : "#0F172A").children(units);
+    let el = v_flex().id(`office-rack-${i}`).absolute().left(startX + i * (rackW + gap) - 8).top(ry).w(rackW + 16).items_center().gap(3).child(rack);
+    if (m) {
+      const extra = i === RACK_SLOTS - 1 && active.length > RACK_SLOTS ? ` +${active.length - RACK_SLOTS}` : "";
+      const name = (m.name ?? m.id).replace(/^.*-(?=[^-]+$)/, "") + extra; // 프로젝트 접두사를 뗀 끝 이름(dev 등)
+      el = el
+        .on_click((e, cxArg) => {
+          onSelect?.(m.id, cxArg);
+          if ((e?.click_count ?? 1) >= 2) onOpen?.(m.id, cxArg);
+        })
+        .child(div().px(4).py(1).max_w(rackW + 16).rounded(4).bg("#0B1020E6").border(1).border_color(on)
+          .text_size(9).font_semibold().text_color("#E2E8F0").truncate().child(name));
+    }
+    out.push(el);
+  }
+  return out;
+}
+
 function targetZoneFor(member) {
+  if (member.role?.zone === "server") return "server"; // 서버는 상태와 관계없이 인프라실 랙으로
   if (member.state === "TESTING") return "dev";
   // PM을 뺀 팀원은 실제로 움직일 때(작업·테스트·소통)와 사람이 봐야 할 때(승인 필요·오류)만 자리에 있고, 나머지는 휴게실.
   if (!member.lead && ["IDLE", "COMPLETED", "WAITING"].includes(member.state)) return "lounge";
@@ -786,7 +802,21 @@ function renderCompactList(model, { selected, theme, onSelect, onOpen }) {
 
 export function officeView(
   model,
-  { width, height, selected, animate = true, theme, onSelect, onOpen } = {},
+  {
+    width,
+    height,
+    selected,
+    animate = true,
+    theme,
+    onSelect,
+    onOpen,
+    totoName = "토토",
+    totoEditing = false,
+    totoInput = null,
+    onEditToto,
+    onSaveToto,
+    onCancelToto,
+  } = {},
 ) {
   const W = Math.max(200, Math.round(width || 800));
   const H = Math.max(200, Math.round(height || 560));
@@ -912,7 +942,7 @@ export function officeView(
 
   for (const zone of Object.keys(ROOM_META)) {
     const list = byZone[zone];
-    if (!list.length) continue;
+    if (!list.length || zone === "server") continue; // 서버는 캐릭터가 아니라 랙으로 그린다(아래)
     const box = rooms[zone];
     const seatMode = zone === "dev" && devSlot;
     const compactLounge = zone === "lounge" && (box.w < 280 || box.h < 250);
@@ -1056,11 +1086,12 @@ export function officeView(
     linkEls.push(drawLinkDashed(fromPt, toPt, col, animate));
   }
 
-  // 인프라실 장식 봇 "토토": 사용자 요청의 더미(그림만). 상태·클릭·모델 연동 없음.
+  // 인프라실 장식 봇(기본 이름 "토토"): 클릭 시 이름을 수정할 수 있다.
   const srv = rooms.server;
   const dummyH = Math.max(28, Math.min(40, Math.floor(srv.h * 0.3)));
   const dummyX0 = srv.x + 12;
   const dummyX1 = Math.max(dummyX0, srv.x + srv.w - 72); // 이름표 폭만큼 남긴다
+  const displayTotoName = clip(totoName || "토토", 16);
   const dummyBase = v_flex()
     .id("office-dummy-toto")
     .absolute()
@@ -1068,15 +1099,98 @@ export function officeView(
     .top(srv.y + Math.max(28, srv.h - dummyH - 34))
     .items_center()
     .gap(2)
+    .on_click((_e, clickCx) => onEditToto?.(clickCx))
     .child(duckMood("stab", dummyH, { species: "bot", colors: { body: "#64748B", shade: darkenHex("#64748B", 0.72) }, still: !animate }))
     .child(
-      div().px(6).py(1).rounded(4).bg("#0B1020E6").border(1).border_color("#64748B")
-        .text_size(10).font_semibold().text_color("#E2E8F0").child("토토"),
+      div()
+        .px(6)
+        .py(1)
+        .rounded(4)
+        .bg("#0B1020E6")
+        .border(1)
+        .border_color(totoEditing ? "#38BDF8" : "#64748B")
+        .text_size(10)
+        .font_semibold()
+        .text_color("#E2E8F0")
+        .child(displayTotoName),
     );
-  // 랙 앞을 좌우로 순찰한다(네이티브 loop, 애니메이션 끄면 멈춤).
-  const dummyEl = animate && dummyX1 > dummyX0
+  // 랙 앞을 좌우로 순찰한다(네이티브 loop, 애니메이션 끄거나 이름 편집 중이면 멈춤).
+  const dummyEl = !totoEditing && animate && dummyX1 > dummyX0
     ? dummyBase.loop("left", { from: dummyX0, to: dummyX1, period: 9000, easing: "ease-in-out" })
     : dummyBase;
+
+  const edW = Math.min(224, Math.max(156, srv.w - 16));
+  const edX = Math.max(8, Math.min(canvasW - edW - 8, srv.x + Math.round((srv.w - edW) / 2)));
+  const edY = Math.max(8, srv.y + 28);
+  const totoEditorEl = totoEditing && totoInput
+    ? v_flex()
+        .id("office-toto-editor")
+        .absolute()
+        .left(edX)
+        .top(edY)
+        .w(edW)
+        .p(8)
+        .gap(6)
+        .rounded(6)
+        .bg("#0B1020F5")
+        .border(1)
+        .border_color("#38BDF8")
+        .on_key_down((ev, keyCx) => {
+          const k = String(ev?.key ?? "").toLowerCase();
+          if (k === "escape" || k === "esc") onCancelToto?.(keyCx);
+        })
+        .child(
+          div()
+            .text_size(10)
+            .font_semibold()
+            .text_color("#94A3B8")
+            .child("봇 이름 수정 (Enter 저장 · Esc 취소)"),
+        )
+        .child(
+          Input.new(totoInput)
+            .w(edW - 18)
+            .h(26)
+            .px(6)
+            .py(2)
+            .rounded(4)
+            .bg("#1E293B")
+            .border(1)
+            .border_color("#38BDF8")
+            .text_size(11)
+            .text_color("#F8FAFC"),
+        )
+        .child(
+          h_flex()
+            .gap(6)
+            .justify_end()
+            .child(
+              div()
+                .id("office-toto-cancel")
+                .px(8)
+                .py(3)
+                .rounded(4)
+                .bg("#334155")
+                .text_size(10)
+                .font_semibold()
+                .text_color("#E2E8F0")
+                .on_click((_e, clickCx) => onCancelToto?.(clickCx))
+                .child("취소"),
+            )
+            .child(
+              div()
+                .id("office-toto-save")
+                .px(8)
+                .py(3)
+                .rounded(4)
+                .bg("#0284C7")
+                .text_size(10)
+                .font_semibold()
+                .text_color("#F8FAFC")
+                .on_click((_e, clickCx) => onSaveToto?.(clickCx))
+                .child("저장"),
+            ),
+        )
+    : null;
 
   const canvas = div()
     .relative()
@@ -1085,8 +1199,10 @@ export function officeView(
     .overflow_hidden()
     .children(layers)
     .children(linkEls)
+    .children(drawServerRacks(rooms.server, byZone.server, { animate, selected, onSelect, onOpen }))
     .child(dummyEl)
-    .children(memberEls);
+    .children(memberEls)
+    .when(Boolean(totoEditorEl), (el) => el.child(totoEditorEl));
 
   if (canvasH > H) {
     return div()
