@@ -28,7 +28,8 @@ function Get-Footer([string]$Id) {
 
 [필수 마무리 — 차례를 끝내기 전 마지막 두 행동]
 1) 보고 본문을 $Rp 파일에 UTF-8로 쓴다. 첫 줄은 [hc-report] id=$Id status=done|failed|blocked
-   이어서 요약 / 변경 파일 / 검증(실행한 명령과 결과, 미검증 항목 포함) / 남은 위험.
+   둘째 줄부터 '## 요약'을 10줄 이내로: 결론, 실제 문제(파일:줄), 검증 결과 한 줄. 지휘자는 보통 여기까지만 읽는다.
+   그 아래 '## 상세'에 변경 파일 / 검증(실행한 명령과 결과, 미검증 항목 포함) / 남은 위험. 긴 로그·diff 전문은 붙이지 않고 경로만 적는다.
 2) 셸에서 실행: hc send $Me '[hc-report] id=$Id status=<상태> 요약: <한 줄> 상세: .hc/reports/$Id.md'
    요약 한 줄에는 ; | & $ `` ' 기호와 실행한 명령을 쓰지 않는다(명령은 1)의 파일에만 적는다. 보고가 권한 확인에 걸리거나 셸에서 실행되지 않게 한다).
 - 단계가 여러 개면 모든 단계를 끝낸 뒤 한 번만 보고한다. 단계 사이에서 차례를 끝내지 않는다.
@@ -242,6 +243,11 @@ switch ($Cmd) {
       }
       Write-Output "보고 있음: $First"
       Write-Output "파일: $Rp"
+      # 요약만 보여 준다(둘째 줄부터 '## 상세' 전까지, 최대 12줄). 상세는 필요할 때만 파일을 연다.
+      $Lines = @(Get-Content -LiteralPath $Rp -Encoding UTF8 | Select-Object -Skip 1)
+      $Cut = [Array]::FindIndex([string[]]$Lines, [Predicate[string]]{ param($l) $l -match '^## 상세' })
+      if ($Cut -ge 0) { $Lines = @($Lines | Select-Object -First $Cut) }
+      $Lines | Select-Object -First 12 | ForEach-Object { Write-Output $_ }
       Show-AgyLogSummary $Id $T
       # P8: 보고 파일을 쓴 뒤 보고 명령 승인 창 등에서 멈춘 경우를 구분한다.
       $S = Get-State $T
