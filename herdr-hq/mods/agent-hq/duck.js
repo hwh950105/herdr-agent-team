@@ -1,41 +1,41 @@
-// The Claude crab at work, in the same pixel rectangles and API the Pond duck used.
+// Agent HQ pixel mascots — unified 200x200 pixel-art proportions modeled after the iconic Claude crab,
+// customized per agent company (Anthropic Claude, OpenAI Codex, Google Antigravity, OpenCode, Hermes, Oh My Pi, Guest).
 // Herdr draws SVG still, so every motion here is a native .loop():
-// no timers, no re-renders, and it only runs while the crab is on screen.
+// no timers, no re-renders, and it only runs while the mascot is on screen.
 //
-// Units are the canvas's, with the origin at the crab's body group. The canvas always
+// Units are the canvas's, with the origin at the body group. The canvas always
 // leaves room on the left for the desk props, so swapping moods never moves the body.
 //
-//   working  ("stab")    – typing on a laptop, code scrolling by
-//   blocked  ("angry")   – waving a claw, a "!" blinking: needs you
-//   waiting  ("scowl")   – same, urgent: "!!" blinking faster, claw waving harder
-//   done     ("happy")   – claws up, hopping, sparkles
+//   working  ("stab")    – typing on a laptop, company logo glowing on the lid
+//   blocked  ("angry")   – waving an arm, a "!" blinking: needs you
+//   waiting  ("scowl")   – same, urgent: "!!" blinking faster, arm waving harder
+//   done     ("happy")   – arms up, hopping, sparkles
 //   idle     ("content") – coffee break, eyes closed, steam rising
-// Everyone wears a company badge.
+// Everyone wears a company badge on a lanyard.
 
 import { div } from "gpui-kit";
 
-const BODY = "#D97757";   // Claude orange
-const SHADE = "#B5593B";  // claws and legs
-const EYE = "#2A1A14";
-const SCREEN = "#2B2B33";
-const BASE = "#9A9CA6";
-const CODE = "#F0A58A";
 const AMBER = "#F2C94C";
 const MUG = "#F4E9DC";
 const STEAM = "#FFFFFF";
-const BADGE = "#F4E9DC";
 const BADGE_TOP = "#8C4A33";
 
-// One species per agent program: Claude is the orange crab, Codex a blue terminal robot, OpenCode a penguin, Antigravity the rainbow arch,
-// Hermes the herald in a gold winged helmet, Oh My Pi (omp) a sheep in its logo's purple, pink and cyan, the rest sheep.
+// Google 4-color brand palette for Antigravity
+const G_RED = "#EA4335";
+const G_YELLOW = "#FBBC04";
+const G_GREEN = "#34A853";
+const G_BLUE = "#4285F4";
+
+// One species per agent company/program — all share the same 200x200 pixel silhouette, outline, shading,
+// expressive eyes, blush, and company badge so the whole team feels like one cohesive cast.
 const SPECIES = {
-  herald: { body: "#2F3346", shade: "#22263A", eye: "#F5F1E6", badge: "#E8B04A", wings: true },
-  crab: { body: "#D97757", shade: "#B5593B", eye: "#2A1A14", badge: "#F4E9DC" },
-  bot: { body: "#5B6CF0", shade: "#4553C9", eye: "#DDE4FF", badge: "#F4E9DC", bot: true, screen: "#1B2140", glyph: "#DDE4FF", legs: [88, 152], legW: 30 },
-  penguin: { body: "#35425E", shade: "#2E3A52", eye: "#1B2130", badge: "#F2A33A", round: true },
-  arch: { body: "#3186FF", shade: "#E8743B", eye: "#14131f", badge: "#F4E9DC", arch: true, legs: [70, 126], legW: 54 },
-  pi: { body: "#9B4DFF", shade: "#ED4ABF", eye: "#5AD8E6", badge: "#5AD8E6", face: "#0F0A14" },
-  sheep: { body: "#F1E7D3", shade: "#4A3B33", eye: "#FFFFFF", badge: "#E8744F", face: "#4A3B33" },
+  herald: { body: "#2F3346", shade: "#22263A", eye: "#F5F1E6", badge: "#E8B04A", badgeTop: "#8A621A", wings: true },
+  crab: { body: "#D97757", shade: "#B5593B", eye: "#2A1A14", badge: "#F4E9DC", badgeTop: BADGE_TOP },
+  bot: { body: "#10A37F", shade: "#0B7A5E", eye: "#E2F8FF", badge: "#F4E9DC", badgeTop: "#0F172A", bot: true, screen: "#131C2E", legs: [68, 152], legW: 30 },
+  penguin: { body: "#35425E", shade: "#262F44", eye: "#1B2130", badge: "#F2A33A", badgeTop: "#1B2130", round: true },
+  arch: { body: "#4285F4", shade: "#2B62C2", eye: "#1A1D2E", badge: "#F4E9DC", badgeTop: "#1E3A8A", arch: true, legs: [68, 152], legW: 30 },
+  pi: { body: "#9B4DFF", shade: "#ED4ABF", eye: "#5AD8E6", badge: "#5AD8E6", badgeTop: "#4C1D95", face: "#0F0A14" },
+  sheep: { body: "#F1E7D3", shade: "#4A3B33", eye: "#FFFFFF", badge: "#E8744F", badgeTop: "#4A3B33", face: "#4A3B33" },
 };
 
 const AGENTS = [
@@ -52,68 +52,7 @@ export function agentOf(key) {
 }
 export const speciesOf = (key) => agentOf(key)?.species ?? "sheep";
 
-// Antigravity's arch: a smooth bell, warm at the crown (red and orange), cooling through yellow and green to blue feet.
-// Built once from thin rows (10 units tall), each blended left to right, so it reads as a soft gradient.
-const hexRgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-const mixRgb = (a, b, t) => "#" + hexRgb(a).map((v, i) => Math.round(v + (hexRgb(b)[i] - v) * t).toString(16).padStart(2, "0")).join("");
-const ramp = (stops, t) => {
-  for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) return mixRgb(stops[i - 1][1], stops[i][1], (t - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]));
-  return stops.at(-1)[1];
-};
-// Antigravity: a gradient cube head, a blue-green torso with the Antigravity badge on the chest,
-// orange arms and boots. Built from thin rects blended from red/orange at the crown through green to blue.
-const HEAD_L = [[0, "#F4723A"], [0.38, "#F6B03A"], [0.7, "#8FCB4F"], [1, "#52C08C"]];
-const HEAD_R = [[0, "#F7803A"], [0.35, "#D6C24A"], [0.62, "#7BD07A"], [0.85, "#45B8A8"], [1, "#3186FF"]];
-const TORSO = [[0, "#3186FF"], [0.55, "#35A3C4"], [1, "#52C08C"]];
-const ARCH = (() => {
-  const out = [];
-  // Top face of the cube: rows that widen toward the front edge.
-  for (let y = 8; y < 44; y += 3) {
-    const t = (y - 8) / 36, x0 = 62 - t * 22, x1 = 182 + t * 14;
-    for (let k = 0; k < 4; k++) out.push([x0 + ((x1 - x0) / 4) * k, y, (x1 - x0) / 4 + 0.6, 3.6, mixRgb(mixRgb("#FF5A3C", "#FF9A4A", k / 3), "#FFB36A", t * 0.5)]);
-  }
-  // Front-left face (the arch side) and the wide right face (the face), in 6-unit rows.
-  for (let y = 44; y < 134; y += 6) {
-    const t = (y - 44) / 90;
-    out.push([40, y, 64, 6.6, ramp(HEAD_L, t)]);
-    for (let k = 0; k < 4; k++) out.push([104 + k * 23, y, 23.6, 6.6, mixRgb(ramp(HEAD_R, t), ramp(HEAD_L, t), 0.35 - k * 0.1)]);
-  }
-  out.push([104, 44, 3, 90, "#ffffff55"]);
-  // Neck ring and a round torso.
-  out.push([64, 132, 122, 10, "#3186FF"], [64, 132, 122, 3, "#6FB2FF"]);
-  for (let y = 142; y < 208; y += 6) out.push([68, y, 114, 6.6, ramp(TORSO, (y - 142) / 66)]);
-  // The Antigravity logo sits straight on the suit (no plate), to the right and a little higher, with a thin pale halo.
-  const logo = [[134, 156, 8, 3, "#FC413D"], [131, 159, 14, 3, "#F5A83A"], [128, 162, 20, 3, "#9BCB4E"], [126, 165, 8, 12, "#3186FF"], [142, 165, 8, 12, "#3186FF"], [130, 165, 16, 3, "#3186FF"]];
-  for (const [x, y, w, h] of logo) out.push([x - 2, y - 2, w + 4, h + 4, "#eaf6ffcc"]);
-  for (const l of logo) out.push(l);
-  return out;
-})();
-
-const runs = (inside, x0, x1, y0, y1, g, color) => {
-  const out = [];
-  for (let y = y0; y < y1; y += g) {
-    let start = null;
-    for (let x = x0; x <= x1 + g; x += g) {
-      const on = x <= x1 && inside(x + g / 2, y + g / 2);
-      if (on && start === null) start = x;
-      if (!on && start !== null) { out.push([start, y, x - start, g + 0.4, typeof color === "function" ? color(y) : color]); start = null; }
-    }
-  }
-  return out;
-};
-const inPenguin = (x, y) => (x - 125) ** 2 + (y - 112) ** 2 <= 92 ** 2;
-const inPenguinFace = (x, y) => (x - 98) ** 2 + (y - 90) ** 2 <= 40 ** 2 || (x - 152) ** 2 + (y - 90) ** 2 <= 40 ** 2 || ((x - 125) / 64) ** 2 + ((y - 152) / 50) ** 2 <= 1;
-const PENGUIN_COAT = [[0, "#4A5B80"], [0.5, "#35425E"], [1, "#262F44"]];
-const PENGUIN = [
-  ...runs(inPenguin, 30, 220, 18, 206, 5, (y) => ramp(PENGUIN_COAT, (y - 20) / 184)),
-  ...runs((x, y) => inPenguin(x, y) && (x - 131) ** 2 + (y - 118) ** 2 > 92 ** 2, 30, 220, 18, 206, 5, "#6479A3"),
-  ...runs((x, y) => inPenguin(x, y) && inPenguinFace(x, y), 30, 220, 40, 206, 5, (y) => (y > 178 ? "#E4DFD3" : "#F7F4EC")),
-  [117, 10, 10, 12, "#4A5B80"], [127, 4, 8, 12, "#4A5B80"],
-];
-const PENGUIN_FEET = [[66, 206, 48, 12, "#F5A623"], [136, 206, 48, 12, "#F5A623"]];
-
-// Hermes: a gold helmet across the top of the head and a white wing on each side of it, flapping (fast when cheering or alarmed).
-// The wings stay inside the body group's 250 units so nothing is clipped.
+// Hermes: a gold helmet across the top of the head and a white wing on each side of it, flapping.
 const GOLD = "#E8B04A", GOLD_DARK = "#B8862E", FEATHER = "#F5F1E6", FEATHER_SHADE = "#C9C3B4";
 function heraldHelmet(rect, motion, px, { cheer, typing, urging, fast = (ms) => ms }) {
   const wing = (side) => {
@@ -135,6 +74,118 @@ function heraldHelmet(rect, motion, px, { cheer, typing, urging, fast = (ms) => 
     flap(wing(1)),
   ];
 }
+
+// Anthropic / Claude pixel sparkle emblem (chest left)
+function claudeSpark(rect) {
+  return [
+    rect(66, 118, 84, 48, "#ffffff1a"),
+    rect(93, 127, 6, 30, "#FFF4EADD"),
+    rect(81, 139, 30, 6, "#FFF4EADD"),
+    rect(85, 131, 6, 6, "#FFF4EA99"),
+    rect(101, 131, 6, 6, "#FFF4EA99"),
+    rect(85, 147, 6, 6, "#FFF4EA99"),
+    rect(101, 147, 6, 6, "#FFF4EA99"),
+    rect(93, 139, 6, 6, "#FFFFFF"),
+  ];
+}
+
+// OpenAI / Codex pixel hexagon-knot emblem + mini terminal cursor (chest left)
+function openaiEmblem(rect, motion) {
+  return [
+    rect(66, 118, 56, 48, "#0F172A44"),
+    // Hexagonal blossom knot
+    rect(82, 122, 24, 5, "#FFFFFFEE"),
+    rect(82, 157, 24, 5, "#FFFFFFEE"),
+    rect(72, 127, 10, 8, "#FFFFFFDD"),
+    rect(106, 127, 10, 8, "#FFFFFFDD"),
+    rect(72, 149, 10, 8, "#FFFFFFDD"),
+    rect(106, 149, 10, 8, "#FFFFFFDD"),
+    rect(68, 134, 6, 16, "#FFFFFFEE"),
+    rect(114, 134, 6, 16, "#FFFFFFEE"),
+    // Inner woven bars + center hollow
+    rect(82, 133, 24, 4, "#FFFFFF99"),
+    rect(82, 147, 24, 4, "#FFFFFF99"),
+    rect(90, 137, 8, 10, "#0F172A77"),
+    // Tiny terminal prompt indicator beneath the emblem
+    rect(72, 169, 12, 4, "#A7F3D0"),
+    motion(rect(88, 169, 10, 4, "#FFFFFF"), "opacity", { from: 0.2, to: 1, period: 700, easing: "linear" }),
+  ];
+}
+
+// Google / Antigravity 4-color arch crown, Gemini 4-point star on forehead, and chest A-arch badge
+function googleArchDetails(rect, motion) {
+  const star = motion(
+    div().absolute().left(0).top(0).w(1).h(1)
+      .child(rect(123, 13, 4, 18, "#FFFFFFEE"))
+      .child(rect(116, 20, 18, 4, "#FFFFFFEE"))
+      .child(rect(120, 17, 10, 10, "#BAE6FDAA"))
+      .child(rect(123, 20, 4, 4, "#FFFFFF")),
+    "opacity",
+    { from: 0.72, to: 1, period: 1600, easing: "ease-in-out" },
+  );
+  return [
+    // Google 4-color arch crown sitting neatly on top of the 200x200 head
+    rect(46, -14, 158, 18, "#0B102055"),
+    rect(50, -10, 38, 12, G_RED),
+    rect(88, -12, 37, 14, G_YELLOW),
+    rect(125, -12, 37, 14, G_GREEN),
+    rect(162, -10, 38, 12, G_BLUE),
+    rect(54, -8, 142, 3, "#ffffff44"),
+    // Gemini 4-point sparkle between the crown and eyes
+    star,
+    // Crisp white chest patch with the 4-color Antigravity arch ("A") mark
+    rect(64, 118, 56, 48, "#FFFFFFE8"),
+    rect(64, 118, 56, 3, "#0B10201A"),
+    rect(64, 163, 56, 3, "#0B102022"),
+    rect(86, 125, 12, 5, G_RED),
+    rect(80, 130, 24, 5, G_YELLOW),
+    rect(74, 135, 36, 5, G_GREEN),
+    rect(72, 140, 12, 18, G_BLUE),
+    rect(100, 140, 12, 18, G_BLUE),
+    rect(80, 140, 24, 5, G_BLUE),
+  ];
+}
+
+// Company logo shown on the back of the laptop lid while typing
+function laptopLogo(rect, { isCrab, isBot, isArch }, SILVER) {
+  if (isArch) {
+    // Google / Antigravity 4-color arch
+    return div().absolute().left(0).top(0).w(1).h(1)
+      .child(rect(120, 130, 12, 4, G_RED))
+      .child(rect(116, 134, 20, 4, G_YELLOW))
+      .child(rect(112, 138, 28, 4, G_GREEN))
+      .child(rect(110, 142, 10, 12, G_BLUE))
+      .child(rect(132, 142, 10, 12, G_BLUE))
+      .child(rect(114, 142, 24, 4, G_BLUE));
+  }
+  if (isBot) {
+    // OpenAI hexagon knot
+    return div().absolute().left(0).top(0).w(1).h(1)
+      .child(rect(118, 129, 16, 4, "#ffffff"))
+      .child(rect(118, 151, 16, 4, "#ffffff"))
+      .child(rect(112, 133, 6, 18, "#ffffff"))
+      .child(rect(134, 133, 6, 18, "#ffffff"))
+      .child(rect(118, 137, 16, 4, "#ffffffbb"))
+      .child(rect(118, 143, 16, 4, "#ffffffbb"))
+      .child(rect(123, 139, 6, 6, SILVER));
+  }
+  if (isCrab) {
+    // Anthropic / Claude sparkle
+    return div().absolute().left(0).top(0).w(1).h(1)
+      .child(rect(123, 128, 6, 28, "#ffffff"))
+      .child(rect(112, 139, 28, 6, "#ffffff"))
+      .child(rect(116, 132, 6, 6, "#ffffffcc"))
+      .child(rect(130, 132, 6, 6, "#ffffffcc"))
+      .child(rect(116, 146, 6, 6, "#ffffffcc"))
+      .child(rect(130, 146, 6, 6, "#ffffffcc"));
+  }
+  // Classic apple for other agents
+  return div().absolute().left(0).top(0).w(1).h(1)
+    .child(rect(126, 128, 6, 4, "#ffffff")).child(rect(114, 134, 24, 4, "#ffffff")).child(rect(110, 138, 32, 12, "#ffffff"))
+    .child(rect(114, 150, 24, 6, "#ffffff")).child(rect(138, 138, 6, 6, SILVER));
+}
+
+const PENGUIN_FEET = [[62, 204, 44, 16, "#F5A623"], [144, 204, 44, 16, "#F5A623"]];
 
 const ROOM = 118; // desk props reach left of the body group
 const WIDTH = ROOM + 250;
@@ -182,6 +233,7 @@ export function duckMood(m, height, { still = false, species = "crab", pace = 1,
   // agent-hq: colors ({body, shade}) tints a figure in its role color.
   const sp = { ...(SPECIES[species] ?? SPECIES.crab), ...(colors ?? {}) };
   const BODY = sp.body, SHADE = sp.shade, EYE = sp.eye, BADGE = sp.badge;
+  const badgeTop = sp.badgeTop ?? BADGE_TOP;
   const s = height / HEIGHT;
   const motion = (el, prop, policy) => (still ? el : el.loop(prop, policy));
   const px = (v) => v * s;
@@ -195,32 +247,42 @@ export function duckMood(m, height, { still = false, species = "crab", pace = 1,
   const snoozing = m === "snooze";
   const urging = m === "urge";
 
-  const isCrab = species === "crab" || (!sp.bot && !sp.arch && !sp.round && !sp.face && !sp.wings);
+  const isBot = Boolean(sp.bot);
+  const isArch = Boolean(sp.arch);
+  const isPenguin = Boolean(sp.round);
+  const isCrab = species === "crab" || (!isBot && !isArch && !isPenguin && !sp.face && !sp.wings);
   const isSheep = species === "sheep";
   const isPi = species === "pi";
   const WH = "#ffffff";
   const OUTLINE = "#0B102055";
-  const BLUSH = sp.face ? "#FF8FA3AA" : "#FF7A9599";
+  const BLUSH = isBot ? "#6EE7B799" : sp.face ? "#FF8FA3AA" : "#FF7A9599";
 
-  // Eyes: open slots with cute highlights & blush; arches when cheering; closed lines on a break.
-  const arch = (x, y) => [rect(x, y + 5, 10, 15, EYE), rect(x + 25, y + 5, 10, 15, EYE), rect(x + 5, y, 25, 10, EYE)];
-  const cheekEls = sp.bot
-    ? []
+  // Unified expressive eyes across all species: open glossy pixels with highlights & blush,
+  // happy arches when cheering, closed lines when resting, wide eyes + sweat drop when urging.
+  const archEye = (x, y) => [rect(x, y + 5, 10, 15, EYE), rect(x + 25, y + 5, 10, 15, EYE), rect(x + 5, y, 25, 10, EYE)];
+  const cheekEls = isBot
+    ? [rect(50, 76, 14, 7, BLUSH), rect(186, 76, 14, 7, BLUSH)]
     : sp.face
       ? [rect(70, 82, 16, 8, BLUSH), rect(154, 82, 16, 8, BLUSH)]
       : [rect(36, 76, 18, 10, BLUSH), rect(196, 76, 18, 10, BLUSH)];
+
   const eyes = [
     ...(cheer
-      ? [...arch(48, 52), ...arch(157, 52)]
+      ? [...archEye(48, 52), ...archEye(157, 52)]
       : urging
-        ? [rect(52, 38, 26, 34, EYE), rect(152, 38, 26, 34, EYE), rect(56, 42, 10, 12, WH), rect(156, 42, 10, 12, WH), rect(194, 28, 10, 14, "#89dceb"), rect(196, 22, 6, 6, "#89dceb")]
+        ? [
+            rect(52, 38, 26, 34, EYE), rect(152, 38, 26, 34, EYE),
+            rect(56, 42, 10, 12, WH), rect(156, 42, 10, 12, WH),
+            rect(194, 28, 10, 14, "#89dceb"), rect(196, 22, 6, 6, "#89dceb"),
+          ]
         : rest
           ? [rect(52, 66, 36, 8, EYE), rect(152, 66, 36, 8, EYE)]
-          : sp.bot
+          : isBot
             ? [
-                rect(64, 48, 12, 12, EYE), rect(76, 60, 12, 12, EYE), rect(88, 72, 12, 12, EYE), rect(76, 84, 12, 12, EYE), rect(64, 96, 12, 12, EYE),
-                rect(66, 50, 4, 4, "#7DD3FC"),
-                motion(rect(120, 90, 38, 10, EYE), "opacity", { from: 0.15, to: 1, period: 600, easing: "linear" }),
+                // Crisp glowing LED eyes inside the visor, matching the same cute proportions
+                rect(58, 42, 22, 28, EYE), rect(170, 42, 22, 28, EYE),
+                rect(62, 46, 8, 8, WH), rect(174, 46, 8, 8, WH),
+                rect(70, 60, 5, 5, "#7DD3FC"), rect(182, 60, 5, 5, "#7DD3FC"),
               ]
             : [
                 rect(55, 42, 22, 30, EYE), rect(163, 42, 22, 30, EYE),
@@ -228,83 +290,71 @@ export function duckMood(m, height, { still = false, species = "crab", pace = 1,
                 rect(69, 62, 4, 4, "#ffffffaa"), rect(177, 62, 4, 4, "#ffffffaa"),
               ]),
     ...cheekEls,
+    ...(isPenguin
+      ? [
+          rect(112, 74, 26, 10, "#F5A623"),
+          rect(116, 76, 12, 3, "#FDE68ACC"),
+          rect(116, 84, 18, 6, "#E0861C"),
+        ]
+      : []),
   ];
 
-  // Antigravity: big glossy eyes with blush on the wide face.
-  const archFace = cheer
-    ? [rect(122, 80, 24, 7, EYE), rect(127, 73, 14, 7, EYE), rect(164, 80, 24, 7, EYE), rect(169, 73, 14, 7, EYE)]
-    : urging
-      ? [rect(122, 62, 26, 34, EYE), rect(162, 62, 26, 34, EYE), rect(126, 66, 10, 10, WH), rect(166, 66, 10, 10, WH), rect(198, 52, 8, 12, "#89dceb")]
-      : rest
-        ? [rect(122, 84, 26, 7, EYE), rect(162, 84, 26, 7, EYE)]
-        : [
-            rect(122, 66, 24, 32, EYE), rect(162, 66, 24, 32, EYE),
-            rect(127, 91, 14, 7, "#2a6fdc"), rect(167, 91, 14, 7, "#2a6fdc"),
-            rect(128, 70, 9, 9, WH), rect(168, 70, 9, 9, WH),
-            rect(138, 83, 5, 5, "#ffffffaa"), rect(178, 83, 5, 5, "#ffffffaa"),
-          ];
-  const roundFace = [
-    ...(cheer
-      ? [rect(84, 80, 6, 10, EYE), rect(102, 80, 6, 10, EYE), rect(88, 74, 16, 6, EYE), rect(144, 80, 6, 10, EYE), rect(162, 80, 6, 10, EYE), rect(148, 74, 16, 6, EYE)]
-      : urging
-        ? [rect(84, 64, 22, 30, EYE), rect(144, 64, 22, 30, EYE), rect(88, 68, 8, 8, WH), rect(148, 68, 8, 8, WH), rect(174, 52, 8, 12, "#89dceb")]
-        : rest
-          ? [rect(84, 84, 24, 5, EYE), rect(144, 84, 24, 5, EYE)]
-          : [rect(86, 68, 20, 28, EYE), rect(146, 68, 20, 28, EYE), rect(89, 71, 8, 8, WH), rect(149, 71, 8, 8, WH), rect(99, 87, 4, 4, "#ffffffaa"), rect(159, 87, 4, 4, "#ffffffaa")]),
-    rect(114, 100, 22, 7, "#F5A623"), rect(118, 101, 10, 3, "#FDE68ACC"), rect(118, 107, 14, 6, "#E0861C"), rect(62, 102, 18, 8, "#F49AA8"), rect(170, 102, 18, 8, "#F49AA8"),
-  ];
-  const eyes2 = sp.arch
-    ? [...archFace, rect(116, 104, 22, 8, "#ef6a7e"), rect(170, 104, 22, 8, "#ef6a7e")]
-    : sp.round
-      ? roundFace
-      : eyes;
-
-  // Claws. Crab gets notched pincers; others keep clean rounded/arm blocks.
-  const [LX, RX, CW] = sp.arch ? [26, 194, 30] : sp.round ? [16, 208, 26] : [0, 225, 25];
-  const makeClaw = (x, y, h, side) => {
-    if (!isCrab) return rect(x, y, CW, h, SHADE);
-    // 게 집게발: 바깥 윤곽 + 위쪽 V자 집게 홈 + 하이라이트
-    return div().absolute().left(px(x)).top(px(y)).w(px(CW + 4)).h(px(h))
-      .child(rect(side < 0 ? 0 : 0, 10, CW, h - 10, SHADE))
-      .child(rect(side < 0 ? 0 : 4, 0, 10, 14, BODY))
-      .child(rect(side < 0 ? 14 : 16, 0, 9, 14, BODY))
-      .child(rect(side < 0 ? 4 : 16, 16, 6, 8, "#ffffff33"));
+  // Arms / Claws: unified coordinates (0, 225, width 25) with subtle species-specific styling.
+  const LX = 0, RX = 225, CW = 25;
+  const makeArm = (x, y, h, side) => {
+    if (isCrab) {
+      // Claude crab pincers: notched V-claw + subtle highlight
+      return div().absolute().left(px(x)).top(px(y)).w(px(CW + 4)).h(px(h))
+        .child(rect(0, 10, CW, h - 10, SHADE))
+        .child(rect(side < 0 ? 0 : 4, 0, 10, 14, BODY))
+        .child(rect(side < 0 ? 14 : 16, 0, 9, 14, BODY))
+        .child(rect(side < 0 ? 4 : 16, 16, 6, 8, "#ffffff33"));
+    }
+    if (isBot) {
+      // OpenAI mechanical arm: dark shoulder joint + sleek limb + bright trim
+      return div().absolute().left(px(x)).top(px(y)).w(px(CW)).h(px(h))
+        .child(rect(0, 0, CW, h, SHADE))
+        .child(rect(0, 0, CW, 8, "#0F172A99"))
+        .child(rect(side < 0 ? 4 : 15, 12, 6, Math.max(8, h - 22), "#ffffff33"));
+    }
+    if (isArch) {
+      // Google Antigravity floating sleeve arm with clean white cuff highlight
+      return div().absolute().left(px(x)).top(px(y)).w(px(CW)).h(px(h))
+        .child(rect(0, 0, CW, h, SHADE))
+        .child(rect(0, 4, CW, 5, "#ffffff44"))
+        .child(rect(0, Math.max(10, h - 10), CW, 6, "#ffffff33"));
+    }
+    return rect(x, y, CW, h, SHADE);
   };
-  let leftClaw = makeClaw(LX, 122, 40, -1);
-  let rightClaw = makeClaw(RX, 122, 40, 1);
+
+  let leftArm = makeArm(LX, 122, 40, -1);
+  let rightArm = makeArm(RX, 122, 40, 1);
   if (typing) {
-    leftClaw = motion(makeClaw(LX, 122, 40, -1), "top", { from: px(122), to: px(110), period: fast(240), easing: "ease-in-out" });
-    rightClaw = motion(makeClaw(RX, 122, 40, 1), "top", { from: px(110), to: px(122), period: fast(240), easing: "ease-in-out" });
+    leftArm = motion(makeArm(LX, 122, 40, -1), "top", { from: px(122), to: px(110), period: fast(240), easing: "ease-in-out" });
+    rightArm = motion(makeArm(RX, 122, 40, 1), "top", { from: px(110), to: px(122), period: fast(240), easing: "ease-in-out" });
   } else if (waving) {
-    rightClaw = motion(makeClaw(RX, 55, 85, 1), "top", { from: px(48), to: px(66), period: urgent ? 260 : 480, easing: "ease-in-out" });
+    rightArm = motion(makeArm(RX, 55, 85, 1), "top", { from: px(48), to: px(66), period: urgent ? 260 : 480, easing: "ease-in-out" });
   } else if (cheer) {
-    leftClaw = motion(makeClaw(LX, 60, 80, -1), "top", { from: px(50), to: px(70), period: 300, easing: "ease-in-out" });
-    rightClaw = motion(makeClaw(RX, 60, 80, 1), "top", { from: px(70), to: px(50), period: 300, easing: "ease-in-out" });
+    leftArm = motion(makeArm(LX, 60, 80, -1), "top", { from: px(50), to: px(70), period: 300, easing: "ease-in-out" });
+    rightArm = motion(makeArm(RX, 60, 80, 1), "top", { from: px(70), to: px(50), period: 300, easing: "ease-in-out" });
   } else if (urging) {
-    leftClaw = motion(makeClaw(LX, 120, 40, -1), "top", { from: px(120), to: px(112), period: 180, easing: "ease-in-out" });
-    rightClaw = motion(makeClaw(RX, 112, 40, 1), "top", { from: px(112), to: px(120), period: 180, easing: "ease-in-out" });
+    leftArm = motion(makeArm(LX, 120, 40, -1), "top", { from: px(120), to: px(112), period: 180, easing: "ease-in-out" });
+    rightArm = motion(makeArm(RX, 112, 40, 1), "top", { from: px(112), to: px(120), period: 180, easing: "ease-in-out" });
   }
 
   // Desk props in the room on the left.
   let props = null;
   if (typing) {
-    // Sitting behind a MacBook: we see the silver lid with its glowing apple, the screen's light on the face.
+    // Sitting behind a laptop: silver lid with the agent company's glowing logo.
     const SILVER = "#c9ced6", EDGE = "#a7adb8", DECK = "#aeb4c0";
     const glow = motion(rect(40, 56, 170, 44, "#8fd0ff"), "opacity", { from: 0.06, to: 0.2, period: fast(900), easing: "ease-in-out" });
-    // The lid shows the maker's logo: the white apple, or for Antigravity its rainbow arch.
-    const lid = sp.arch
-      ? div().absolute().left(0).top(0).w(1).h(1)
-        .child(rect(120, 130, 12, 4, "#FC413D")).child(rect(116, 134, 20, 4, "#F5A83A")).child(rect(112, 138, 28, 4, "#9BCB4E"))
-        .child(rect(110, 142, 10, 12, "#3186FF")).child(rect(132, 142, 10, 12, "#3186FF")).child(rect(114, 142, 24, 4, "#3186FF"))
-      : div().absolute().left(0).top(0).w(1).h(1)
-        .child(rect(126, 128, 6, 4, "#ffffff")).child(rect(114, 134, 24, 4, "#ffffff")).child(rect(110, 138, 32, 12, "#ffffff"))
-        .child(rect(114, 150, 24, 6, "#ffffff")).child(rect(138, 138, 6, 6, SILVER));
-    const apple = motion(lid, "opacity", { from: 0.55, to: 1, period: 1400, easing: "ease-in-out" });
+    const lid = laptopLogo(rect, { isCrab, isBot, isArch }, SILVER);
+    const logoGlow = motion(lid, "opacity", { from: 0.55, to: 1, period: 1400, easing: "ease-in-out" });
     props = div().absolute().left(0).top(0).w(px(1)).h(px(1))
       .child(glow)
       .child(rect(36, 100, 178, 88, SILVER)).child(rect(36, 100, 178, 4, "#e6e9ee")).child(rect(36, 184, 178, 4, EDGE))
       .child(rect(36, 104, 4, 80, "#d9dde3")).child(rect(210, 104, 4, 80, EDGE))
-      .child(apple)
+      .child(logoGlow)
       .child(rect(22, 188, 206, 10, DECK)).child(rect(22, 198, 206, 4, "#8d93a0"));
   } else if (waving) {
     const bar = (x) => [rect(x, 6, 16, 52, AMBER), rect(x, 66, 16, 16, AMBER)];
@@ -354,7 +404,7 @@ export function duckMood(m, height, { still = false, species = "crab", pace = 1,
           ...z(-52, 54, 22, "#cdd6f4"),
           ...z(-28, 20, 28, "#89b4fa"),
         ]),
-        "top", { from: px(0), to: px(-16), period: 1800, easing: "ease-out" }
+        "top", { from: px(0), to: px(-16), period: 1800, easing: "ease-out" },
       );
       props = div().absolute().left(0).top(0).w(px(1)).h(px(1))
         .child(zzz)
@@ -372,56 +422,55 @@ export function duckMood(m, height, { still = false, species = "crab", pace = 1,
     }
   }
 
-  // The body group: everything but the legs. It bobs, or hops when cheering.
-  const botTip = motion(rect(116, -18, 18, 8, "#7DD3FC"), "opacity", { from: 0.45, to: 1, period: 1200, easing: "ease-in-out" });
+  // Unified 200x200 body group with per-company details layered cleanly on top.
+  const botTip = motion(rect(115, -24, 20, 8, "#A7F3D0"), "opacity", { from: 0.45, to: 1, period: 1100, easing: "ease-in-out" });
   let group = div().absolute().left(px(ROOM)).top(0).w(px(250)).h(px(207))
-    .child(leftClaw)
-    .child(rightClaw)
-    .when(!sp.bot && !sp.arch && !sp.round, (el) => el
-      // 1px 외곽선 프레임 + 몸체 + 상단 광택 + 하단 음영
-      .child(rect(20, -4, 210, 208, OUTLINE))
-      .child(rect(25, 0, 200, 200, BODY))
-      .child(rect(33, 4, 184, 10, "#ffffff26"))
-      .child(rect(25, 180, 200, 20, SHADE))
-      .when(isCrab, (e2) => e2.child(rect(66, 118, 86, 46, "#ffffff1a")))
-      .when(isSheep, (e2) => e2
-        // 양털 구름 머리 + 하이라이트
-        .child(rect(42, -8, 48, 16, BODY)).child(rect(96, -12, 58, 18, BODY)).child(rect(160, -8, 48, 16, BODY))
-        .child(rect(104, -8, 42, 6, "#ffffff44")))
-      .when(isPi, (e2) => e2
-        // Oh My Pi: 이마 네온 포인트 띠 + 작은 π 심볼
-        .child(rect(42, -8, 166, 12, SHADE))
-        .child(rect(108, 4, 34, 6, "#5AD8E6")).child(rect(114, 10, 6, 10, "#5AD8E6")).child(rect(130, 10, 6, 10, "#5AD8E6"))))
-    .when(Boolean(sp.arch), (el) => el
-      .children(ARCH.map(([x, y, w, h, c]) => rect(x, y, w, h, c)))
-      // 아치 무지개 띠 포인트 + 역할 색 목 링 반영
-      .child(rect(108, 46, 22, 6, "#FC413D")).child(rect(130, 46, 22, 6, "#F5A83A"))
-      .child(rect(152, 46, 22, 6, "#9BCB4E")).child(rect(174, 46, 20, 6, "#3186FF"))
-      .when(Boolean(colors?.body), (e2) => e2.child(rect(64, 132, 122, 10, BODY)).child(rect(64, 132, 122, 3, "#ffffff44"))))
-    .when(Boolean(sp.round), (el) => el
-      .children(PENGUIN.map(([x, y, w, h, c]) => rect(x, y, w, h, c)))
-      .child(rect(129, 6, 4, 6, "#93C5FD88")))
-    .when(Boolean(sp.bot), (el) => el
-      // 로봇 안테나 + 귀 볼트 + 1px 외곽선 + CRT 화면 얼굴 + 하단 음영
-      .child(rect(121, -12, 8, 16, SHADE)).child(botTip)
-      .child(rect(17, 62, 8, 22, SHADE)).child(rect(225, 62, 8, 22, SHADE))
-      .child(rect(20, 20, 210, 184, OUTLINE))
-      .child(rect(25, 24, 200, 104, BODY)).child(rect(55, 2, 56, 30, BODY)).child(rect(122, 0, 64, 34, BODY)).child(rect(176, 12, 40, 24, BODY))
-      .child(rect(25, 128, 200, 72, BODY)).child(rect(25, 184, 200, 16, SHADE))
-      .child(rect(40, 30, 34, 10, "#8E9CFF"))
-      .child(rect(42, 32, 166, 86, "#0F172A"))
-      .child(rect(46, 36, 158, 78, sp.screen))
-      .child(rect(50, 40, 48, 6, "#ffffff22"))
-      .child(rect(96, 142, 58, 40, sp.screen))
-      .child(rect(104, 150, 8, 8, sp.glyph)).child(rect(112, 158, 8, 8, sp.glyph)).child(rect(104, 166, 8, 8, sp.glyph)).child(rect(126, 164, 20, 6, sp.glyph)))
-    .when(Boolean(sp.ears), (el) => el.child(rect(25, 0, 42, 38, SHADE)).child(rect(183, 0, 42, 38, SHADE)))
-    .when(Boolean(sp.patch), (el) => el.child(rect(40, 32, 56, 60, sp.patch)).child(rect(146, 32, 56, 60, sp.patch)))
+    .child(leftArm)
+    .child(rightArm)
+    // Shared pixel mascot base (1px outline + 200x200 body + top sheen + bottom shade)
+    .child(rect(20, -4, 210, 208, OUTLINE))
+    .child(rect(25, 0, 200, 200, BODY))
+    .child(rect(33, 4, 184, 10, "#ffffff26"))
+    .child(rect(25, 180, 200, 20, SHADE))
+    // Anthropic Claude: sparkle emblem on chest
+    .when(isCrab, (el) => el.children(claudeSpark(rect)))
+    // OpenAI Codex: antenna, headset earpads, sleek glass visor, hexagon-knot emblem
+    .when(isBot, (el) => el
+      .child(rect(121, -18, 8, 18, SHADE))
+      .child(botTip)
+      .child(rect(121, -22, 8, 4, "#FFFFFF"))
+      .child(rect(15, 44, 10, 38, SHADE)).child(rect(225, 44, 10, 38, SHADE))
+      .child(rect(17, 50, 4, 26, "#ffffff44")).child(rect(229, 50, 4, 26, "#ffffff44"))
+      .child(rect(39, 26, 172, 70, "#0F172A"))
+      .child(rect(43, 30, 164, 62, sp.screen ?? "#131C2E"))
+      .child(rect(47, 34, 42, 5, "#ffffff22"))
+      .children(openaiEmblem(rect, motion)))
+    // Google Antigravity: 4-color arch crown, Gemini sparkle, white chest patch with 4-color A-arch
+    .when(isArch, (el) => el.children(googleArchDetails(rect, motion)))
+    // OpenCode penguin: head tuft + cream belly/face patch
+    .when(isPenguin, (el) => el
+      .child(rect(116, -10, 8, 10, BODY)).child(rect(126, -14, 8, 14, BODY))
+      .child(rect(46, 26, 158, 154, "#F7F4EC"))
+      .child(rect(112, 26, 26, 12, BODY)))
+    // Guest sheep: fluffy wool tuft
+    .when(isSheep, (el) => el
+      .child(rect(42, -8, 48, 16, BODY)).child(rect(96, -12, 58, 18, BODY)).child(rect(160, -8, 48, 16, BODY))
+      .child(rect(104, -8, 42, 6, "#ffffff44")))
+    // Oh My Pi: neon headband + π symbol
+    .when(isPi, (el) => el
+      .child(rect(42, -8, 166, 12, SHADE))
+      .child(rect(108, 4, 34, 6, "#5AD8E6")).child(rect(114, 10, 6, 10, "#5AD8E6")).child(rect(130, 10, 6, 10, "#5AD8E6")))
     .when(Boolean(sp.face), (el) => el.child(rect(64, 22, 112, 88, sp.face)).child(rect(14, 40, 26, 18, sp.face)).child(rect(200, 40, 26, 18, sp.face)))
     .when(Boolean(sp.wings), (el) => el.children(heraldHelmet(rect, motion, px, { cheer, typing, urging, fast })))
-    .children(eyes2)
-    // company badge on a lanyard, hanging at the right side of the chest
-    .when(!sp.bot && !sp.arch && !sp.round, (el) => el.child(rect(181, 82, 6, 38, BADGE_TOP)).child(rect(163, 120, 42, 56, BADGE)).child(rect(163, 120, 42, 12, BADGE_TOP)).child(rect(174, 140, 20, 16, SHADE)).child(rect(170, 162, 28, 6, SHADE)))
+    .children(eyes)
+    // Shared company badge on a lanyard, hanging at the right side of the chest
+    .child(rect(181, isBot ? 96 : 82, 6, isBot ? 24 : 38, badgeTop))
+    .child(rect(163, 120, 42, 56, BADGE))
+    .child(rect(163, 120, 42, 12, badgeTop))
+    .child(rect(174, 140, 20, 16, SHADE))
+    .child(rect(170, 162, 28, 6, SHADE))
     .when(Boolean(props), (el) => el.child(props));
+
   group = cheer
     ? motion(group, "top", { from: 0, to: px(-18), period: 300, easing: "ease-in-out" })
     : urging
@@ -430,11 +479,31 @@ export function duckMood(m, height, { still = false, species = "crab", pace = 1,
         ? motion(group, "top", { from: 0, to: px(8), period: 1800, easing: "ease-in-out" })
         : motion(group, "top", { from: 0, to: px(typing ? 3 : 7), ...(typing ? { period: fast(480), easing: "ease-in-out" } : BOB) });
 
-  // Four little legs.
-  let legs = sp.round
-    ? PENGUIN_FEET.map(([x, y, w, h, c], i) => (cheer ? motion(rect(ROOM + x, y, w, h, c), "top", { from: px(i % 2 ? y - 8 : y), to: px(i % 2 ? y : y - 8), period: 600, easing: "ease-in-out" }) : rect(ROOM + x, y, w, h, c)))
-    : (sp.legs ?? [45, 90, 145, 190]).map((x) => rect(ROOM + x, 200, sp.legW ?? 22, 40, SHADE));
-  if (cheer && !sp.round) legs = legs.map((l, i) => motion(l, "top", { from: px(i % 2 ? 194 : 200), to: px(i % 2 ? 200 : 194), period: 600, easing: "ease-in-out" }));
+  // Legs: species-tuned feet while keeping identical bottom baseline (y=200..240).
+  let legs;
+  if (isPenguin) {
+    legs = PENGUIN_FEET.map(([x, y, w, h, c], i) =>
+      cheer ? motion(rect(ROOM + x, y, w, h, c), "top", { from: px(i % 2 ? y - 8 : y), to: px(i % 2 ? y : y - 8), period: 600, easing: "ease-in-out" }) : rect(ROOM + x, y, w, h, c),
+    );
+  } else if (isArch) {
+    // Antigravity hover boots + subtle glowing anti-gravity thruster pads underneath
+    legs = (sp.legs ?? [68, 152]).flatMap((x, i) => {
+      const boot = div().absolute().left(px(ROOM + x)).top(px(200)).w(px(sp.legW ?? 30)).h(px(26))
+        .child(rect(0, 0, sp.legW ?? 30, 26, SHADE))
+        .child(rect(4, 20, (sp.legW ?? 30) - 8, 4, "#ffffff55"));
+      const hover = motion(rect(ROOM + x + 4, 230, (sp.legW ?? 30) - 8, 6, "#7DD3FC"), "opacity", { from: 0.35, to: 0.95, period: 900, easing: "ease-in-out" });
+      return [
+        cheer ? motion(boot, "top", { from: px(i % 2 ? 192 : 200), to: px(i % 2 ? 200 : 192), period: 600, easing: "ease-in-out" }) : boot,
+        hover,
+      ];
+    });
+  } else {
+    legs = (sp.legs ?? [45, 90, 145, 190]).map((x, i) => {
+      const leg = rect(ROOM + x, 200, sp.legW ?? 22, 40, SHADE);
+      return cheer ? motion(leg, "top", { from: px(i % 2 ? 194 : 200), to: px(i % 2 ? 200 : 194), period: 600, easing: "ease-in-out" }) : leg;
+    });
+  }
+
   const whole = div().absolute().left(0).top(0).w(px(WIDTH)).h(px(HEIGHT)).children(legs).child(group);
 
   return div().relative().flex_none().w(px(WIDTH)).h(px(HEIGHT)).child(whole);
