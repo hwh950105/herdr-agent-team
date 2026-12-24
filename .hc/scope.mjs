@@ -11,6 +11,7 @@
 // 종료 코드: 0 정상 / 1 사용법·오류 / 6 거부(범위 겹침·수정 한도·작업 방식·위임 수·상태) / 7 범위 밖 변경 / 8 범위 해석 불가로 판정 불가 / 9 검사 증거 부족
 // 한계: 공유 폴더라 '누가' 바꿨는지는 알 수 없다. 진행 중인 어떤 작업의 범위에도 없는 변경만 위반으로 본다.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -127,9 +128,21 @@ function ignoredDirs(root) {
   return dirs.length ? git(['check-ignore', '-z', '--stdin'], dirs.join('\0')).map(norm) : [];
 }
 
+/** 커밋되지 않는 무시 규칙(.git/info/exclude, core.excludesFile)의 식별값. 이 규칙으로 폴더를 검사에서 숨기면 변경으로 드러나게 한다. */
+function localIgnoreHash(root) {
+  const git = (...args) => { const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true }); return r.status === 0 ? r.stdout.trim() : ''; };
+  const exclude = git('rev-parse', '--git-path', 'info/exclude');
+  if (!exclude) return null;   // git 저장소가 아니다
+  const personal = git('config', '--type=path', '--get', 'core.excludesFile') || path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'git', 'ignore');
+  const read = (p) => { try { return fs.readFileSync(path.resolve(root, p), 'utf8'); } catch { return ''; } };
+  return crypto.createHash('sha1').update(JSON.stringify([read(exclude), personal, read(personal)])).digest('hex');
+}
+
 export function scan(root = ROOT) {
   const ignored = new Set(ignoredDirs(root));
   const snap = Object.create(null);
+  const rules = localIgnoreHash(root);
+  if (rules) snap['.git/info/exclude'] = rules;
   const seen = new Map();
   const walk = (abs, rel) => {
     const names = fs.readdirSync(abs, { withFileTypes: true });

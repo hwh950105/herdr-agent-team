@@ -181,7 +181,7 @@ function Test-Terminal([string]$Target, [string]$Role, [string]$Reason, [string]
 
 # 권한 파일이 커밋된 내용과 다르면 띄우지 않는다. 샌드박스 에이전트도 프로젝트 안 파일은 고칠 수 있어서,
 # 몰래 넓힌 허용 목록이 다음 기동에 적용되는 것을 막는다. git 저장소가 아니거나 git이 없으면 검사하지 않는다.
-$PermFiles = @('.hc/claude-qa-settings.json', '.hc/agy-settings.mac.json', '.hc/agy-settings.win.json', '.hc/harness.json', '.hc/harness.mjs', '.hc/scope.mjs', '.hc/team.json', '.hc/team.mjs', '.hc/prompts.mjs', '.hc/doctor.mjs', '.hc/task.sh', '.hc/task.ps1', '.hc/hc.ps1', '.claude/agents', '.claude/skills')
+$PermFiles = @('.hc/AGENTS.md', '.hc/claude-qa-settings.json', '.hc/agy-settings.mac.json', '.hc/agy-settings.win.json', '.hc/harness.json', '.hc/harness.mjs', '.hc/scope.mjs', '.hc/team.json', '.hc/team.mjs', '.hc/prompts.mjs', '.hc/doctor.mjs', '.hc/task.sh', '.hc/task.ps1', '.hc/hc.ps1', '.claude/agents', '.claude/skills')
 if (Get-Command git -ErrorAction SilentlyContinue) {
   $Prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
   try {

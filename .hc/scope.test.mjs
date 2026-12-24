@@ -446,6 +446,24 @@ test('git이 무시하는 폴더의 산출물은 범위 밖 변경이 아니고,
   } finally { t.cleanup(); }
 });
 
+test('커밋되지 않는 git 무시 규칙을 바꿔 새 폴더를 숨기면 변경으로 잡는다', () => {
+  const t = project();
+  try {
+    const git = (...a) => assert.equal(spawnSync('git', a, { cwd: t.root }).status, 0);
+    git('init', '-q');
+    assert.equal(t.start('G', 'src/').code, 0);
+    assert.equal(t.run('check', 'G').code, 0);
+    const exclude = path.join(t.root, '.git/info/exclude'), before = fs.existsSync(exclude) ? fs.readFileSync(exclude) : '';
+    fs.mkdirSync(path.dirname(exclude), { recursive: true });
+    fs.writeFileSync(exclude, 'hidden/\n'); t.write('hidden/x.js');
+    assert.equal(t.run('check', 'G').code, 7);
+    fs.writeFileSync(exclude, before); fs.rmSync(path.join(t.root, 'hidden'), { recursive: true });
+    assert.equal(t.run('check', 'G').code, 0);
+    t.write('.git/my-ignore', 'hidden/\n'); git('config', 'core.excludesFile', path.join(t.root, '.git/my-ignore')); t.write('hidden/x.js');
+    assert.equal(t.run('check', 'G').code, 7);
+  } finally { t.cleanup(); }
+});
+
 test('하드 링크 파일도 검사 가능한 일반 파일로 취급하지 않는다', () => {
   const t = project();
   try {
