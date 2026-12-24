@@ -57,6 +57,7 @@ function memberState(terminal, role, task, waiting, communicating, now) {
 
   const { status } = terminal;
   const report = task?.report;
+  if (status === 'error') return 'ERROR'; // CLI가 알린 오류(로그인·지역 제한·한도 등)
   const recentReport = status !== 'working' && isRecent(report?.ms, now, TEN_MINUTES);
   if (recentReport && report.status === 'failed') return 'ERROR';
   if (status === 'blocked' || (recentReport && report.status === 'blocked')) return 'BLOCKED';

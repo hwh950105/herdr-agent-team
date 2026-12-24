@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -264,6 +264,12 @@ test('운영 설정의 모델만 읽고 문자열이 아니면 미지정으로 �
   const dir = project(t);
   fixture(dir, 'team.json', JSON.stringify({ models: { codex: 'm-1', agy: 3 } }));
   assert.deepEqual(runFeed(dir).team_models, { codex: 'm-1', agy: null, qa: null });
+  if (process.platform === 'win32' || process.getuid() === 0) return; // 읽기 권한을 막을 수 없는 환경
+  fixture(dir, 'results.jsonl', '');
+  for (const name of ['team.json', 'results.jsonl']) chmodSync(join(dir, '.hc', name), 0);
+  const feed = runFeed(dir);
+  assert.equal(feed.ok, true);
+  assert.equal(feed.team_models.codex, null);
 });
 
 const SECRET = '비밀대화본문';
@@ -315,7 +321,7 @@ test('Codex·Antigravity는 프로세스 그룹이 열어 둔 기록 하나로 �
   const one = home(dir, 'sessions/rollout-1.jsonl', [
     { type: 'turn_context', payload: { model: 'gpt-x' } },
     tokens({ input_tokens: 10, cached_input_tokens: 0, output_tokens: 2 }, { primary: { used_percent: 0, window_minutes: 300, resets_at: 1000 }, secondary: null }),
-    { type: 'response_item', payload: { text: `${SECRET} "token_count" "turn_context"` } }, tokens(null, null),
+    { type: 'response_item', payload: { text: `${SECRET} "token_count" "turn_context"` } }, tokens(null, { primary: { used_percent: 95, window_minutes: 300 } }), tokens(null, null),
   ]);
   const two = home(dir, 'sessions/rollout-2.jsonl', []);
   const log = home(dir, 'antigravity-cli/log/cli.log', [
@@ -323,7 +329,7 @@ test('Codex·Antigravity는 프로세스 그룹이 열어 둔 기록 하나로 �
   const seen = observe(dir, 'codex', await hold(one));
   assert.equal(seen.model, 'gpt-x');
   assert.deepEqual(seen.usage, { input: 10, cached: 0, output: 2, context_window: 1000 });
-  assert.deepEqual(seen.limits, [{ window_minutes: 300, used_percent: 0, resets_ms: 1_000_000 }]);
+  assert.deepEqual(seen.limits, [{ window_minutes: 300, used_percent: 95, resets_ms: null }]);
   assert.equal(observe(dir, 'codex', await hold(one, two)), null);
   const agy = observe(dir, 'antigravity', await hold(log));
   assert.deepEqual([agy.model, agy.source, agy.usage], ['Gemini (Medium)', 'log', null]);

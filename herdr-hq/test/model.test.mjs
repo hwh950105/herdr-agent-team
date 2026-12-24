@@ -31,6 +31,7 @@ const stateCases = [
   ['정상 종료', 'OFFLINE', { state: 'exited', exit_code: 0 }, task({ report: failed })],
   ['비정상 종료', 'ERROR', { state: 'exited', exit_code: 1, status: 'working' }],
   ['최근 실패 보고', 'ERROR', { status: 'blocked' }, task({ report: failed })],
+  ['CLI 오류', 'ERROR', { status: 'error' }, task()],
   ['터미널 차단', 'BLOCKED', { status: 'blocked' }, null, [event(now)]],
   ['최근 차단 보고', 'BLOCKED', {}, task({ report: blocked })],
   ['최근 수신 이벤트', 'COMMUNICATING', { status: 'working' }, task({ browser: true }), [event(now - 20_000)]],

@@ -78,11 +78,11 @@ function codex(pid) {
   let usage = null;
   let limits = null;
   const activity_ms = readBack(files[0], (line) => {
-    if (!usage && line.includes('"token_count"')) {
+    if ((!usage || !limits) && line.includes('"token_count"')) {
       const p = parse(line)?.payload;
       const u = p?.type === 'token_count' ? p.info?.last_token_usage : null;
-      if (u) {
-        usage = { input: num(u.input_tokens), cached: num(u.cached_input_tokens), output: num(u.output_tokens), context_window: num(p.info.model_context_window) };
+      if (u && !usage) usage = { input: num(u.input_tokens), cached: num(u.cached_input_tokens), output: num(u.output_tokens), context_window: num(p.info.model_context_window) };
+      if (p?.type === 'token_count' && p.rate_limits && !limits) { // 사용량 없이 한도만 오는 줄도 있다
         limits = [p.rate_limits?.primary, p.rate_limits?.secondary].filter((l) => num(l?.used_percent) !== null)
           .map((l) => ({ window_minutes: num(l.window_minutes), used_percent: l.used_percent, resets_ms: num(l.resets_at) === null ? null : l.resets_at * 1000 }));
       }

@@ -137,7 +137,7 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
 
 입력:
 - `terminals`: herdr `terminals()` 그대로(각 항목 `address`, `name`, `parent`, `state`("live"|"exited"…),
-  `exit_code`, `status`("working"|"blocked"|"done"|"idle"|null), `report`(`{app,msg,state}`|null), `labels`,
+  `exit_code`, `status`("working"|"blocked"|"done"|"idle"|"error"|null), `report`(`{app,msg,state}`|null), `labels`,
   `foreground`(`{name,cwd,argv}`|null), `cwd`, `created_ms`, `status_ms`, `finished_ms`, `program`(`{key,name}`)).
 - `spaces`: herdr `spaces()`. `activeSpace`: 보여 줄 space id(없으면 `spaces`의 active).
 - `roles`: roles.json 객체. `feed`: 1절 JSON 또는 null(아직 없음·실패). `now`: ms. `since`: 주소→상태가 바뀐 시각 Map(선택, 없으면 `status_ms`).
@@ -152,7 +152,7 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
 | 상태 | 조건 (실제 데이터만) |
 |---|---|
 | OFFLINE | 터미널 없음(seat 빈 자리) 또는 state가 live가 아님(exit_code 0) |
-| ERROR | state가 live가 아니고 exit_code가 0이 아님, 또는 현재 작업 report.status==="failed"이고 그 보고가 10분 이내이고 m이 working이 아님 |
+| ERROR | state가 live가 아니고 exit_code가 0이 아님, status==="error", 또는 현재 작업 report.status==="failed"이고 그 보고가 10분 이내이고 m이 working이 아님 |
 | BLOCKED | status==="blocked", 또는 현재 작업 report.status==="blocked"(10분 이내, working 아님) |
 | COMMUNICATING | m이 from 또는 to인 feed 이벤트가 20초 이내 |
 | TESTING | status==="working"이고 (현재 작업이 열려 있고 browser===true, 또는 foreground.name이 테스트 실행기 `pytest` `vitest` `jest` `playwright` 포함, 또는 역할 zone==="qa") |

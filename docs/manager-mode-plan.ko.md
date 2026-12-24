@@ -165,7 +165,7 @@ UI와 문서는 이 표보다 강하게 말하지 않는다.
 | **0. 정리** (완료) | 커밋되지 않은 프롬프트 분리 작업 커밋, 끝난 예약 14건 `release` | 작업 트리 깨끗함, 기존 테스트 통과, 미해제 예약 0 |
 | **1. 검증 증거** (구현됨) | 새 `.hc/harness.mjs`·테스트, `.hc/harness.json`, `scope.mjs`, `task.*` | 증거 없음·실패·STALE이면 `verify`가 9로 거부. **다른 작업의 변경은 STALE로 만들지 않음.** 설정이 없으면 기존 동작 |
 | **2. 운영 설정** (구현됨) | 새 `.hc/team.json`·`investigator.md`, `scope.mjs`, `up.*`, `prompts.mjs`, `doctor.mjs`, `pm.md` | solo에서 `send` 거부, 세 번째 동시 지시 거부, 미해제 예약은 세지 않음, 모델 불일치 터미널 재사용 거부 |
-| **3. 관측** (구현됨. 2026-12-24 macOS 실제 화면에서 Claude의 모델·사용량·작업 검증 배지 확인. Codex·agy 표시, 좌석 배지, 알림, Dock 배지는 실제 화면 미확인) | `CONTRACT.md`, `feed.mjs`, `model.js`, `panel.js`, `office.js` | 10분·30분 경계 테스트, 값 없음과 0 구분, 출력에 대화 본문 없음, 실제 Herdr 화면 확인 |
+| **3. 관측** (구현됨. 2026-12-24 macOS 실제 화면에서 Claude의 모델·사용량, agy 모델(로그 추정), 작업·좌석 검증 배지, 오류 알림 확인. Codex 표시, 승인 대기·무활동·장시간 알림, Dock 배지는 실제 화면 미확인) | `CONTRACT.md`, `feed.mjs`, `model.js`, `panel.js`, `office.js` | 10분·30분 경계 테스트, 값 없음과 0 구분, 출력에 대화 본문 없음, 실제 Herdr 화면 확인 |
 | **4. 설정 화면** | `main.js`, `panel.js`, 설정 쓰기 명령 | 화면에서 바꾼 값이 다음 `send`에 적용, 잘못된 값은 저장 거부 |
 
 1·2단계에서 함께 고칠 곳:

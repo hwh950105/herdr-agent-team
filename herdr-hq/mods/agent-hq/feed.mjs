@@ -48,11 +48,16 @@ function readClosure(path, type, noteKey) {
   return { type, ms: Number.isFinite(ms) ? ms : file.ms, note: file.data[noteKey] ?? '', evidence: file.data.evidence?.status ?? null };
 }
 
+/** 배지·모델 비교용 보조 정보: 읽지 못해도 작업 현황 전체를 막지 않는다. */
+function optional(read) {
+  try { return read(); } catch { return null; }
+}
+
 /** 작업별 마지막 검사 실행의 결과. 지금 소스와 맞는지는 판정하지 않는다(판정은 scope.mjs status). */
 function readChecks(hc) {
   const last = new Map();
   const runs = new Map();
-  for (const line of (readFile(join(hc, 'results.jsonl'))?.text ?? '').split('\n')) {
+  for (const line of (optional(() => readFile(join(hc, 'results.jsonl')))?.text ?? '').split('\n')) {
     if (!line.trim()) continue;
     let row = null;
     try { row = JSON.parse(line); } catch { /* 아래에서 깨진 줄로 처리 */ }
@@ -70,7 +75,7 @@ function readChecks(hc) {
 
 /** 운영 설정의 역할별 모델. 형식 검증은 .hc/team.mjs가 한다. */
 function readTeamModels(hc) {
-  const models = readJson(join(hc, 'team.json'))?.data.models;
+  const models = optional(() => readJson(join(hc, 'team.json')))?.data.models;
   return Object.fromEntries(['codex', 'agy', 'qa'].map((role) => [role, typeof models?.[role] === 'string' ? truncate(models[role], 80) : null]));
 }
 
