@@ -39,7 +39,7 @@ Shared rules (roles, ownership, reporting, safety) live in [`.hc/AGENTS.md`](.hc
 | Herdr | **Herdr app** + herdr-core (`hc`) | **Herdr app** + herdr-core (`hc`) |
 | Messaging | `hc send` / `hc wait` / `hc read` | same |
 | Own address | `$HC_TERMINAL_ID` (e.g. `t2c`) | `$env:HC_TERMINAL_ID` |
-| Scripts | `.hc/up.sh`, `.hc/task.sh` (bash, needs `jq`) | `.hc\up.ps1`, `.hc\task.ps1`, `.hc\hc.ps1` (PowerShell) |
+| Scripts | `.hc/up.sh`, `.hc/task.sh` (bash) | `.hc\up.ps1`, `.hc\task.ps1` (PowerShell); both call the same `.hc/*.mjs` |
 | Layout | bercail (optional) | default |
 | Browser QA | ego lite (`ego-browser`) | Playwright |
 
@@ -57,17 +57,16 @@ Both use the same Herdr app and `hc` commands; the message format (`[hc-task]` /
 | `.hc/docs/maintenance.md` | Maintenance procedure for changing or adding features in an existing codebase: branch, survey, baseline, regression (read by Claude) |
 | `~/.config/hc-agents/agy-settings.mac.json`, `%APPDATA%\hc-agents\agy-settings.win.json` | (Optional, outside the project) your own wider agy allow list; the launchers announce and use it instead of the default. Kept outside the project so sandboxed agents cannot edit it |
 | `.hc/docs/browser-qa.md` | Browser QA rules; the task scripts add a read-this-first line to tasks marked `브라우저: 필요` |
-| `.hc/up.sh` | macOS: start or check the Codex and Antigravity child terminals |
-| `.hc/up.ps1` | Windows: same job as `up.sh`, in PowerShell |
-| `.hc/hc.ps1` | Windows: shared helpers for `up.ps1` and `task.ps1` (not run directly) |
+| `.hc/up.mjs` | Starts or checks the child agent terminals. Call it through `up.sh` (macOS) or `up.ps1` (Windows) |
+| `.hc/hc.mjs` | `hc` helpers shared by `up.mjs` and `task.mjs` (not run directly) |
 | `.hc/agy-settings.*.json` | Per-session allow list passed to `agy --settings`; defaults only allow report messaging. Browser/Node execution may need approval |
-| `.hc/task.sh`, `.hc/task.ps1` | Send a task, wait for it, and verify the report file; re-prompt the agent if it stopped without reporting |
+| `.hc/task.mjs` (`task.sh`, `task.ps1`) | Send a task, wait for it, and verify the report file; re-prompt the agent if it stopped without reporting |
 | `.hc/prompts/` | Per-agent prompts (`pm`, `codex`, `agy`, `qa`, `investigator`, `art-*`) and shared project context `project.md`; the task scripts tell each bot to read its own file first. Shared rules stay in `.hc/AGENTS.md` |
 | `.hc/tasks/` | Sent task texts and wait state (git-ignored) |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Shared Node 18+ ownership reservations, change checks, retry limits, verified records and mock tests; no external packages |
 | `.hc/harness.mjs`, `.hc/harness.example.json` | Runs the project's check commands and judges the evidence. Copy the example to `.hc/harness.json` and `verify` requires a passing run |
 | `.hc/team.json`, `.hc/team.mjs` | Team settings: mode (solo/auto/parallel), concurrent delegation limit, verification level, independent review, which agents are on (and who covers for one that is off), per-role models. Show with `task.sh team`; change in Agent HQ or with `task.sh team set` |
-| `.hc/task.test.mjs` | Regression tests for the macOS `task.sh` send/wait/report checks and agy log summary, using a mock `hc` |
+| `.hc/task.test.mjs` | Regression tests for `task.mjs` send/wait/report checks and agy log summary, using a mock `hc` |
 | `.hc/local.env` | Local-only settings (git-ignored). `CODEX_MODE=bypass` runs Codex without its sandbox |
 | `.hc/reports/`, `.hc/qa/` | Agent reports and browser evidence (git-ignored) |
 | `.hc/art/` | Default generated-image output (git-ignored) |
@@ -118,7 +117,7 @@ Installing Herdr and logging in to Claude Code, Codex and `agy` must be done by 
 
 | Step | Action |
 |---|---|
-| 1. Check prerequisites | Check Git, Node (`node --version`), your shell and each CLI version. Scope checks require Node 18+; prefer a supported LTS and check each tool's own requirements. macOS also needs Bash and jq; Windows scripts use PowerShell |
+| 1. Check prerequisites | Check Git, Node (`node --version`), your shell and each CLI version. Scope checks require Node 18+; prefer a supported LTS and check each tool's own requirements. The scripts run on Node (called from Bash on macOS, PowerShell on Windows) |
 | 2. Install Herdr | Use the [official Herdr app](https://herdr.dev/), then check `hc --version` inside an app terminal |
 | 3. Install agents and sign in | Follow the official [Claude Code](https://code.claude.com/docs/en/setup), [Codex CLI](https://developers.openai.com/codex/cli/) and [Antigravity](https://antigravity.google/download) instructions. Check `claude --version`, `codex --version`, `agy --version`; complete login yourself. If PowerShell blocks npm/Codex scripts, use `npm.cmd`/`codex.cmd` |
 | 4. Configure your project | Copy tracked template files from a clean checkout, including the tracked `.hc/` files. Do not copy `.git`, local settings, agent credentials, reports or browser sessions from an existing workspace. Keep your project manifests; fill in `AGENTS.md` section 5 with stack, role boundaries, contracts and test commands |
@@ -134,7 +133,6 @@ Detailed OS check/fix tables remain in [README.ko.md](README.ko.md#에이전트�
 **macOS**
 ```bash
 curl -fsSL https://releases.herdr.dev/app/install.sh | sh   # Herdr.app (+ herdr-core)
-brew install jq
 npm i -g @openai/codex@latest
 # Antigravity app → register the agy CLI; ego lite app → ego-browser CLI
 ```

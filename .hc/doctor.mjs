@@ -22,7 +22,6 @@ function checkTools() {
   checks.push({ name: 'node', ok: true, detail: process.version, level: 'ok' });
   for (const [cmd, required] of [
     ['git', true],
-    ['jq', process.platform !== 'win32'],
     ['hc', false],
     ['ego-browser', false],
   ]) {

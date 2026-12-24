@@ -39,7 +39,7 @@ pi: 사용자 개인용 (개발 분담 제외)
 | Herdr | **Herdr 앱** + herdr-core(`hc`) | **Herdr 앱** + herdr-core(`hc`) |
 | 에이전트 통신 명령 | `hc send` / `hc wait` / `hc read` | 같음 |
 | 자기 주소 | `$HC_TERMINAL_ID` (예: `t2c`) | `$env:HC_TERMINAL_ID` |
-| 스크립트 | `.hc/up.sh`, `.hc/task.sh` (bash, `jq` 필요) | `.hc\up.ps1`, `.hc\task.ps1`, `.hc\hc.ps1` (PowerShell) |
+| 스크립트 | `.hc/up.sh`, `.hc/task.sh` (bash) | `.hc\up.ps1`, `.hc\task.ps1` (PowerShell). 둘 다 같은 `.hc/*.mjs`를 부른다 |
 | 레이아웃 | bercail (선택) | 기본 레이아웃 |
 | 브라우저 검증 | ego lite (`ego-browser`) | Playwright |
 
@@ -58,17 +58,16 @@ pi: 사용자 개인용 (개발 분담 제외)
 | `.hc/docs/maintenance.md` | 기존 코드의 기능 수정·추가 절차: 브랜치, 현황 파악, 기준선, 회귀 확인(Claude가 읽음) |
 | `~/.config/hc-agents/agy-settings.mac.json`, `%APPDATA%\hc-agents\agy-settings.win.json` | (선택, 프로젝트 밖) 본인 환경에서만 넓힌 agy 허용 목록. 있으면 기동 스크립트가 알리고 기본값 대신 쓴다. 에이전트가 고칠 수 없도록 프로젝트 밖에 둔다 |
 | `.hc/docs/browser-qa.md` | 브라우저 검증 규칙. `브라우저: 필요` 지시에는 작업 스크립트가 필독 문구를 자동으로 붙인다 |
-| `.hc/up.sh` | macOS: Codex·Antigravity 하위 터미널을 띄우거나 검사 |
-| `.hc/up.ps1` | Windows: `up.sh`와 같은 일을 PowerShell로 한다 |
-| `.hc/hc.ps1` | Windows: `up.ps1`·`task.ps1`이 함께 쓰는 공용 함수(직접 실행하지 않음) |
+| `.hc/up.mjs` | 하위 에이전트 터미널을 띄우거나 검사. macOS는 `up.sh`, Windows는 `up.ps1`로 부른다 |
+| `.hc/hc.mjs` | `up.mjs`·`task.mjs`가 함께 쓰는 `hc` 호출 함수(직접 실행하지 않음) |
 | `.hc/agy-settings.mac.json`, `.hc/agy-settings.win.json` | Antigravity 세션 전용 허용 목록. 기본은 보고용 통신만 허용하며 브라우저·Node 실행은 승인이 필요할 수 있다 |
-| `.hc/task.sh`, `.hc/task.ps1` | 작업 지시 보내기·기다리기·보고 확인. 보고 메시지가 빠져도 보고 파일로 완료를 판단하고, 누락이면 이어서 하라고 다시 보낸다 |
+| `.hc/task.mjs` (`task.sh`, `task.ps1`) | 작업 지시 보내기·기다리기·보고 확인. 보고 메시지가 빠져도 보고 파일로 완료를 판단하고, 누락이면 이어서 하라고 다시 보낸다 |
 | `.hc/prompts/` | 에이전트별 프롬프트(`pm`·`codex`·`agy`·`qa`·`investigator`·`art-*`)와 프로젝트 공통 맥락 `project.md`. 작업 스크립트가 지시 맨 앞에 자기 파일을 먼저 읽으라는 줄을 붙인다. 공동 규칙은 `.hc/AGENTS.md` |
 | `.hc/tasks/` | 보낸 지시 원문과 대기 기록(git 제외) |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Node 18+ 공통 소유 범위 예약·변경 검사·수정 지시 한도·verified 기록과 모의 테스트(외부 패키지 없음) |
 | `.hc/harness.mjs`, `.hc/harness.example.json` | 프로젝트 검사 명령 실행과 증거 판정. 예시를 `.hc/harness.json`으로 복사해 명령을 적으면 `verify`가 검사 증거를 요구한다 |
 | `.hc/team.json`, `.hc/team.mjs` | 팀 운영 설정: 작업 방식(단독·자동·병렬), 동시 위임 수, 검증 수준, 독립 검토, 에이전트 켜고 끄기(끄면 대신 맡을 담당 지정), 역할별 모델. `task.sh team`으로 확인, Agent HQ 화면이나 `task.sh team set`으로 변경 |
-| `.hc/task.test.mjs` | macOS `task.sh`의 전송·대기·보고 검사·agy 로그 요약 회귀 테스트(모의 `hc`) |
+| `.hc/task.test.mjs` | `task.mjs`의 전송·대기·보고 검사·agy 로그 요약 회귀 테스트(모의 `hc`) |
 | `.hc/local.env` | 이 작업 환경 전용 설정(git 제외). `CODEX_MODE=bypass`가 있으면 Codex를 권한 우회 모드로 띄운다 |
 | `.hc/reports/` | 에이전트 보고서(git 제외) |
 | `.hc/art/` | art가 만든 이미지의 기본 저장 위치(git 제외) |
@@ -151,7 +150,7 @@ README.ko.md의 "에이전트용 셋팅 절차"에서 지금 OS에 맞는 표를
 
 | 단계 | 할 일 |
 |---|---|
-| 1. 프로그램 확인 | Git, Node(`node --version`), 셸과 각 CLI 버전을 확인한다. 범위 검사는 Node 18+가 필요하며 지원 중인 LTS와 각 도구의 요구사항을 확인한다. macOS는 Bash·jq, Windows 스크립트는 PowerShell을 사용한다 |
+| 1. 프로그램 확인 | Git, Node(`node --version`), 셸과 각 CLI 버전을 확인한다. 범위 검사는 Node 18+가 필요하며 지원 중인 LTS와 각 도구의 요구사항을 확인한다. 스크립트는 Node로 동작한다(macOS는 Bash, Windows는 PowerShell로 부른다) |
 | 2. Herdr 설치 | [Herdr 공식 안내](https://herdr.dev/)로 앱을 설치하고 앱 안 터미널에서 `hc --version`을 확인한다 |
 | 3. 에이전트 설치·로그인 | [Claude Code](https://code.claude.com/docs/en/setup), [Codex CLI](https://developers.openai.com/codex/cli/), [Antigravity](https://antigravity.google/download) 공식 안내를 따른다. `claude --version`, `codex --version`, `agy --version`을 확인하고 로그인은 직접 한다. PowerShell이 npm/Codex 스크립트를 막으면 `npm.cmd`/`codex.cmd`를 쓴다 |
 | 4. 프로젝트 설정 | [퀵 셋팅](#퀵-셋팅-새-프로젝트에-가져오기)의 `node <템플릿>/init.mjs <프로젝트>`로 배치한다(손으로 복사할 때는 깨끗한 checkout의 추적 파일과 추적된 `.hc/` 파일만 복사한다). 기존 작업 폴더의 `.git`, 로컬 설정, 에이전트 인증정보·보고·브라우저 세션은 복사하지 않는다. 프로젝트의 기존 manifest는 유지하고 `AGENTS.md` 5절에 스택·담당 범위·계약·테스트 명령을 채운다 |
@@ -175,7 +174,6 @@ OS별 확인·조치는 아래 기존 표를 사용합니다. 설치 명령은 �
 | 1 | Herdr.app 안인지 | `echo "$HC_TERMINAL_ID"` (비어 있지 않음) | **중단.** Herdr.app 안의 터미널에서 `claude`를 다시 켜 달라고 한다 |
 | 2 | herdr-core(`hc`) | `hc --version` | **사용자 확인** 후 `curl -fsSL https://releases.herdr.dev/core/install.sh \| sh`. 맨 `hc`는 실행하지 않는다 |
 | 3 | 옛 `herdr` CLI가 없는지 | `command -v herdr` (출력 없음이 정상) | **사용자 확인.** 옛 CLI는 앱과 다른 서버를 쓰므로 macOS에서는 지우는 것을 권한다 |
-| 4 | jq | `command -v jq` | `brew install jq` |
 | 4a | Node.js·Claude Code | `node --version`, `claude --version` | 위 공식 설치 안내를 따른다. Node 지원 중인 LTS를 권장하며 로그인은 사용자 조치 |
 | 5 | Codex CLI | `command -v codex` | `npm i -g @openai/codex@latest` (`EACCES`면 사용자가 `sudo chown -R "$(id -u):$(id -g)" ~/.npm` 실행 후 재시도) |
 | 6 | Antigravity CLI | `agy --version` | **사용자 조치.** Antigravity 앱을 설치하고 앱 안내에 따라 `agy`를 PATH에 등록. 없으면 `export PATH="$HOME/.local/bin:$PATH"` 후 재확인 |
@@ -233,7 +231,7 @@ PowerShell 기준입니다. Claude Code는 **Herdr 앱 안의 터미널**에서 
 
 ```bash
 # macOS
-hc ls | jq -r --arg me "$HC_TERMINAL_ID" '.terminals[] | select(.parent==$me) | "\(.address) \(.name) \(.agent) \(.status // "-")"'
+hc ls --table
 ```
 
 ```powershell

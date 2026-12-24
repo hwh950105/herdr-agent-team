@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const skip = process.platform === 'win32' || spawnSync('jq', ['--version']).status !== 0;
+const skip = process.platform === 'win32';
 
 // 가짜 hc: run 은 argv 를 터미널 기록으로 저장하고, ls·get 은 그 기록을 돌려준다.
 const HC = `#!${process.execPath}
@@ -29,13 +29,12 @@ function fixture(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-up-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const d of ['.hc', '.claude/agents', 'bin']) fs.mkdirSync(path.join(root, d), { recursive: true });
-  for (const f of ['up.sh', 'team.mjs', 'harness.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(root, '.hc', f));
+  for (const f of ['up.sh', 'up.mjs', 'hc.mjs', 'team.mjs', 'harness.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(root, '.hc', f));
   for (const f of ['.hc/claude-qa-settings.json', '.hc/agy-settings.mac.json', '.claude/agents/hc-qa.md']) fs.writeFileSync(path.join(root, f), '{}');
   fs.writeFileSync(path.join(root, 'bin/hc'), HC, { mode: 0o700 });
   fs.writeFileSync(path.join(root, 'bin/codex'), '#!/bin/sh\nprintf "%s\\n" codex "$@"\n', { mode: 0o700 });
   // 이 PC에 설치된 agy·claude 가 섞이지 않게 필요한 도구만 연결한다.
   fs.symlinkSync(process.execPath, path.join(root, 'bin/node'));
-  fs.symlinkSync(spawnSync('/bin/sh', ['-c', 'command -v jq'], { encoding: 'utf8' }).stdout.trim(), path.join(root, 'bin/jq'));
   for (const f of ['agy', 'claude']) fs.writeFileSync(path.join(root, 'bin', f), '', { mode: 0o700 });
   const models = (m, agents = {}) => fs.writeFileSync(path.join(root, '.hc/team.json'), JSON.stringify({ models: m, agents }));
   const up = (...args) => spawnSync('/bin/bash', [path.join(root, '.hc/up.sh'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:/usr/bin:/bin`, XDG_CONFIG_HOME: root, MOCK_DIR: root, HC_TERMINAL_ID: 't2', HC_TERMINAL_SOCKET: '/tmp/mock.sock' } });

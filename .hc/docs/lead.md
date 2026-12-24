@@ -51,7 +51,7 @@
 ## 2. 기동
 
 - 위임 전에 기동 스크립트를 한 번 실행한다. 정상인 하위 터미널이 있으면 새로 띄우지 않고 폴더·역할·상태와 실행 인자(지금 `.hc/local.env`의 권한 모드, QA는 `--agent hc-qa`·QA 권한 파일)를 검사한다. 이상하면 경고 후 `exit 1`. 실행 인자가 다르면 자기가 띄운 터미널이므로 작업이 없을 때 `hc kill` 후 다시 실행한다.
-- 권한 파일(`.hc/AGENTS.md`, `.hc/claude-qa-settings.json`, `.hc/agy-settings.*.json`, `.hc/harness.json`, `.hc/`의 실행 스크립트(`harness`·`scope`·`team`·`prompts`·`doctor`.mjs, `task.*`, `hc.ps1`), `.claude/agents`, `.claude/skills`)이 커밋된 내용(HEAD)과 다르면 기동 스크립트가 멈춘다. 샌드박스 에이전트도 프로젝트 안 파일을 고칠 수 있어서, 몰래 넓힌 허용 목록이 다음 기동에 적용되지 않게 하려는 것이다. `git diff`로 누가 왜 바꿨는지 확인하고, 맞으면 커밋한 뒤 다시 실행한다. git 저장소가 아니거나 첫 커밋 전이면 검사하지 않는다.
+- 권한 파일(`.hc/AGENTS.md`, `.hc/claude-qa-settings.json`, `.hc/agy-settings.*.json`, `.hc/harness.json`, `.hc/`의 실행 스크립트(`harness`·`scope`·`team`·`prompts`·`doctor`·`hc`·`up`·`task`.mjs와 그것을 부르는 `up.*`·`task.*`), `.claude/agents`, `.claude/skills`)이 커밋된 내용(HEAD)과 다르면 기동 스크립트가 멈춘다. 샌드박스 에이전트도 프로젝트 안 파일을 고칠 수 있어서, 몰래 넓힌 허용 목록이 다음 기동에 적용되지 않게 하려는 것이다. `git diff`로 누가 왜 바꿨는지 확인하고, 맞으면 커밋한 뒤 다시 실행한다. git 저장소가 아니거나 첫 커밋 전이면 검사하지 않는다.
   - macOS: `.hc/up.sh`
   - Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1`
 - QA는 기본으로 함께 뜬다(빼려면 `--no-qa`. `--qa`는 예전 호환용으로 받는다). `<접두사>-qa`가 Claude Code `--agent hc-qa --settings .hc/claude-qa-settings.json`으로 뜬다. QA 지시도 같은 작업 스크립트로 보내고 `담당 파일: 없음`(읽기·검사 전용)으로 쓴다. 판정은 보고 본문의 `판정:` 줄을 본다.
@@ -61,7 +61,7 @@
 - 첫 실행은 폴더 신뢰 창, 샌드박스 Codex는 권한 선택 창(`Update Model Permissions`) 때문에 `exit 1`이 정상이다. 상태가 `idle`로 보여도 스크립트가 화면 문구로 감지해 멈춘다. 사용자가 직접 고른 뒤 다시 실행한다.
 
 ```bash
-hc ls | jq -r --arg me "$HC_TERMINAL_ID" '.terminals[] | select(.parent==$me) | "\(.address) \(.name) \(.agent) \(.status // "-")"'   # macOS
+hc ls --table
 ```
 ```powershell
 hc ls --json | ConvertFrom-Json | ForEach-Object terminals | Where-Object parent -eq $env:HC_TERMINAL_ID   # Windows
@@ -146,7 +146,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1 nudge <작업ID
 
 - Windows에서 agy에게 명령 실행을 시킬 때는 지시문에 `node <스크립트> [인자]`처럼 **단독 명령**으로 적는다. 기본 허용 목록에는 `node`가 없으므로 실행 승인이 필요할 수 있다. 사용자가 선택한 확장 허용 목록에서도 `$env:X='...'; node ...` 형식은 `node` 규칙에 맞지 않는다. agy 샌드박스는 프로젝트 밖 경로(예: 다른 폴더의 `node_modules\playwright`)와 `localhost` 접속을 막아, Playwright 검증 스크립트는 샌드박스 안에서 `EPERM`으로 실패한 뒤 밖에서 다시 실행된다. 이때 Auto 검토 에이전트가 판단하지 못하거나 데이터를 쓰는 요청이라며 **매 실행마다 사람 승인 창**을 띄웠다(2026-11-25, agy 1.5.14, 스크립트 수정 후 재실행 포함 2회). 승인 창은 사용자가 직접 처리한다. 창의 명령이 지시문 명령과 같은지 사용자에게 함께 알린다. 반복 실행이 예상되면 사용자가 창의 "이 대화에서만 허용"을 고를 수 있다(Persist는 고르지 않는다).
 - Claude Code의 셸이 Git Bash여도 위 `powershell ...` 명령을 그대로 쓴다. Git Bash의 `hc read`는 한글이 깨지므로 화면은 PowerShell로 읽는다.
-- Windows 스크립트는 `.hc\hc.ps1`(공용 함수)을 함께 읽는다. 직접 실행하지 않는다. `jq`는 필요 없다.
+- `.ps1`과 `.sh`는 같은 `.hc/up.mjs`·`.hc/task.mjs`를 부르는 껍데기라 동작이 같다.
 
 ## 4. `hc` 명령
 

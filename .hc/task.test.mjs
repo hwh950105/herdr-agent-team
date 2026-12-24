@@ -9,8 +9,8 @@ function fixture(state = 'idle') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-task-test-'));
   const dir = path.join(root, '.hc');
   fs.mkdirSync(path.join(dir, 'reports'), { recursive: true });
-  fs.copyFileSync(new URL('./task.sh', import.meta.url), path.join(dir, 'task.sh'));
-  fs.writeFileSync(path.join(dir, 'scope.mjs'), '');
+  for (const f of ['task.sh', 'task.mjs', 'hc.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(dir, f));
+  for (const f of ['scope.mjs', 'prompts.mjs']) fs.writeFileSync(path.join(dir, f), '');
   fs.writeFileSync(path.join(root, 'hc'), `#!/bin/bash
 case "$1" in
   read) [ "$MOCK_READ_FAIL" = yes ] && exit 1; exit 0 ;;
