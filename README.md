@@ -74,7 +74,7 @@ Both use the same Herdr app and `hc` commands; the message format (`[hc-task]` /
 | `.hc/agy-settings.*.json`, `.hc/claude-*-settings.json` | Per-session allow list for Antigravity (report messaging only by default) and deny lists for Claude full-stack/QA terminals |
 | `.hc/task.mjs` (`task.sh`, `task.ps1`) | Send a task, wait for it, and verify the report file; re-prompt the agent if it stopped without reporting |
 | `.hc/prompts/` | Role prompts (`pm`, `dev`, `qa`, `art`), investigation mode (`investigator`) and the project description `project.md`; the task scripts tell each agent to read its own file first |
-| `.hc/tasks/` | Sent task texts and wait state (git-ignored) |
+| `.hc/tasks/` | Sent task texts and wait state (git-ignored). Reservation and verification records live outside the project in `~/.local/state/hc-agents/` (Windows `%LOCALAPPDATA%\hc-agents\`) |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Shared Node 18+ ownership reservations, change checks, retry limits, verified records and mock tests; no external packages |
 | `.hc/harness.mjs`, `.hc/harness.example.json` | Runs the project's check commands and judges the evidence. Copy the example to `.hc/harness.json` and `verify` requires a passing run |
 | `.hc/team.json`, `.hc/team.mjs` | Team settings: on/off, AI, model and effort per role; mode (solo/auto/parallel), concurrent delegation limit, verification level, independent review |

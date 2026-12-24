@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { recordsDir } from './team.mjs';
 import { ROOT, WIN, Stop, die, findDialog, hc, requireHerdr, run, sleep, statusOf, terminal } from './hc.mjs';
 
 const TASKS = join(ROOT, '.hc', 'tasks');
@@ -102,7 +103,7 @@ async function deliver(id, target, message, nudges) {
 }
 
 function confirmReservation(id) {
-  if (!existsSync(taskFile(id, 'scope.json'))) return;
+  if (!existsSync(join(recordsDir(ROOT), `${id}.scope.json`))) return;
   const { code } = node('scope.mjs', ['sent', id]);
   if (code) throw new Stop(`전송은 됐지만 예약 확정에 실패했습니다: ${id}. 중복 전송하지 말고 기록과 화면을 확인하세요`, code);
 }
@@ -197,7 +198,7 @@ async function wait(args) {
     return 4;
   }
   // 끝난 읽기 전용 작업은 예약을 닫는다. 실패해도 보고 수신은 유효하다.
-  if (existsSync(taskFile(id, 'scope.json'))) node('scope.mjs', ['settle', id]);
+  if (existsSync(join(recordsDir(ROOT), `${id}.scope.json`))) node('scope.mjs', ['settle', id]);
   return 0;
 }
 

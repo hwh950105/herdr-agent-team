@@ -416,6 +416,7 @@ export default class AgentHq extends View {
         error = `저장하지 못했습니다: ${String(e?.message ?? e).slice(0, 120)}`;
       }
       this.team.saving = false;
+      if (this.team.dir !== dir) { cx.notify(); return; } // 저장하는 동안 다른 프로젝트로 옮겼으면 결과를 새 화면에 섞지 않는다
       this.team.error = error;
       if (!error) {
         if (/\.(model|ai)$/.test(key)) this.closeModelEditor();

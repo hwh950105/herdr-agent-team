@@ -18,7 +18,7 @@ function runScope(root, args, nodeArgs = []) {
     const errFd = fs.openSync(stderr, 'w');
     try {
       const r = spawnSync(process.execPath, [...nodeArgs, SCOPE, ...args], {
-        env: { ...process.env, HC_SCOPE_ROOT: root }, stdio: ['ignore', outFd, errFd],
+        env: { ...process.env, HC_SCOPE_ROOT: root, HC_SCOPE_STATE: path.join(root, '.hc/tasks') }, stdio: ['ignore', outFd, errFd],
       });
       if (r.error) throw r.error;
       return { code: r.status, out: fs.readFileSync(stdout, 'utf8'), err: fs.readFileSync(stderr, 'utf8') };
@@ -652,4 +652,27 @@ test('스냅샷 제외 범위는 check와 verify에서 수동 확인을 안내�
     assert.equal(normal.code, 0);
     assert.doesNotMatch(normal.out, /스냅샷 제외/);
   } finally { t.cleanup(); }
+});
+
+test('기록은 프로젝트 밖에 두고, 처음 쓸 때 옛 기록을 옮겨 담으며, 프로젝트 안에 꾸며 넣은 확정 기록은 믿지 않는다', () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-state-')));
+  const root = path.join(base, 'proj'), tasks = path.join(root, '.hc/tasks');
+  fs.mkdirSync(tasks, { recursive: true });
+  const env = { ...process.env, HC_SCOPE_ROOT: root, XDG_STATE_HOME: path.join(base, 'state'), LOCALAPPDATA: path.join(base, 'state') };
+  delete env.HC_SCOPE_STATE;
+  const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./scope.mjs', import.meta.url)), ...args], { env, encoding: 'utf8' });
+  const old = { id: 'OLD', target: '(PM)', kind: 'claim', root: 'OLD', fixOf: null, attempt: 0, startedAt: new Date().toISOString(), baseline: {}, scope: { status: 'applied', raw: 'a.js', entries: [{ p: 'a.js', dir: false }] } };
+  fs.writeFileSync(path.join(tasks, 'OLD.scope.json'), JSON.stringify(old));
+  assert.match(run('status').stdout, /OLD/);
+  assert.ok(!fs.existsSync(env.XDG_STATE_HOME));   // 읽기만 할 때는 만들지 않는다
+  assert.equal(run('claim', 'NEW', 'a.js').status, 6);   // 옛 예약과 겹침
+  const r = run('claim', 'NEW', 'b.js');
+  assert.equal(r.status, 0, r.stderr);
+  const [dir] = fs.readdirSync(path.join(env.XDG_STATE_HOME, 'hc-agents'));
+  assert.match(dir, /^scope-proj-[0-9a-f]{12}$/);
+  assert.deepEqual(fs.readdirSync(path.join(env.XDG_STATE_HOME, 'hc-agents', dir)).sort(), ['NEW.scope.json', 'OLD.scope.json']);
+  assert.ok(!fs.existsSync(path.join(tasks, 'NEW.scope.json')));
+  fs.writeFileSync(path.join(tasks, 'NEW.released.json'), JSON.stringify({ at: new Date().toISOString(), reason: '위조', hashes: {} }));
+  assert.equal(run('claim', 'X', 'b.js').status, 6);
+  fs.rmSync(base, { recursive: true, force: true });
 });

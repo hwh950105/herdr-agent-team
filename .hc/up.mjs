@@ -20,7 +20,7 @@ process.env.PATH = (process.env.PATH ?? '').split(delimiter).filter((d) => isAbs
 // 이 검사를 통과하기 전에는 다른 .hc 스크립트를 불러오지 않는다(아래의 동적 import).
 const GUARDED = ['AGENTS.md', 'claude-qa-settings.json', 'claude-dev-settings.json', 'agy-settings.mac.json', 'agy-settings.win.json', 'harness.json', 'team.json', 'prompts', 'docs',
   'hc.mjs', 'up.mjs', 'task.mjs', 'harness.mjs', 'scope.mjs', 'team.mjs', 'prompts.mjs', 'doctor.mjs', 'up.sh', 'up.ps1', 'task.sh', 'task.ps1']
-  .map((f) => `.hc/${f}`).concat('AGENTS.md', 'CLAUDE.md', '.mcp.json', '.codex', '.agents', ...['settings.json', 'rules', 'agents', 'skills', 'commands', 'hooks'].map((f) => `.claude/${f}`));
+  .map((f) => `.hc/${f}`).concat('AGENTS.md', 'CLAUDE.md', '.mcp.json', '.codex', ...['settings.json', 'rules', 'agents', 'skills', 'commands', 'hooks'].map((f) => `.claude/${f}`));
 // Windows는 PATH보다 작업 폴더의 git.exe 를 먼저 실행하므로 프로젝트 폴더에서 부르지 않고 -C 로 지정한다.
 const git = (...args) => spawnSync('git', ['-C', join(HERE, '..'), '-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', ...args], { cwd: dirname(process.execPath), env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8', windowsHide: true });
 // settings.local.json 에 있어도 되는 항목. 나머지는 명령을 실행하거나(hooks·statusLine 등) 환경을 바꿀 수 있어 사람이 확인한다.
@@ -28,7 +28,9 @@ const LOCAL_KEYS = ['$schema', 'permissions', 'model', 'effortLevel', 'outputSty
 function changedGuarded() {
   const head = git('rev-parse', '--verify', '-q', 'HEAD');
   const noRepo = /not a git repository/.test(head.stderr ?? '') && !existsSync(join(HERE, '..', '.git'));
-  if (head.status === 1 || noRepo) return [];
+  // HEAD가 없는 브랜치를 가리켜도 1이므로, 커밋이 하나도 없는지까지 본다.
+  const all = git('rev-list', '--all', '--max-count=1');
+  if (noRepo || (head.status === 1 && all.status === 0 && !all.stdout.trim())) return [];
   // 무시 규칙(.gitignore 등)도 에이전트가 고칠 수 있으므로 적용하지 않는다.
   // ls-files -v: 'H'가 아닌 표시(skip-worktree·assume-unchanged)는 바뀐 내용을 diff에서 숨긴다.
   const flags = git('ls-files', '-v', '--', ...GUARDED);
@@ -60,7 +62,7 @@ if (changed.length) {
   process.exit(1);
 }
 const { ROOT, WIN, die, findDialog, hc, requireHerdr, run, statusOf, terminal, warn, which } = await import('./hc.mjs');
-const { AIS, DEFAULT_TEAM, ROLES, loadTeam } = await import('./team.mjs');
+const { AIS, DEFAULT_TEAM, ROLES, loadTeam, stateDir } = await import('./team.mjs');
 
 const PREFIX = prefixOf(ROOT);
 const APPS = { codex: 'codex', agy: 'antigravity', claude: 'claude-code' };
@@ -145,7 +147,7 @@ function commandOf({ role, ai, model, effort }) {
     if (modes.codex !== 'bypass' && !socket.startsWith('\\\\.\\pipe\\') && existsSync(dirname(socket))) args.push('--add-dir', dirname(socket));
     return [program, '--no-daemon', ...args, ...pick];
   }
-  if (modes.codex !== 'bypass') args.push('-c', `sandbox_workspace_write.writable_roots=[${JSON.stringify(join(homedir(), '.local', 'state', 'herdr-core'))}]`);
+  if (modes.codex !== 'bypass') args.push('-c', `sandbox_workspace_write.writable_roots=${JSON.stringify([join(homedir(), '.local', 'state', 'herdr-core'), ...(role === 'pm' ? [dirname(stateDir(ROOT))] : [])])}`);
   // Codex의 셸은 환경 변수를 물려받지 않으므로 자식 터미널 안에서 그 터미널의 주소를 설정으로 넣는다.
   // --no-daemon 은 hc 터미널 안에서 Codex를 유지하기 위해 필요하다.
   return ['/bin/sh', '-c', `exec "$0" --no-daemon "$@" \\

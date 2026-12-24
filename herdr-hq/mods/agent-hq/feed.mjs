@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { APPS, readSession } from './session.mjs';
-import { loadTeam } from './team.mjs';
+import { loadTeam, recordsDir } from './team.mjs';
 
 const SAFE_CWD = dirname(process.execPath); // Windows는 작업 폴더의 git.exe를 먼저 실행하므로 프로젝트 폴더에서 부르지 않는다
 
@@ -92,7 +92,8 @@ function readTeam(project) {
 
 function readTask(hc, id, checks) {
   const prefix = join(hc, 'tasks', id);
-  const scope = readJson(`${prefix}.scope.json`);
+  const record = join(recordsDir(dirname(hc)), id);   // 예약·검증 기록은 프로젝트 밖에 있다
+  const scope = readJson(`${record}.scope.json`);
   const isClaim = scope?.data.kind === 'claim';
   const body = readFile(`${prefix}.md`);
   const sent = isClaim ? scope : body;
@@ -100,8 +101,8 @@ function readTask(hc, id, checks) {
 
   const env = readFile(`${prefix}.env`);
   const report = readReport(join(hc, 'reports', `${id}.md`), id);
-  const verified = readClosure(`${prefix}.verified.json`, 'verified', 'note');
-  const released = readClosure(`${prefix}.released.json`, 'released', 'reason');
+  const verified = readClosure(`${record}.verified.json`, 'verified', 'note');
+  const released = readClosure(`${record}.released.json`, 'released', 'reason');
   const { evidence = null, ...closed } = released ?? verified ?? {};
   const text = body?.text ?? '';
   const header = text.split(/\r?\n/, 1)[0].match(/^\[hc-task\]\s+id=(\S+)\s+from=(\S+)/);
@@ -149,13 +150,15 @@ function readTasks(hc, limit) {
   const events = [];
   const ids = new Set();
   const checks = readChecks(hc);
-  try {
-    for (const name of readdirSync(join(hc, 'tasks')).sort()) {
-      const match = name.match(/^(.+?)(?:\.scope\.json|\.md)$/);
-      if (match) ids.add(match[1]);
+  for (const dir of new Set([join(hc, 'tasks'), recordsDir(dirname(hc))])) {
+    try {
+      for (const name of readdirSync(dir).sort()) {
+        const match = name.match(/^(.+?)(?:\.scope\.json|\.md)$/);
+        if (match) ids.add(match[1]);
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
     }
-  } catch (error) {
-    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
   }
   for (const id of ids) {
     const record = readTask(hc, id, checks);

@@ -21,7 +21,7 @@ function project(t, config = { quick: [OK], full: [OK] }, { git = false } = {}) 
   const configure = (c) => write('.hc/harness.json', JSON.stringify(c));
   if (config) configure(config);
   if (git) { write('.gitignore', 'dist/\n'); assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0); }
-  const env = { ...process.env, HC_SCOPE_ROOT: root };
+  const env = { ...process.env, HC_SCOPE_ROOT: root, HC_SCOPE_STATE: path.join(root, '.hc/tasks') };
   const run = (...args) => {
     const r = spawnSync(process.execPath, [SCOPE, ...args], { env, encoding: 'utf8' });
     return { code: r.status, out: r.stdout, err: r.stderr };

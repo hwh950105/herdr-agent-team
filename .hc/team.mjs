@@ -5,11 +5,25 @@
 //   node .hc/team.mjs set <항목> <값>  한 항목 수정. 항목: mode workers verification review roles.<역할>.<on|ai|model|effort>
 //                                     model·effort 값 default = CLI 기본값. ai를 바꾸면 그 역할의 model·effort는 기본값으로 돌아간다
 //   --root <폴더>                     다른 프로젝트에 적용
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export class Refuse extends Error { constructor(m, code = 6) { super(m); this.code = code; } }
+
+/** 예약·검증 기록(*.scope.json, *.verified.json, *.released.json)을 두는 프로젝트 밖 폴더. 프로젝트 안에 두면 에이전트가 고쳐 검사를 통과한 것처럼 꾸밀 수 있다.
+ *  shortcut: 폴더 이름이 프로젝트 경로에서 나오므로 프로젝트를 옮기면 옛 기록이 이어지지 않는다. 옮기는 일이 잦아지면 이름을 바꾸는 명령을 추가한다. */
+export function stateDir(root) {
+  if (process.env.HC_SCOPE_STATE) return resolve(process.env.HC_SCOPE_STATE);
+  const base = process.platform === 'win32' ? process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local') : process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
+  let real = resolve(root);
+  try { real = realpathSync.native(real); } catch { /* 없는 폴더 */ }
+  return join(base, 'hc-agents', `scope-${basename(real).replace(/[^A-Za-z0-9_-]/g, '_')}-${createHash('sha256').update(real).digest('hex').slice(0, 12)}`);
+}
+/** 기록을 읽을 폴더. 밖으로 옮기기 전(처음 쓰기 전)이면 옛 위치인 .hc/tasks. */
+export const recordsDir = (root) => { const dir = stateDir(root); return existsSync(dir) ? dir : join(root, '.hc', 'tasks'); };
 
 /** 역할 → 이름, 역할 프롬프트(.hc/prompts/<prompt>.md), 고를 수 있는 AI, 처음 값. pm은 사용자가 여는 터미널이라 끌 수 없다. */
 export const ROLES = {

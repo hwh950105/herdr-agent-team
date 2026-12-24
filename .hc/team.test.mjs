@@ -21,7 +21,7 @@ function project(t, team) {
   const configure = (v) => write('.hc/team.json', JSON.stringify(v));
   if (team) configure(team);
   const run = (...args) => {
-    const r = spawnSync(process.execPath, [SCOPE, ...args], { env: { ...process.env, HC_SCOPE_ROOT: root }, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [SCOPE, ...args], { env: { ...process.env, HC_SCOPE_ROOT: root, HC_SCOPE_STATE: path.join(root, '.hc/tasks') }, encoding: 'utf8' });
     return { code: r.status, out: r.stdout, err: r.stderr };
   };
   const start = (id, files, extra = '', ...args) => { write(`.hc/tasks/${id}.body`, `목표: x\n담당 파일: ${files}\n${extra}`); return run('start', id, 't9', path.join(root, `.hc/tasks/${id}.body`), ...args); };
@@ -151,7 +151,7 @@ test('터미널 이름에서 역할을 찾고, 비슷한 이름은 역할로 보
 test('Claude 팀원의 금지 목록은 위험한 명령과 설정을 바꾸는 모든 호출 형태에 걸리고, 읽기와 test는 막지 않는다', () => {
   for (const file of ['qa', 'dev']) {
   const { deny } = JSON.parse(fs.readFileSync(new URL(`./claude-${file}-settings.json`, import.meta.url), 'utf8')).permissions;
-  for (const rule of ['Bash(git push:*)', 'Bash(git commit:*)', 'Bash(rm:*)', 'Bash(hc kill:*)', 'Edit(.hc/*.mjs)', 'Edit(.claude/**)', 'Edit(~/.config/hc-agents/**)', 'Edit(.hc/docs/**)', 'Bash(hc keys:*)', 'Bash(git update-index:*)', 'Bash(git -* push*)', 'Bash(git -* commit*)', 'Bash(*task.* send *)', 'Bash(node .hc/up.mjs:*)']) assert.ok(deny.includes(rule), `${file} ${rule}`);
+  for (const rule of ['Bash(git push:*)', 'Bash(git commit:*)', 'Bash(rm:*)', 'Bash(hc kill:*)', 'Edit(.hc/*.mjs)', 'Edit(.claude/**)', 'Edit(~/.config/hc-agents/**)', 'Edit(.hc/docs/**)', 'Bash(hc keys:*)', 'Bash(git update-index:*)', 'Bash(git -* push *)', 'Bash(git -* commit *)', 'Bash(.hc/task.sh send:*)', 'Bash(node .hc/up.mjs:*)']) assert.ok(deny.includes(rule), `${file} ${rule}`);
   const rules = deny.filter((r) => /team/.test(r)).map((r) => r.match(/^(\w+)\((.*)\)$/));
   const denied = (tool, command) => rules.some(([, t, glob]) => t === tool &&
     new RegExp(`^${glob.split('*').map((s) => s.replace(/[.\\/]/g, '\\$&')).join('.*')}$`).test(command));

@@ -112,6 +112,7 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
 - 세션 기록에서는 모델명·숫자·시각만 꺼낸다. 대화 본문은 출력하지 않는다.
 - 프로젝트 폴더의 스크립트(`.hc/scope.mjs` 등)를 실행하지 않는다. Workspace를 여는 것만으로 그 프로젝트의 코드가 실행되지 않게 하기 위해서다.
 - Codex·agy는 프로세스 그룹이 열어 둔 기록 파일을 `lsof`로 찾는다. 둘 이상이면 미확인이다. Windows에는 `lsof`가 없어 항상 미확인이다.
+- `*.scope.json`·`*.verified.json`·`*.released.json`은 프로젝트 밖 기록 폴더(`team.mjs`의 `recordsDir`)에서 읽는다. 이 폴더는 감시하지 않으므로 예약·확정은 최대 30초 뒤에 보인다.
 - `tasks/*.body.txt`, `*.scope.json` 내용 중 baseline 등 큰 필드는 출력하지 않는다.
 
 ## 2. roles.json (역할 설정, 동적)

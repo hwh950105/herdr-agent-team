@@ -9,7 +9,7 @@ function fixture(state = 'idle') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-task-test-'));
   const dir = path.join(root, '.hc');
   fs.mkdirSync(path.join(dir, 'reports'), { recursive: true });
-  for (const f of ['task.sh', 'task.mjs', 'hc.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(dir, f));
+  for (const f of ['task.sh', 'task.mjs', 'hc.mjs', 'team.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(dir, f));
   for (const f of ['scope.mjs', 'prompts.mjs']) fs.writeFileSync(path.join(dir, f), '');
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-task-bin-'));   // 프로젝트 안의 hc는 실행하지 않는다
   fs.writeFileSync(path.join(bin, 'hc'), `#!/bin/bash
@@ -32,7 +32,7 @@ esac
   function run(args, extra = {}) {
     return spawnSync('/bin/bash', [path.join(dir, 'task.sh'), ...args], {
       input: '담당 파일: 없음\n', encoding: 'utf8',
-      env: { ...process.env, PATH: bin + ':' + process.env.PATH, HC_TERMINAL_ID: 't2',
+      env: { ...process.env, PATH: bin + ':' + process.env.PATH, HC_TERMINAL_ID: 't2', HC_SCOPE_STATE: path.join(dir, 'tasks'),
         MOCK_CALLS: calls, MOCK_STATE: state, MOCK_TURN: '7', ...extra },
     });
   }

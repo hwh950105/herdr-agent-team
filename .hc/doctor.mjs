@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planOf } from './harness.mjs';
-import { describeTeam, loadTeam } from './team.mjs';
+import { describeTeam, loadTeam, recordsDir } from './team.mjs';
 import { DEFAULT_ROOT, isProjectContextCustomized, validatePrompts } from './prompts.mjs';
 
 const STALE_MS = 30 * 60 * 1000; // 30분 이상 미결이면 장기 작업 경고
@@ -92,12 +92,13 @@ function checkConfigs(root) {
 function checkOpenTasks(root, now = Date.now()) {
   const tasksDir = join(root, '.hc', 'tasks');
   const reportsDir = join(root, '.hc', 'reports');
-  if (!existsSync(tasksDir)) {
+  const records = recordsDir(root);
+  if (!existsSync(tasksDir) && !existsSync(records)) {
     return { total: 0, open: [], unverifiedDone: [], stale: [] };
   }
 
   const ids = new Set();
-  for (const name of readdirSync(tasksDir)) {
+  for (const name of [tasksDir, records].flatMap((d) => existsSync(d) ? readdirSync(d) : [])) {
     if (name.includes('.tmp') || /\.[A-Za-z0-9]{6}$/.test(name)) continue;
     const m = name.match(/^(.+?)\.(?:scope\.json|env|md)$/);
     if (m) ids.add(m[1]);
@@ -108,13 +109,13 @@ function checkOpenTasks(root, now = Date.now()) {
   const stale = [];
 
   for (const id of [...ids].sort()) {
-    const verified = existsSync(join(tasksDir, `${id}.verified.json`));
-    const released = existsSync(join(tasksDir, `${id}.released.json`));
+    const verified = existsSync(join(records, `${id}.verified.json`));
+    const released = existsSync(join(records, `${id}.released.json`));
     if (verified || released) continue;
 
     const reportPath = join(reportsDir, `${id}.md`);
     const envPath = join(tasksDir, `${id}.env`);
-    const scopePath = join(tasksDir, `${id}.scope.json`);
+    const scopePath = join(records, `${id}.scope.json`);
     const mdPath = join(tasksDir, `${id}.md`);
 
     let sentMs = 0;

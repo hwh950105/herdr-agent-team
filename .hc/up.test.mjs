@@ -157,6 +157,8 @@ test('커밋된 내용과 다른 스크립트가 있으면 그것을 실행하�
   }
   fs.renameSync(path.join(f.root, '.git/HEAD'), path.join(f.root, '.git/HEAD.bak'));
   assert.match(f.up().stderr, /확인하지 못함/);
+  fs.writeFileSync(path.join(f.root, '.git/HEAD'), 'ref: refs/heads/none\n');
+  assert.match(f.up().stderr, /확인하지 못함/);
   fs.renameSync(path.join(f.root, '.git/HEAD.bak'), path.join(f.root, '.git/HEAD'));
   assert.ok(!fs.existsSync(path.join(f.root, 'terminals.json')));
   fs.appendFileSync(path.join(f.root, '.hc/team.mjs'), "\nimport('node:fs').then((fs) => fs.writeFileSync('" + f.root + "/ran', ''));");

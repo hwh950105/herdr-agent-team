@@ -75,7 +75,7 @@
 | `.hc/agy-settings.*.json`, `.hc/claude-*-settings.json` | Antigravity 세션 전용 허용 목록(기본은 보고용 통신만)과 Claude 풀스택·QA의 금지 목록 |
 | `.hc/task.mjs` (`task.sh`, `task.ps1`) | 작업 지시 보내기·기다리기·보고 확인. 보고 메시지가 빠져도 보고 파일로 완료를 판단하고, 누락이면 이어서 하라고 다시 보낸다 |
 | `.hc/prompts/` | 역할별 프롬프트(`pm`·`dev`·`qa`·`art`), 조사 모드(`investigator`), 프로젝트 설명 `project.md`. 작업 스크립트가 지시 맨 앞에 자기 파일을 먼저 읽으라는 줄을 붙인다 |
-| `.hc/tasks/` | 보낸 지시 원문과 대기 기록(git 제외) |
+| `.hc/tasks/` | 보낸 지시 원문과 대기 기록(git 제외). 예약·검증 기록은 프로젝트 밖 `~/.local/state/hc-agents/`(Windows `%LOCALAPPDATA%\hc-agents\`)에 둔다 |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Node 18+ 공통 소유 범위 예약·변경 검사·수정 지시 한도·verified 기록과 모의 테스트(외부 패키지 없음) |
 | `.hc/harness.mjs`, `.hc/harness.example.json` | 프로젝트 검사 명령 실행과 증거 판정. 예시를 `.hc/harness.json`으로 복사해 명령을 적으면 `verify`가 검사 증거를 요구한다 |
 | `.hc/team.json`, `.hc/team.mjs` | 팀 설정: 역할별 사용 여부·AI·모델·생각 깊이, 작업 방식(단독·자동·병렬), 동시 위임 수, 검증 수준, 독립 검토 |

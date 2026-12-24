@@ -18,7 +18,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Refuse, configText, judge, planOf, runChecks } from './harness.mjs';
-import { LEVELS, loadTeam, roleOf } from './team.mjs';
+import { LEVELS, loadTeam, recordsDir, roleOf, stateDir } from './team.mjs';
 
 const SAFE_CWD = path.dirname(process.execPath);   // Windows는 PATH보다 작업 폴더의 실행 파일을 먼저 찾으므로 프로젝트 폴더에서 git을 부르지 않는다
 
@@ -186,7 +186,7 @@ function sourceKey(rec, source) {
 }
 
 // ---------- 작업 기록 ----------
-const f = (id, ext) => path.join(TASKS, `${id}.${ext}`);
+const f = (id, ext) => path.join(ext.endsWith('.json') ? recordsDir(ROOT) : TASKS, `${id}.${ext}`);
 const validId = (id) => typeof id === 'string' && /^[A-Za-z0-9._-]+$/.test(id) && id !== '.' && id !== '..';
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const validDate = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value));
@@ -206,8 +206,18 @@ const readJson = (p, valid) => {
   } catch { /* 읽거나 해석할 수 없는 기록도 판정 불가다. */ }
   throw new Refuse(`판정 불가: 기록을 읽을 수 없거나 형식이 올바르지 않습니다: ${p}`, 8);
 };
-const writeJson = (p, o) => {
-  fs.mkdirSync(path.dirname(p), { recursive: true });
+/** 기록 폴더를 처음 만들 때 옛 위치(.hc/tasks)의 기록을 한 번만 옮겨 담는다(원본은 남는다). */
+function ensureState() {
+  const dir = stateDir(ROOT);
+  if (fs.existsSync(dir)) return;
+  const tmp = `${dir}.${process.pid}.tmp`;
+  fs.mkdirSync(tmp, { recursive: true, mode: 0o700 });
+  for (const n of fs.existsSync(TASKS) ? fs.readdirSync(TASKS) : []) if (/\.(scope|verified|released)\.json$/.test(n)) fs.copyFileSync(path.join(TASKS, n), path.join(tmp, n));
+  fs.renameSync(tmp, dir);
+}
+const writeJson = (id, ext, o) => {
+  ensureState();
+  const p = f(id, ext);
   const tmp = `${p}.${process.pid}.${crypto.randomUUID()}.tmp`;
   const fd = fs.openSync(tmp, 'wx');
   try {
@@ -257,7 +267,8 @@ function recordState(rec, { verified, released }) {
 }
 function allRecords() {
   let names = [];
-  if (fs.existsSync(TASKS)) names = fs.readdirSync(TASKS);
+  const dir = recordsDir(ROOT);
+  if (fs.existsSync(dir)) names = fs.readdirSync(dir);
   return names.filter((n) => n.endsWith('.scope.json')).map((n) => load(n.slice(0, -'.scope.json'.length))).filter(Boolean)
     .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
 }
@@ -324,7 +335,7 @@ function reserve({ id, target, name, body, fixOf, kind }) {
     err(`경고: ${id} 에 '담당 파일:' 줄이 없어 소유 검사 미적용. 형식: "담당 파일: src/a.js, test/" (괄호 설명 가능)`);
   }
   if (existing) return { root: existing.root, attempt: existing.attempt, mode };
-  writeJson(f(id, 'scope.json'), { id, target, kind: kind || 'task', root, fixOf: fixOf || null, attempt, mode, level, scope, baseline: scan(), startedAt: new Date().toISOString() });
+  writeJson(id, 'scope.json', { id, target, kind: kind || 'task', root, fixOf: fixOf || null, attempt, mode, level, scope, baseline: scan(), startedAt: new Date().toISOString() });
   return { root, attempt, mode };
 }
 
@@ -429,7 +440,7 @@ async function cmdVerify(id, note, manual) {
     }
   }
   const hashes = ownedSnapshot(rec, classified.now);
-  writeJson(f(id, 'verified.json'), { at: new Date().toISOString(), note: note || '', scopeChecked: true, ...(evidence && { evidence }), hashes });
+  writeJson(id, 'verified.json', { at: new Date().toISOString(), note: note || '', scopeChecked: true, ...(evidence && { evidence }), hashes });
   const unstable = Object.keys(hashes).filter((k) => isUnstable(hashes[k]));
   out(`verified: ${id}${evidence ? ` [${evidence.status}]` : ' [검사 없음: .hc/harness.json 이 없어 증거를 확인하지 않았습니다]'}${unstable.length ? ` (경고: 계속 바뀌던 파일 ${unstable.join(', ')} 은 내용 해시가 없어 status 에서 항상 변경됨으로 표시)` : ''}`);
   return 0;
@@ -447,7 +458,7 @@ function cmdSettle(id) {
     out(`예약 유지: ${id} 는 읽기 전용인데 그동안 범위 밖 파일이 바뀌었습니다. check ${id} 로 확인하고 release 로 닫으세요.`);
     return 0;
   }
-  writeJson(f(id, 'released.json'), { at: new Date().toISOString(), reason: '읽기 전용 작업 완료(자동)', hashes: ownedSnapshot(rec, classified.now) });
+  writeJson(id, 'released.json', { at: new Date().toISOString(), reason: '읽기 전용 작업 완료(자동)', hashes: ownedSnapshot(rec, classified.now) });
   out(`예약 닫음: ${id} (읽기 전용, 바뀐 파일 없음)`);
   return 0;
 }
@@ -515,7 +526,7 @@ function main(argv) {
       if (rec.fixOf && !isDone(rec.fixOf)) {
         const old = load(rec.fixOf);
         if (!old) throw new Refuse(`이전 예약 기록이 없습니다: ${rec.fixOf}`, 8);
-        writeJson(f(rec.fixOf, 'released.json'), { at: new Date().toISOString(), reason: `superseded by ${rec.id}`, hashes: ownedSnapshot(old, scan()) });
+        writeJson(rec.fixOf, 'released.json', { at: new Date().toISOString(), reason: `superseded by ${rec.id}`, hashes: ownedSnapshot(old, scan()) });
       }
       return 0;
     }
@@ -537,7 +548,7 @@ function main(argv) {
       const rec = load(a[0]);
       if (!rec) throw new Refuse(`예약 기록이 없습니다: ${a[0]}`, 1);
       if (isDone(rec.id)) throw new Refuse(`${rec.id} 는 이미 끝난 예약입니다.`);
-      writeJson(f(a[0], 'released.json'), { at: new Date().toISOString(), reason: a.slice(1).join(' '), hashes: ownedSnapshot(rec, scan()) });
+      writeJson(a[0], 'released.json', { at: new Date().toISOString(), reason: a.slice(1).join(' '), hashes: ownedSnapshot(rec, scan()) });
       out(`해제: ${a[0]}`);
       if (!isReadOnly(rec) && reportStatus(rec.id) === 'done') out(`참고: release 는 검증 기록을 남기지 않습니다. 결과를 받아들일 때는 verify <작업ID> 를 쓰세요(검사 실행부터 기록까지 한 번에 합니다).`);
       return 0;
