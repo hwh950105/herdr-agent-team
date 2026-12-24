@@ -109,7 +109,7 @@ export function settingsView(model, { theme, catalog, limits, edit, onSet, onMen
     const efforts = ai.models.find((m) => m.id === set.model)?.efforts ?? ai.efforts;
     const running = member && member.state !== "OFFLINE";
     const why = running && !set.on && role !== "art" ? "사용을 껐지만 아직 실행 중" : restartReason(member, set, catalog.ais);
-    const status = why ? [`${why}. ${role === "pm" ? "PM은 직접 닫고 다시 열어야" : "적용을 누르면"} 바뀝니다.`, "#F59E0B"]
+    const status = why ? [`${why}. ${role === "pm" ? "PM은 직접 닫고 다시 열어야" : "적용을 누르면"} 바뀝니다.${role !== "pm" && member?.model?.mismatch ? " 봇 안에서 직접 바꾼 모델이면 그 봇을 닫고 다시 띄우세요." : ""}`, "#F59E0B"]
       : running ? [`실행 중 · ${modelText(member.model)}`, muted] : [ROLE_NOTE[role] ?? "", muted];
     return v_flex().w_full().py(9).gap(5).border_t(1).border_color(tc(theme, "border", "#28304A"))
       .child(h_flex().w_full().gap(10).items_center()

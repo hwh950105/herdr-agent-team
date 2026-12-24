@@ -32,6 +32,11 @@ test('적용: 설정 파일만 커밋하고 hook은 실행하지 않으며, 기�
   const evil = path.join(root, 'hooks/pre-commit');
   for (const [k, v] of [['filter.x.clean', evil], ['filter.x.process', evil], ['commit.gpgSign', 'true'], ['gpg.program', evil]]) git('config', k, v);
   write('.git/info/attributes', '.hc/* filter=x\n');
+  fs.writeFileSync(path.join(root, '.git/index.lock'), ''); // 다른 git이 목록을 쓰는 중이면 커밋도 하지 않아야 다시 누를 수 있다
+  const locked = apply();
+  assert.equal(locked.status, 1); assert.match(locked.stderr, /커밋하지 못했습니다/);
+  assert.equal(git('log', '--oneline').trim().split('\n').length, 1);
+  fs.rmSync(path.join(root, '.git/index.lock'));
   const only = apply();
   assert.equal(only.status, 0, only.stderr); assert.match(only.stdout, /커밋했습니다/); assert.match(only.stdout, /PM이 열려 있지 않아/);
   assert.equal(git('show', '--name-only', '--format=').trim(), '.hc/team.json');

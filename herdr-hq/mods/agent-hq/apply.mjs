@@ -62,8 +62,9 @@ if (saved.status !== 0 || saved.stdout.replaceAll('\r\n', '\n') !== settings) {
   plain(index, 'read-tree', head);
   plain(index, 'update-index', '--add', '--cacheinfo', entry);
   const commit = plain({}, 'commit-tree', plain(index, 'write-tree'), '-p', head, '-m', '에이전트 팀 설정 변경');
-  plain({}, 'update-ref', '-m', 'commit: 에이전트 팀 설정 변경', 'HEAD', commit, head);   // 그 사이 다른 커밋이 생겼으면 실패한다
+  // 사용자의 스테이징 목록을 먼저 맞춘다. 커밋한 뒤에 실패하면 옛 설정이 남아 다음 커밋이 설정을 되돌린다.
   plain({}, 'update-index', '--add', '--cacheinfo', entry);
+  plain({}, 'update-ref', '-m', 'commit: 에이전트 팀 설정 변경', 'HEAD', commit, head);   // 그 사이 다른 커밋이 생겼으면 실패한다
   console.log(`설정을 커밋했습니다(${plain({}, 'rev-parse', '--abbrev-ref', 'HEAD')}).`);
 }
 if (!pm) { console.log('PM이 열려 있지 않아 봇은 건드리지 않았습니다.'); process.exit(0); }

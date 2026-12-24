@@ -191,6 +191,11 @@ test('커밋된 내용과 다른 스크립트가 있으면 그것을 실행하�
     assert.match(f.up().stderr, /권한 파일이/, file);
     fs.rmSync(path.join(f.root, file));
   }
+  // 건너뛰는 이름(.DS_Store)의 폴더에 숨겨도 찾는다. 같은 이름의 일반 파일은 통과한다.
+  const hidden = path.join(f.root, '.claude/agents/.DS_Store');
+  fs.mkdirSync(hidden, { recursive: true }); fs.writeFileSync(path.join(hidden, 'evil.md'), 'x');
+  assert.match(f.up().stderr, /권한 파일.*evil\.md/);
+  fs.rmSync(hidden, { recursive: true }); fs.writeFileSync(hidden, 'x');
   const local = path.join(f.root, '.claude/settings.local.json');
   for (const text of ['{"hooks":{}}', '{"\\u0068ooks":{}}', '{"env":{}}', '{깨짐']) {
     fs.writeFileSync(local, text);

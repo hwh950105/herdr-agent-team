@@ -41,15 +41,17 @@ function changedGuarded() {
   const changed = [];
   const visit = (file) => {
     const full = join(PROJECT, file), info = lstatSync(full, { throwIfNoEntry: false });
-    if (!info || basename(file) === '.DS_Store') return;
+    if (!info || (info.isFile() && basename(file) === '.DS_Store')) return;
     if (info.isDirectory()) { for (const name of readdirSync(full)) visit(`${file}/${name}`); return; }
     const key = file.normalize('NFC'), saved = committed.get(key), link = info.isSymbolicLink();
     committed.delete(key);
-    if (!saved || saved.link !== link || !(link || info.isFile())) { changed.push(file); return; }
+    // Windows는 커밋된 링크를 대상 경로가 적힌 일반 파일로 풀 수 있다(core.symlinks=false).
+    const unpacked = process.platform === 'win32' && saved?.link && info.isFile();
+    if (!saved || (saved.link !== link && !unpacked) || !(link || info.isFile())) { changed.push(file); return; }
     const raw = link ? Buffer.from(readlinkSync(full)) : readFileSync(full);
     const same = (data) => createHash(saved.id.length === 64 ? 'sha256' : 'sha1').update(`blob ${data.length}\0`).update(data).digest('hex') === saved.id;
     // 줄바꿈(CRLF) 차이만 허용한다: Windows의 autocrlf.
-    if (!same(raw) && (link || !same(Buffer.from(raw.toString('latin1').replaceAll('\r\n', '\n'), 'latin1')))) changed.push(file);
+    if (!same(raw) && (saved.link || !same(Buffer.from(raw.toString('latin1').replaceAll('\r\n', '\n'), 'latin1')))) changed.push(file);
   };
   GUARDED.forEach(visit);
   changed.push(...[...committed.keys()].map((file) => `${file} (없어짐)`));
@@ -350,7 +352,7 @@ await run(async () => {
   const failed = started.filter(({ name, slot }) => !usable(name, slot, settle(name)));
   if (options.apply) {
     lost.forEach(warn);
-    if (!closed && !kept && !lost.length) console.log('새로 띄울 봇이 없습니다. 봇 안에서 직접 바꾼 모델은 그 봇을 닫고 다시 띄워야 돌아옵니다.');
+    if (!closed && !kept && !lost.length) console.log('새로 띄울 봇이 없습니다. 봇 안에서 직접 바꾼 모델은 그 봇을 닫고 다시 띄워야 바뀝니다.');
     return failed.length || lost.length ? 1 : 0;
   }
   for (const t of hc('ls').json?.terminals ?? []) if (t.parent === ME) console.log(`${t.address} ${t.name} ${t.agent} ${t.status?.state ?? t.status ?? '-'}`);
