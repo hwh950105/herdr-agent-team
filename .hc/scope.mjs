@@ -3,15 +3,19 @@
 //   start   <작업ID> <대상> <지시문파일> [--fix-of <이전ID>]   보내기 직전: 범위 겹침·수정 횟수 검사, 기준선 저장
 //   claim   <작업ID> <경로>...                                Claude가 직접 고칠 파일을 예약(보내지 않음)
 //   check   <작업ID>                                          기준선 이후 바뀐 파일을 범위별로 분류
-//   verify  <작업ID> [메모]                                   check 통과 + 보고 done 이면 verified 기록
+//   test    [<작업ID>] [--full]                               .hc/harness.json 의 검사 실행·기록. 작업ID가 없으면 통합 검사
+//   verify  <작업ID> [메모]                                   check 통과 + 보고 done + 검사 증거가 있으면 verified 기록
+//   verify  <작업ID> --manual <사유>                          검사로 증명할 수 없는 작업(문서·이미지·읽기 전용)의 확정
 //   release <작업ID> <사유>                                   검증 없이 예약 해제(포기·재할당 등)
 //   status                                                    모든 작업의 상태 표
-// 종료 코드: 0 정상 / 1 사용법·오류 / 6 거부(범위 겹침·수정 한도·상태) / 7 범위 밖 변경 / 8 범위 해석 불가로 판정 불가
+// 종료 코드: 0 정상 / 1 사용법·오류 / 6 거부(범위 겹침·수정 한도·상태) / 7 범위 밖 변경 / 8 범위 해석 불가로 판정 불가 / 9 검사 증거 부족
 // 한계: 공유 폴더라 '누가' 바꿨는지는 알 수 없다. 진행 중인 어떤 작업의 범위에도 없는 변경만 위반으로 본다.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { Refuse, configText, judge, planOf, runChecks } from './harness.mjs';
 
 export const MAX_FIX = 3;
 const ROOT = process.env.HC_SCOPE_ROOT
@@ -21,14 +25,13 @@ const TASKS = path.join(ROOT, '.hc', 'tasks');
 const REPORTS = path.join(ROOT, '.hc', 'reports');
 // 프로토콜이 쓰는 공유 산출물과 대형 폴더만 뺀다(.hc 전체를 빼지 않는다: 스크립트·문서 변경은 감시).
 // .omx/ 는 Codex 플러그인(oh-my-codex)이 차례마다 쓰는 상태 폴더라 범위 밖 변경으로 오탐된다.
-const SKIP_PREFIX = ['.hc/tasks/', '.hc/reports/', '.hc/qa/', '.hc/art/', '.omx/'];
+const SKIP_PREFIX = ['.hc/tasks/', '.hc/reports/', '.hc/qa/', '.hc/art/', '.hc/results.jsonl/', '.omx/'];
 // 의존성·바이트코드·도구 캐시 폴더는 이름으로 뺀다(어느 깊이든). 테스트 한 번에 수십~수천 개가 생겨 범위 검사를 막는다.
 // .venv 안을 고치는 변경도 node_modules처럼 감시하지 않으므로 의존성 변경은 지시문과 실제 파일로 확인한다.
 const SKIP_NAME = new Set(['.git', 'node_modules', '.venv', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache']);
 
 const out = (s = '') => process.stdout.write(s + '\n');
 const err = (s) => process.stderr.write(s + '\n');
-class Refuse extends Error { constructor(m, code = 6) { super(m); this.code = code; } }
 
 // ---------- 경로 ----------
 const norm = (p) => p.normalize('NFC').toLowerCase();   // 대소문자만 다른 범위는 보수적으로 같은 것으로 본다
@@ -132,6 +135,22 @@ export function scan(root = ROOT) {
   };
   walk(root, '');
   return snap;
+}
+
+// ---------- 검사 증거 ----------
+// git이 무시하는 파일(빌드 산출물 등)은 검사 도중 바뀌는 것이 정상이라 소스 식별값에서 뺀다. git 저장소가 아니면 빼지 않는다.
+function sourceOf(now) {
+  const files = Object.keys(now);
+  const r = spawnSync('git', ['check-ignore', '-z', '--stdin'], { cwd: ROOT, input: files.join('\0'), encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
+  const ignored = new Set(r.status === 0 ? r.stdout.split('\0') : []);
+  return Object.fromEntries(files.filter((k) => !ignored.has(k)).map((k) => [k, now[k]]));
+}
+// 공유 폴더라 작업 판정은 그 작업의 담당 파일만 본다(다른 작업의 변경으로 무효가 되지 않게).
+// 통합 검사와 담당 파일이 없는 작업은 프로젝트 전체를 본다.
+function sourceKey(rec, source) {
+  const files = Object.keys(source).filter((k) => !rec?.scope.entries.length || covers(rec.scope.entries, k)).sort();
+  if (files.some((k) => isUnstable(source[k]))) return null;
+  return crypto.createHash('sha256').update(JSON.stringify([configText(ROOT), files.map((k) => [k, source[k]])])).digest('hex');
 }
 
 // ---------- 작업 기록 ----------
@@ -305,7 +324,23 @@ function cmdCheck(id, { quiet, classified } = {}) {
   return code;
 }
 
-function cmdVerify(id, note) {
+async function cmdTest(id, full) {
+  const rec = id === null ? null : load(id);
+  if (id !== null && !rec) throw new Refuse(`예약 기록이 없습니다: ${id}`, 1);
+  planOf(ROOT, full);   // 설정 오류는 파일을 읽기 전에 알린다
+  const seen = [];
+  const { status } = await runChecks(ROOT, { id, full, keyOf: () => { seen.push(sourceOf(scan())); return sourceKey(rec, seen.at(-1)); } });
+  const [before, after] = seen;
+  const result = judge(ROOT, id, sourceKey(rec, after)).status;
+  out(`검사 결과: ${id ?? '통합'} ${result}`);
+  if (result === 'NOT_VERIFIED') {
+    const moved = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => !same(hashAt(before, k), hashAt(after, k)));
+    err(`검사 도중 소스가 바뀌었거나 기록이 온전하지 않아 통과로 보지 않습니다.${moved.length ? ` 바뀐 파일: ${moved.slice(0, 5).join(', ')}${moved.length > 5 ? ` 외 ${moved.length - 5}개` : ''}` : ''}`);
+  }
+  return { fail: 1, timeout: 124, cancelled: 130 }[status] ?? (['PASS', 'PARTIAL'].includes(result) ? 0 : 9);
+}
+
+function cmdVerify(id, note, manual) {
   const rec = load(id);
   if (!rec) throw new Refuse(`예약 기록이 없습니다: ${id}`, 1);
   const st = stateOf(rec);
@@ -314,10 +349,16 @@ function cmdVerify(id, note) {
   const classified = classify(id);
   const code = cmdCheck(id, { classified });
   if (code !== 0) throw new Refuse(`범위 검사가 통과하지 않아 verified 로 기록하지 않습니다.`, code);
+  let evidence = null;   // harness.json 이 없는 프로젝트는 증거를 요구하지 않는다
+  if (manual) evidence = { status: 'MANUAL', run: null };
+  else if (configText(ROOT) !== null) {
+    evidence = judge(ROOT, id, sourceKey(rec, sourceOf(classified.now)));
+    if (!['PASS', 'PARTIAL'].includes(evidence.status)) throw new Refuse(`검사 증거가 부족해 verified 로 기록하지 않습니다(${evidence.status}). test ${id} 로 검사를 실행하세요. 검사로 증명할 수 없는 작업이면 verify ${id} --manual "<확인한 내용>"`, 9);
+  }
   const hashes = ownedSnapshot(rec, classified.now);
-  writeJson(f(id, 'verified.json'), { at: new Date().toISOString(), note: note || '', scopeChecked: code === 0, hashes });
+  writeJson(f(id, 'verified.json'), { at: new Date().toISOString(), note: note || '', scopeChecked: code === 0, ...(evidence && { evidence }), hashes });
   const unstable = Object.keys(hashes).filter((k) => isUnstable(hashes[k]));
-  out(`verified: ${id}${unstable.length ? ` (경고: 계속 바뀌던 파일 ${unstable.join(', ')} 은 내용 해시가 없어 status 에서 항상 변경됨으로 표시)` : ''}`);
+  out(`verified: ${id}${evidence ? ` [${evidence.status}]` : ''}${unstable.length ? ` (경고: 계속 바뀌던 파일 ${unstable.join(', ')} 은 내용 해시가 없어 status 에서 항상 변경됨으로 표시)` : ''}`);
   return 0;
 }
 
@@ -325,7 +366,8 @@ function cmdStatus() {
   const recs = allRecords().map((r) => ({ r, endings: readEndings(r.id) }));
   if (!recs.length) { out('예약 기록 없음'); return 0; }
   const now = scan();
-  out('작업ID\t대상\t상태\t수정\t범위');
+  const source = configText(ROOT) === null ? null : sourceOf(now);
+  out(`작업ID\t대상\t상태\t수정\t범위${source ? '\t검사' : ''}`);
   for (const { r, endings } of recs) {
     let st = recordState(r, endings);
     if (st === 'verified') {
@@ -336,15 +378,18 @@ function cmdStatus() {
     }
     const fix = r.attempt ? `${r.attempt}/${MAX_FIX} ←${r.fixOf}` : '-';
     const sc = r.scope.status === 'applied' ? r.scope.entries.map((e) => e.p + (e.dir ? '/' : '')).join(', ') || '(없음)' : '미적용';
-    out(`${r.id}\t${r.target}\t${st}\t${fix}\t${sc}`);
+    const ended = endings.verified || endings.released;
+    const proof = !source ? '' : `\t${ended ? endings.verified?.evidence?.status ?? '-' : judge(ROOT, r.id, sourceKey(r, source)).status}`;
+    out(`${r.id}\t${r.target}\t${st}\t${fix}\t${sc}${proof}`);
   }
+  if (source) out(`통합 검사: ${judge(ROOT, null, sourceKey(null, source)).status}`);
   return 0;
 }
 
 // ---------- CLI ----------
 function main(argv) {
   const [cmd, ...a] = argv;
-  if (cmd && cmd !== 'status') {
+  if (cmd && cmd !== 'status' && cmd !== 'test') {
     if (!validId(a[0])) throw new Refuse('작업ID는 영문·숫자·._- 조합이어야 합니다.', 1);
     const fixIndex = a.indexOf('--fix-of');
     if (fixIndex >= 0 && !validId(a[fixIndex + 1])) throw new Refuse('--fix-of 작업ID가 올바르지 않습니다.', 1);
@@ -382,7 +427,18 @@ function main(argv) {
       return 0;
     }
     case 'check': need(1, 'check <작업ID>'); return cmdCheck(a[0]);
-    case 'verify': need(1, 'verify <작업ID> [메모]'); return cmdVerify(a[0], a.slice(1).join(' '));
+    case 'test': {
+      const ids = a.filter((x) => x !== '--full');
+      if (ids.length > 1 || (ids.length && (!validId(ids[0]) || ids[0].startsWith('-')))) throw new Refuse('사용법: scope.mjs test [<작업ID>] [--full]', 1);
+      return cmdTest(ids[0] ?? null, a.includes('--full'));
+    }
+    case 'verify': {
+      need(1, 'verify <작업ID> [메모] | verify <작업ID> --manual <사유>');
+      const manual = a[1] === '--manual';
+      const note = a.slice(manual ? 2 : 1).join(' ').trim();
+      if (manual && !note) throw new Refuse('--manual 에는 확인한 내용을 적어야 합니다.', 1);
+      return cmdVerify(a[0], note, manual);
+    }
     case 'release': {
       need(2, 'release <작업ID> <사유>');
       const rec = load(a[0]);
@@ -393,11 +449,11 @@ function main(argv) {
       return 0;
     }
     case 'status': return cmdStatus();
-    default: throw new Refuse('사용법: scope.mjs start|claim|check|verify|release|status ...', 1);
+    default: throw new Refuse('사용법: scope.mjs start|claim|test|check|verify|release|status ...', 1);
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { process.exitCode = main(process.argv.slice(2)); }
+  try { process.exitCode = await main(process.argv.slice(2)); }
   catch (e) { err(e instanceof Refuse ? e.message : `오류: ${e.stack || e}`); process.exitCode = e instanceof Refuse ? e.code : 1; }
 }

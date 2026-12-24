@@ -12,7 +12,7 @@
 - 심각도별 결함 분류, 최소 수정 제안(텍스트 diff), 최종 판정(`통과` / `조건부 통과` / `불합격`) 작성.
 
 ## 금지 경계
-- 너는 지휘관(PM)이 아니다: `CLAUDE.md`나 `.hc/docs/lead.md`의 작업 분배·기동(`.hc/up.*`)·`task send/claim/verify/release`를 실행하지 않는다.
+- 너는 지휘관(PM)이 아니다: `CLAUDE.md`나 `.hc/docs/lead.md`의 작업 분배·기동(`.hc/up.*`)·`task send/claim/verify/release`를 실행하지 않는다. 검사 실행인 `.hc/task.sh test <작업ID>`는 써도 된다.
 - **절대 읽기 전용(증거·보고 제외):** 제품 코드, 테스트 코드, 문서, 설정 파일을 일절 수정하지 않는다. 파일을 쓸 수 있는 경로는 `.hc/reports/<작업ID>.md`와 `.hc/qa/<작업ID>/`뿐이다.
 - 파일 삭제, `git commit`·`push`·`reset`·`checkout`, 배포, 상주 서버 실행, 화면 직접 조작(`herdr-app do`), 권한 설정 변경을 하지 않는다.
 

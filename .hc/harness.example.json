@@ -1,0 +1,5 @@
+{
+  "requires": ["package.json", "node_modules"],
+  "quick": [["npm", "run", "typecheck"], ["npm", "test"]],
+  "full": [["npm", "run", "build"]]
+}

@@ -206,7 +206,7 @@ check_terminal() {
 
 # 권한 파일이 커밋된 내용과 다르면 띄우지 않는다(up.ps1과 같은 규칙). git 저장소가 아니면 검사하지 않는다.
 if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --verify -q HEAD >/dev/null 2>&1; then
-  PERM_FILES=".hc/claude-qa-settings.json .hc/agy-settings.mac.json .hc/agy-settings.win.json .claude/agents .claude/skills"
+  PERM_FILES=".hc/claude-qa-settings.json .hc/agy-settings.mac.json .hc/agy-settings.win.json .hc/harness.json .hc/harness.mjs .hc/scope.mjs .claude/agents .claude/skills"
   # shellcheck disable=SC2086
   CHANGED=$({ git -C "$ROOT" diff --name-only HEAD -- $PERM_FILES; git -C "$ROOT" ls-files --others --exclude-standard -- $PERM_FILES; } 2>/dev/null | tr '\n' ' ')
   if [ -n "${CHANGED// /}" ]; then

@@ -64,6 +64,7 @@ Both use the same Herdr app and `hc` commands; the message format (`[hc-task]` /
 | `.hc/roles/` | Per-bot guidelines (`codex.md`, `agy.md`, `art-codex.md`, `art-agy.md`); the task scripts tell each bot to read its own file first. Shared rules stay in `AGENTS.md` |
 | `.hc/tasks/` | Sent task texts and wait state (git-ignored) |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Shared Node 18+ ownership reservations, change checks, retry limits, verified records and mock tests; no external packages |
+| `.hc/harness.mjs`, `.hc/harness.example.json` | Runs the project's check commands and judges the evidence. Copy the example to `.hc/harness.json` and `verify` requires a passing run |
 | `.hc/task.test.mjs` | Regression tests for the macOS `task.sh` send/wait/report checks and agy log summary, using a mock `hc` |
 | `.hc/local.env` | Local-only settings (git-ignored). `CODEX_MODE=bypass` runs Codex without its sandbox |
 | `.hc/reports/`, `.hc/qa/` | Agent reports and browser evidence (git-ignored) |
@@ -178,7 +179,7 @@ Keep API keys, authentication files, `.env`, browser profiles and sensitive logs
 
 ## Task dispatch and verification
 
-Small tasks can be handled by the lead alone; independent write ranges can run in parallel. With Node 18+, the task scripts reserve and compare write ranges before dispatch. `wait` means a report arrived; after reviewing files and tests, the lead uses `check` and `verify`. Corrections use `--fix-of` with at most three follow-ups per task family. See the [dispatch procedure](.hc/docs/lead.md) for path syntax and limitations. One lead must issue reservations sequentially: the shared-folder checker cannot identify who made a change or safely arbitrate concurrent reservation calls.
+Small tasks can be handled by the lead alone; independent write ranges can run in parallel. With Node 18+, the task scripts reserve and compare write ranges before dispatch. `wait` means a report arrived; after reviewing files, the lead uses `check`, `test` (runs the commands in `.hc/harness.json`) and `verify`. Corrections use `--fix-of` with at most three follow-ups per task family. See the [dispatch procedure](.hc/docs/lead.md) for path syntax and limitations. One lead must issue reservations sequentially: the shared-folder checker cannot identify who made a change or safely arbitrate concurrent reservation calls.
 
 ## Template direction
 

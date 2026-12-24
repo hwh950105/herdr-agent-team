@@ -8,7 +8,7 @@
 # send·nudge 종료 코드: 0 보냄(차례 시작 확인) / 5 제출 여부 확인 필요 / 1 오류
 #                      6 보내지 않음(담당 파일 범위 겹침, --fix-of 수정 한도 3회 초과 등)
 #   task.sh send <대상> <작업ID> --fix-of <이전ID> < 본문   같은 문제의 수정 재지시. 계열별 최대 3회(scope.mjs)
-#   task.sh check|verify|release|claim|status ...           범위 검사·verified 기록 (.hc/scope.mjs, lead.md 3절)
+#   task.sh test|check|verify|release|claim|status ...      검사 실행·범위 검사·verified 기록 (.hc/scope.mjs, lead.md 3절)
 #   task.sh prompts [list|validate|show <역할>]             에이전트별 프롬프트 목록·검증·미리보기 (.hc/prompts.mjs)
 #   task.sh doctor [--json]                                 에이전트 팀 종합 헬스체크 (.hc/doctor.mjs)
 # 보고 메시지(hc send)는 빠질 수 있으므로 완료 판단은 보고 파일(.hc/reports/<작업ID>.md)로 한다.
@@ -312,9 +312,9 @@ case "${1:-}" in
   send) shift; cmd_send "$@" ;;
   wait) shift; cmd_wait "$@" ;;
   nudge) shift; cmd_nudge "$@" ;;
-  check|verify|release|claim|status)
+  test|check|verify|release|claim|status)
     # 범위 검사·검증 기록은 scope.mjs 하나가 맡는다(Windows task.ps1 과 같은 구현).
     command -v node >/dev/null || die "node 가 필요합니다"
     exec node "$ROOT/.hc/scope.mjs" "$@" ;;
-  *) die "사용법: task.sh send <대상> <작업ID> [--fix-of <이전ID>] < 본문 | wait <작업ID> [초] | nudge <작업ID> | check|verify|release|claim|status ... | prompts [list|validate|show <역할>] | doctor [--json]" ;;
+  *) die "사용법: task.sh send <대상> <작업ID> [--fix-of <이전ID>] < 본문 | wait <작업ID> [초] | nudge <작업ID> | test|check|verify|release|claim|status ... | prompts [list|validate|show <역할>] | doctor [--json]" ;;
 esac

@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { planOf } from './harness.mjs';
 import { DEFAULT_ROOT, isProjectContextCustomized, listPrompts, validatePrompts } from './prompts.mjs';
 
 const STALE_MS = 30 * 60 * 1000; // 30분 이상 미결이면 장기 작업 경고
@@ -82,6 +83,13 @@ function checkConfigs(root) {
     } catch (err) {
       errors.push(`${rel}: JSON 파싱 실패 (${err.message})`);
     }
+  }
+
+  // 3) 검사 명령: 없으면 verify가 증거를 요구하지 않는다
+  if (!existsSync(join(root, '.hc', 'harness.json'))) {
+    warnings.push('검사 명령 없음: .hc/harness.json 이 없어 verify 가 검사 증거를 확인하지 않습니다 (.hc/harness.example.json 참고)');
+  } else {
+    try { planOf(root, false); } catch (err) { errors.push(err.message); }
   }
 
   return { ok: errors.length === 0, errors, warnings };

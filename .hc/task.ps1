@@ -8,7 +8,7 @@
 # send·nudge 종료 코드: 0 보냄(차례 시작 확인) / 5 미제출(Enter를 2번 더 눌러도 차례가 시작되지 않음) / 1 오류
 #                      6 보내지 않음(담당 파일 범위 겹침, --fix-of 수정 한도 3회 초과 등)
 #   task.ps1 send ... --fix-of <이전ID>   같은 문제의 수정 재지시. 계열별 최대 3회(scope.mjs)
-#   task.ps1 check|verify|release|claim|status ...   범위 검사·verified 기록 (.hc\scope.mjs, lead.md 3절)
+#   task.ps1 test|check|verify|release|claim|status ...   검사 실행·범위 검사·verified 기록 (.hc\scope.mjs, lead.md 3절)
 #   task.ps1 prompts [list|validate|show <역할>]     에이전트별 프롬프트 목록·검증·미리보기 (.hc\prompts.mjs)
 #   task.ps1 doctor [--json]                         에이전트 팀 종합 헬스체크 (.hc\doctor.mjs)
 # 보고 메시지(hc send)는 빠질 수 있으므로 완료 판단은 보고 파일(.hc\reports\<작업ID>.md)로 한다.
@@ -314,7 +314,7 @@ switch ($Cmd) {
     Write-Output "다시 보냄($($N + 1)/2): $T id=$Id. 기다리기: task.ps1 wait $Id"
     exit 0
   }
-  { $_ -in 'check', 'verify', 'release', 'claim', 'status' } {
+  { $_ -in 'test', 'check', 'verify', 'release', 'claim', 'status' } {
     # 범위 검사·검증 기록은 scope.mjs 하나가 맡는다(macOS task.sh 와 같은 구현).
     if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Fail 'node 가 필요합니다' }
     $Rest = if ($A.Count -gt 1) { $A[1..($A.Count - 1)] } else { @() }
@@ -323,5 +323,5 @@ switch ($Cmd) {
     if ($Out) { $Out | ForEach-Object { Write-Output $_ } }
     exit $Code
   }
-  default { Fail '사용법: task.ps1 send <대상> <작업ID> <지시문파일> [--fix-of <이전ID>] | wait <작업ID> [초] | nudge <작업ID> | check|verify|release|claim|status ... | prompts [list|validate|show <역할>] | doctor [--json]' }
+  default { Fail '사용법: task.ps1 send <대상> <작업ID> <지시문파일> [--fix-of <이전ID>] | wait <작업ID> [초] | nudge <작업ID> | test|check|verify|release|claim|status ... | prompts [list|validate|show <역할>] | doctor [--json]' }
 }

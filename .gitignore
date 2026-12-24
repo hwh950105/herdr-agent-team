@@ -3,6 +3,7 @@
 .hc/qa/
 .hc/local.env
 .hc/tasks/
+.hc/results.jsonl
 node_modules/
 .venv/
 __pycache__/
