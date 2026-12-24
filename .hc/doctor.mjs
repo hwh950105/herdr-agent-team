@@ -173,7 +173,10 @@ function checkOpenTasks(root, now = Date.now()) {
       const st = header.match(/status=(done|failed|blocked)/)?.[1] ?? 'unknown';
       // scope 예약이 걸린 작업인데 아직 verify/release로 닫히지 않은 경우만 추적
       if (existsSync(scopePath)) {
-        unverifiedDone.push({ id, status: st, ageMin: Math.round((now - sentMs) / 60000) });
+        let entries = null;
+        try { const { scope } = JSON.parse(readFileSync(scopePath, 'utf8')); if (scope.status === 'applied') entries = scope.entries; } catch { /* 읽을 수 없으면 쓰기 작업으로 본다 */ }
+        const readOnly = st === 'done' && Array.isArray(entries) && entries.every((e) => /^\.hc\/qa(\/|$)/.test(e.p));
+        unverifiedDone.push({ id, status: st, readOnly, ageMin: Math.round((now - sentMs) / 60000) });
       }
     } else if (existsSync(envPath) || existsSync(scopePath)) {
       const ageMs = sentMs ? now - sentMs : 0;

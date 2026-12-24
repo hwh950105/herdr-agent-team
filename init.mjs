@@ -3,11 +3,13 @@
 // 사용법: node <이 저장소>/init.mjs <프로젝트 폴더> [--update] [--dry-run] [--yes]
 //   설치: 이미 있는 파일은 덮어쓰지 않는다. AGENTS.md·CLAUDE.md 는 관리 블록만 덧붙이고 .gitignore는 빠진 줄만 덧붙인다.
 //   --update: 직접 고치지 않은 템플릿 파일만 새 내용으로 바꾸고, 템플릿에서 없어진 파일을 지운다. 고친 파일은 두고 알린다.
+//             핵심 스크립트(.hc/*.mjs|sh|ps1)를 직접 고쳤으면 아무것도 바꾸지 않고 고친 부분을 보여 준다.
 //             '고치지 않은 파일' = 내용이 이 저장소의 Git 기록(HEAD까지)에 있는 그 파일의 어느 버전과 같은 것.
 //   터미널에서 실행하면 바꿀 내용을 보여 주고 묻는다(--yes 면 묻지 않음). --dry-run 은 보여 주기만 한다.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -22,6 +24,8 @@ const EXCLUDE_FILE = (rel) => ['.hc/local.env', '.hc/results.jsonl', '.hc/harnes
 // 협업 실행 기록과 개인 권한 파일이 커밋되지 않게 하는 최소 줄.
 const GITIGNORE = ['.hc/tasks/', '.hc/reports/', '.hc/qa/', '.hc/art/', '.hc/logs/', '.hc/results.jsonl', '.hc/local.env', '.hc/*.local.json', '**/.claude/settings.local.json'];
 // 프로젝트가 채우는 파일: 있으면 업데이트도 건드리지 않는다(AGENTS.md·CLAUDE.md 는 관리 블록만).
+// 서로 맞물려 동작하는 파일. 일부만 새 버전이면 명령이 없거나 검사가 빠지므로 함께 바꾸거나 모두 그대로 둔다.
+const isCore = (rel) => /^\.hc\/[^/]+\.(mjs|sh|ps1)$/.test(rel) && !rel.endsWith('.test.mjs');
 const OWNED = ['.hc/team.json', '.hc/prompts/project.md'];
 const BLOCK = {
   'AGENTS.md': /<!-- herdr-agent-team:agents start[\s\S]*?<!-- herdr-agent-team:agents end -->/,
@@ -92,6 +96,22 @@ function templateHistory() {
     if (m && !/^0+$/.test(m[1])) history.set(m[2], (history.get(m[2]) ?? new Set()).add(m[1]));
   }
   return history;
+}
+
+/** 프로젝트 파일과 가장 비슷한 템플릿 버전의 차이(직접 고친 부분). 기록이 없으면 빈 문자열. */
+function ownChanges(rel, file, history) {
+  const dir = mkdtempSync(join(tmpdir(), 'hc-init-diff-'));
+  try {
+    const mine = join(dir, 'mine'), theirs = join(dir, 'template');
+    writeFileSync(mine, lf(readFileSync(file)));
+    let best = '';
+    for (const id of history.get(rel) ?? []) {
+      writeFileSync(theirs, lf(Buffer.from(git('cat-file', 'blob', id).stdout)));
+      const text = git('diff', '--no-index', '--no-color', '--no-ext-diff', '-U0', theirs, mine).stdout.split('\n').slice(4).join('\n');
+      if (text && (!best || text.length < best.length)) best = text;
+    }
+    return best;
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 // ---------- 인자·대상 ----------
@@ -173,12 +193,14 @@ if (update) {
     process.exit(1);
   }
   const { open, unverifiedDone } = runDoctor(DST).tasks;
-  if (open.length + unverifiedDone.length) {
-    console.error(`끝나지 않은 작업이 있어 업데이트하지 않습니다: ${[...open, ...unverifiedDone].map((t) => t.id).join(', ')}\nverify 또는 release 로 닫은 뒤 다시 실행하세요.`);
+  // 보고까지 끝난 읽기 전용 작업은 고친 파일이 없어 업데이트와 부딪치지 않는다.
+  const busy = [...open, ...unverifiedDone.filter((t) => !t.readOnly)];
+  if (busy.length) {
+    console.error(`끝나지 않은 작업이 있어 업데이트하지 않습니다: ${busy.map((t) => t.id).join(', ')}\nverify 또는 release 로 닫은 뒤 다시 실행하세요.`);
     process.exit(1);
   }
 }
-const history = update ? templateHistory() : new Map();
+const history = templateHistory();
 if (update && !history.size) console.error('경고: 이 템플릿 폴더의 Git 기록을 읽지 못해, 내용이 다른 파일은 모두 그대로 둡니다. git clone 으로 받은 폴더에서 실행하세요.');
 const pristine = (rel, content) => Boolean(history.get(rel)?.has(blobId(lf(content))) || history.get(rel)?.has(blobId(content)));
 
@@ -253,6 +275,19 @@ for (const rel of history.keys()) {
   if (!pristine(rel, readFileSync(to))) { result.skipped.push(rel); continue; }
   result.removed.push(rel);
   writes.push(() => { rmSync(to); try { rmdirSync(dirname(to)); } catch { /* 다른 파일이 남아 있음 */ } });
+}
+
+const kept = result.skipped.filter((rel) => isCore(rel) && present.has(rel));
+if (kept.length) {
+  console.error(`핵심 스크립트를 직접 고친 프로젝트라 ${update ? '업데이트' : '배치'}하지 않습니다(바꾼 것 없음). 일부만 새 버전이 되면 제대로 동작하지 않습니다.`);
+  for (const rel of kept) {
+    const lines = ownChanges(rel, checkedPath(DST, rel), history).split('\n').filter((l) => /^[-+@]/.test(l));
+    console.error(`\n${rel}: 가장 비슷한 템플릿 버전과의 차이${lines.length ? '' : '를 찾지 못했습니다'}`);
+    for (const line of lines.slice(0, 40)) console.error(`  ${line}`);
+    if (lines.length > 40) console.error(`  … ${lines.length - 40}줄 더 있음`);
+  }
+  console.error(`\n고친 내용이 필요 없으면 커밋해 둔 뒤 그 파일을 지우고 다시 실행하세요(새 버전이 배치됩니다). 필요하면 템플릿에 먼저 반영하세요.${update ? '' : ' 단순히 옛 버전이면 --update 로 실행하세요.'}`);
+  process.exit(1);
 }
 
 // 검사 명령: 없을 때만 프로젝트 설정에서 찾아 적는다.

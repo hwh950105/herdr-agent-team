@@ -290,7 +290,10 @@ cmd_wait() {
     # 보고 파일을 쓴 뒤 보고 명령 승인 창 등에서 멈춘 경우를 구분한다.
     s=$(state_of "$t" 2>/dev/null || echo gone)
     case "$s" in
-      idle|done) exit 0 ;;
+      idle|done)
+        # 끝난 읽기 전용 작업은 예약을 닫는다. 실패해도 보고 수신은 유효하다.
+        if [ -f "$TASKS/$id.scope.json" ]; then node "$ROOT/.hc/scope.mjs" settle "$id" || true; fi
+        exit 0 ;;
       *) echo "점검 필요: 보고 파일은 있지만 $t 상태=$s (보고 명령 승인 창일 수 있음). hc read $t --lines 40 으로 보고 사용자에게 알리세요"; exit 4 ;;
     esac
   fi

@@ -168,6 +168,32 @@ test('--update는 고치지 않은 파일만 바꾸고, 고친 파일과 프로�
   assert.equal(read('AGENTS.md'), `# 새 지침\n\n${block('agents')}\n## 5. 프로젝트별 설정\n내 스택\n`.replaceAll('\n', '\r\n'));
   assert.equal(read('CLAUDE.md'), block('claude'));
 
+  // 핵심 스크립트를 직접 고쳤으면 다른 파일도 바꾸지 않고, 그 파일을 지우면 새 버전으로 바꾼다.
+  const team = read('.hc/team.mjs');
+  put(source, '.hc/team.mjs', `${team}// 새 버전\n`);
+  put(source, '.hc/a.md', '새 a.md 2\n');
+  put(dst, '.hc/team.mjs', `${team}// 내 보안 규칙\n`);
+  git('add', '-A'); git('commit', '-qm', '3');
+  for (const args of [['--update'], ['--update', '--dry-run'], []]) {
+    const kept = runFrom(init, dst, ...args);
+    assert.equal(kept.status, 1);
+    assert.match(kept.stderr, /\.hc\/team\.mjs[\s\S]*\+\/\/ 내 보안 규칙/);
+  }
+  assert.equal(read('.hc/a.md'), '새 a.md\n');
+  rmSync(at('.hc/team.mjs'));
+  assert.equal(runFrom(init, dst, '--update').status, 0);
+  assert.equal(read('.hc/team.mjs'), `${team}// 새 버전\n`);
+  assert.equal(read('.hc/a.md'), '새 a.md 2\n');
+
+  // 보고까지 끝난 읽기 전용 작업은 업데이트를 막지 않지만 쓰기 작업은 막는다.
+  const scope = (entries) => JSON.stringify({ scope: { status: 'applied', entries } });
+  put(dst, '.hc/reports/T2.md', '[hc-report] id=T2 status=done\n');
+  put(dst, '.hc/tasks/T2.scope.json', scope([]));
+  assert.equal(runFrom(init, dst, '--update').status, 0);
+  put(dst, '.hc/tasks/T2.scope.json', scope([{ p: 'src', dir: true }]));
+  assert.equal(runFrom(init, dst, '--update').status, 1);
+  rmSync(at('.hc/tasks/T2.scope.json'));
+
   // 블록이 바뀌면 블록만 바꾼다. 프로젝트가 템플릿보다 새 버전이면 되돌리지 않는다.
   put(source, 'CLAUDE.md', block('claude', '더 새 규칙 $&'));
   put(dst, 'CLAUDE.md', `내 메모\n${block('claude')}끝\n`);

@@ -78,7 +78,7 @@ test('제출 미확인이어도 차례가 시작됐으면 wait·nudge가 기록�
   assert.equal(fs.readFileSync(env, 'utf8'), 'TARGET=t1\nTURN=7\nNUDGES=0\n');
   fs.writeFileSync(path.join(f.dir, 'reports/abc.md'), '[hc-report] id=abc status=done\n');
   assert.equal(f.run(['wait', 'abc', '0'], { MOCK_TURN: '8' }).status, 0);
-  assert.equal(f.calls(), 'send t1\nsent abc\n');
+  assert.equal(f.calls(), 'send t1\nsent abc\nsettle abc\n');
 });
 
 test('올바른 보고 파일은 알림 없이도 수신 처리한다', () => {

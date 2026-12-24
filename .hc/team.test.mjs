@@ -72,18 +72,16 @@ test('검증·검토·조사는 담당 파일이 없을 때만 보내고, 조사
   assert.equal(p.start('bad2', '없음', '검증 수준: high\n').code, 1);
 });
 
-test('검증 수준 full은 quick 통과로 확정하지 않고, 지시문의 수준이 프로젝트 설정보다 우선한다', (t) => {
+test('검증 수준 full은 quick 통과로 확정하지 않고 full까지 실행하며, 지시문의 수준이 프로젝트 설정보다 우선한다', (t) => {
   const p = project(t, { verification: 'full' });
   const ok = [process.execPath, '-e', '0'];
   p.write('.hc/harness.json', JSON.stringify({ quick: [ok], full: [ok] }));
   p.start('A', 'src/a.js'); p.sent('A'); p.report('A', 'done');
   p.start('B', 'src/b.js', '검증 수준: quick\n'); p.sent('B'); p.report('B', 'done');
   p.run('test', 'A'); p.run('test', 'B');
-  const refused = p.run('verify', 'A');
-  assert.equal(refused.code, 9); assert.match(refused.err, /--full/);
-  assert.equal(p.run('verify', 'B').code, 0);
-  p.run('test', 'A', '--full');
-  assert.equal(p.run('verify', 'A').code, 0);
+  assert.match(p.run('verify', 'B').out, /\[PARTIAL\]/);
+  const full = p.run('verify', 'A');   // quick 통과만 있어 full까지 다시 실행한다
+  assert.equal(full.code, 0); assert.match(full.out, /부족해\(PARTIAL\)[\s\S]*\[PASS\]/);
 });
 
 test('set으로 바꾼 값은 다음 지시에 바로 적용되고, 잘못된 값은 저장하지 않는다', (t) => {

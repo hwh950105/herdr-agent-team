@@ -4,9 +4,10 @@
 //   claim   <작업ID> <경로>...                                Claude가 직접 고칠 파일을 예약(보내지 않음)
 //   check   <작업ID>                                          기준선 이후 바뀐 파일을 범위별로 분류
 //   test    [<작업ID>] [--full]                               .hc/harness.json 의 검사 실행·기록. 작업ID가 없으면 통합 검사
-//   verify  <작업ID> [메모]                                   check 통과 + 보고 done + 검사 증거가 있으면 verified 기록
+//   verify  <작업ID> [메모]                                   check 통과 + 보고 done 이면 verified 기록. 검사 증거가 없거나 낡았으면 먼저 검사를 실행
 //   verify  <작업ID> --manual <사유>                          검사로 증명할 수 없는 작업(문서·이미지·읽기 전용)의 확정
 //   release <작업ID> <사유>                                   검증 없이 예약 해제(포기·재할당 등)
+//   settle  <작업ID>                                          (wait 내부용) 끝난 읽기 전용 작업의 예약을 닫는다
 //   status                                                    모든 작업의 상태 표
 // 종료 코드: 0 정상 / 1 사용법·오류 / 6 거부(범위 겹침·수정 한도·작업 방식·위임 수·상태) / 7 범위 밖 변경 / 8 범위 해석 불가로 판정 불가 / 9 검사 증거 부족
 // 한계: 공유 폴더라 '누가' 바꿨는지는 알 수 없다. 진행 중인 어떤 작업의 범위에도 없는 변경만 위반으로 본다.
@@ -396,26 +397,56 @@ async function cmdTest(id, full) {
   return { fail: 1, timeout: 124, cancelled: 130 }[status] ?? (['PASS', 'PARTIAL'].includes(result) ? 0 : 9);
 }
 
-function cmdVerify(id, note, manual) {
+async function cmdVerify(id, note, manual) {
   const rec = load(id);
   if (!rec) throw new Refuse(`예약 기록이 없습니다: ${id}`, 1);
   const st = stateOf(rec);
   if (st === 'verified' || st === 'released') throw new Refuse(`${id} 는 이미 ${st} 입니다.`);
   if (rec.kind !== 'claim' && st !== 'done') throw new Refuse(`${id} 의 보고 상태가 ${st} 입니다. done 보고만 verified 로 기록할 수 있습니다.`);
-  const classified = classify(id);
-  const code = cmdCheck(id, { classified });
-  if (code !== 0) throw new Refuse(`범위 검사가 통과하지 않아 verified 로 기록하지 않습니다.`, code);
+  let classified;
+  const checkScope = (quiet) => {
+    classified = classify(id);
+    const code = cmdCheck(id, { classified, quiet });
+    if (code !== 0) throw new Refuse(`범위 검사가 통과하지 않아 verified 로 기록하지 않습니다.`, code);
+  };
+  checkScope();
   let evidence = null;   // harness.json 이 없는 프로젝트는 증거를 요구하지 않는다
   if (manual) evidence = { status: 'MANUAL', run: null };
   else if (configText(ROOT) !== null) {
-    evidence = judge(ROOT, id, sourceKey(rec, sourceOf(classified.now)));
-    if (!['PASS', 'PARTIAL'].includes(evidence.status)) throw new Refuse(`검사 증거가 부족해 verified 로 기록하지 않습니다(${evidence.status}). test ${id} 로 검사를 실행하세요. 검사로 증명할 수 없는 작업이면 verify ${id} --manual "<확인한 내용>"`, 9);
-    if (evidence.status === 'PARTIAL' && (rec.level ?? loadTeam(ROOT)?.verification) === 'full') throw new Refuse(`검증 수준이 full 이라 quick 통과(PARTIAL)로는 확정하지 않습니다. test ${id} --full 을 실행하세요.`, 9);
+    const full = (rec.level ?? loadTeam(ROOT)?.verification) === 'full';
+    const enough = () => {
+      evidence = judge(ROOT, id, sourceKey(rec, sourceOf(classified.now)));
+      return evidence.status === 'PASS' || (evidence.status === 'PARTIAL' && !full);
+    };
+    if (!enough()) {
+      if (evidence.status === 'RUNNING') throw new Refuse(`${id} 의 검사가 이미 실행 중입니다. 끝난 뒤 다시 하세요.`, 9);
+      out(`검사 증거가 부족해(${evidence.status}) 검사를 먼저 실행합니다.`);
+      await cmdTest(id, full);
+      checkScope(true);   // 검사 중에 바뀐 파일도 본다
+      if (!enough()) throw new Refuse(`검사를 통과하지 못해 verified 로 기록하지 않습니다(${evidence.status}). 검사로 증명할 수 없는 작업이면 verify ${id} --manual "<확인한 내용>"`, 9);
+    }
   }
   const hashes = ownedSnapshot(rec, classified.now);
-  writeJson(f(id, 'verified.json'), { at: new Date().toISOString(), note: note || '', scopeChecked: code === 0, ...(evidence && { evidence }), hashes });
+  writeJson(f(id, 'verified.json'), { at: new Date().toISOString(), note: note || '', scopeChecked: true, ...(evidence && { evidence }), hashes });
   const unstable = Object.keys(hashes).filter((k) => isUnstable(hashes[k]));
   out(`verified: ${id}${evidence ? ` [${evidence.status}]` : ' [검사 없음: .hc/harness.json 이 없어 증거를 확인하지 않았습니다]'}${unstable.length ? ` (경고: 계속 바뀌던 파일 ${unstable.join(', ')} 은 내용 해시가 없어 status 에서 항상 변경됨으로 표시)` : ''}`);
+  return 0;
+}
+
+/** 담당 파일이 없거나 증거 폴더(.hc/qa/)뿐인 지시. 고친 파일이 없으므로 확정할 결과도 없다. */
+const isReadOnly = (rec) => rec.kind === 'task' && rec.scope.status === 'applied' && rec.scope.entries.every((e) => under(e.p, '.hc/qa'));
+
+/** 끝난 읽기 전용 작업의 예약을 닫는다. 검증 기록이 아니므로 verified 가 아닌 released 로 남긴다. 해당하지 않으면 아무것도 하지 않는다. */
+function cmdSettle(id) {
+  const rec = load(id);
+  if (!rec || !isReadOnly(rec) || stateOf(rec) !== 'done') return 0;
+  const classified = classify(id);
+  if (cmdCheck(id, { classified, quiet: true }) !== 0) {
+    out(`예약 유지: ${id} 는 읽기 전용인데 그동안 범위 밖 파일이 바뀌었습니다. check ${id} 로 확인하고 release 로 닫으세요.`);
+    return 0;
+  }
+  writeJson(f(id, 'released.json'), { at: new Date().toISOString(), reason: '읽기 전용 작업 완료(자동)', hashes: ownedSnapshot(rec, classified.now) });
+  out(`예약 닫음: ${id} (읽기 전용, 바뀐 파일 없음)`);
   return 0;
 }
 
@@ -506,8 +537,10 @@ function main(argv) {
       if (isDone(rec.id)) throw new Refuse(`${rec.id} 는 이미 끝난 예약입니다.`);
       writeJson(f(a[0], 'released.json'), { at: new Date().toISOString(), reason: a.slice(1).join(' '), hashes: ownedSnapshot(rec, scan()) });
       out(`해제: ${a[0]}`);
+      if (!isReadOnly(rec) && reportStatus(rec.id) === 'done') out(`참고: release 는 검증 기록을 남기지 않습니다. 결과를 받아들일 때는 verify <작업ID> 를 쓰세요(검사 실행부터 기록까지 한 번에 합니다).`);
       return 0;
     }
+    case 'settle': need(1, 'settle <작업ID> (task 스크립트 내부용)'); return cmdSettle(a[0]);
     case 'status': return cmdStatus();
     default: throw new Refuse('사용법: scope.mjs start|claim|test|check|verify|release|status ...', 1);
   }

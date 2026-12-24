@@ -464,6 +464,22 @@ test('커밋되지 않는 git 무시 규칙을 바꿔 새 폴더를 숨기면 �
   } finally { t.cleanup(); }
 });
 
+test('끝난 읽기 전용 작업만 저절로 닫고, 쓰기 작업·미완료·범위 밖 변경은 남긴다', () => {
+  const t = project();
+  const closed = (id) => fs.existsSync(path.join(t.root, '.hc/tasks', `${id}.released.json`));
+  try {
+    for (const [id, scope] of [['R', '없음'], ['Q', '.hc/qa/Q/'], ['W', 'src/'], ['F', '없음'], ['P', '없음']]) { assert.equal(t.start(id, scope).code, 0); t.sent(id); }
+    for (const id of ['R', 'Q', 'W']) t.report(id, 'done');
+    t.report('F', 'failed');
+    for (const id of ['R', 'Q', 'W', 'F', 'P', 'none']) assert.equal(t.run('settle', id).code, 0, id);
+    assert.deepEqual(['R', 'Q', 'W', 'F', 'P'].filter(closed), ['R', 'Q']);
+    assert.match(t.run('release', 'W', '확인').out, /verify/);
+    t.write('public/index.html'); t.report('P', 'done');
+    assert.match(t.run('settle', 'P').out, /예약 유지/);
+    assert.ok(!closed('P'));
+  } finally { t.cleanup(); }
+});
+
 test('하드 링크 파일도 검사 가능한 일반 파일로 취급하지 않는다', () => {
   const t = project();
   try {

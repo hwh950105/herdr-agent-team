@@ -40,23 +40,23 @@ test('harness.json이 없으면 증거 없이도 예전처럼 verify 되고 test
   assert.doesNotMatch(p.run('status').out, /통합 검사/);
 });
 
-test('증거가 없거나 실패하면 verify를 9로 거부하고, quick은 PARTIAL·full은 PASS로 확정한다', (t) => {
+test('verify는 증거가 없으면 검사를 실행하고, 실패하면 9로 거부하며, 충분한 증거가 있으면 다시 돌리지 않는다', (t) => {
   const p = project(t);
   p.run('claim', 'A', 'src/'); p.run('claim', 'B', 'web/');
-  const none = p.run('verify', 'A');
-  assert.equal(none.code, 9); assert.match(none.err, /NOT_RUN/);
-  p.configure({ quick: [js('process.exit(3)')], full: [OK] });
   p.run('claim', 'cfg', '.hc/harness.json');
-  assert.equal(p.run('test', 'A').code, 1);
-  assert.match(p.run('verify', 'A').err, /FAIL/);
+  p.configure({ quick: [js('process.exit(3)')], full: [OK] });
+  const failed = p.run('verify', 'A');
+  assert.equal(failed.code, 9); assert.match(failed.out, /NOT_RUN/); assert.match(failed.err, /FAIL/);
+  assert.equal(p.row('A'), 'FAIL');
   p.run('release', 'cfg', '시험');
   p.configure({ quick: [OK], full: [OK] });
   p.run('claim', 'cfg2', '.hc/harness.json');
-  assert.equal(p.run('test', 'A').code, 0);
-  assert.equal(p.row('A'), 'PARTIAL');
+  assert.match(p.run('verify', 'A').out, /verified: A \[PARTIAL\]/);
   assert.equal(p.run('test', 'B', '--full').code, 0);
   assert.equal(p.row('B'), 'PASS');
+  const lines = fs.readFileSync(p.results, 'utf8').length;
   assert.match(p.run('verify', 'B').out, /\[PASS\]/);
+  assert.equal(fs.readFileSync(p.results, 'utf8').length, lines);
   assert.equal(JSON.parse(fs.readFileSync(path.join(p.root, '.hc/tasks/B.verified.json'))).evidence.status, 'PASS');
 });
 
@@ -71,7 +71,18 @@ test('다른 작업의 변경은 작업 증거를 무효로 만들지 않지만 
   assert.match(p.run('status').out, /통합 검사: STALE/);
   p.write('src/new.js', 'x');
   assert.equal(p.row('A'), 'STALE');
-  assert.equal(p.run('verify', 'A').code, 9);
+  assert.match(p.run('verify', 'A').out, /STALE[\s\S]*verified: A \[PARTIAL\]/);
+});
+
+test('verify가 실행한 검사가 범위 밖 파일을 바꾸면 확정하지 않고, 검증 수준이 full이면 full까지 실행한다', (t) => {
+  const p = project(t, { quick: [js("require('fs').writeFileSync('web/b.js', 'x')")], full: [OK] });
+  p.run('claim', 'A', 'src/');
+  assert.equal(p.run('verify', 'A').code, 7);
+  assert.ok(!fs.existsSync(path.join(p.root, '.hc/tasks/A.verified.json')));
+  const q = project(t);
+  q.write('.hc/team.json', JSON.stringify({ verification: 'full' }));
+  q.run('claim', 'A', 'src/');
+  assert.match(q.run('verify', 'A').out, /\[PASS\]/);
 });
 
 test('검사 명령이 바뀌면 이전 통과는 STALE이다', (t) => {

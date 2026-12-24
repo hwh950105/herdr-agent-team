@@ -1,9 +1,8 @@
 {
   "quick": [
-    ["node", "--test", ".hc/scope.test.mjs", ".hc/harness.test.mjs", ".hc/team.test.mjs", ".hc/prompts.test.mjs", "herdr-hq/test/feed.test.mjs", "herdr-hq/test/model.test.mjs"]
+    ["node", "--test", ".hc/scope.test.mjs", ".hc/harness.test.mjs", ".hc/team.test.mjs", ".hc/prompts.test.mjs", ".hc/task.test.mjs", ".hc/up.test.mjs", "init.test.mjs", "herdr-hq/test/feed.test.mjs", "herdr-hq/test/model.test.mjs"]
   ],
   "full": [
-    ["node", "--test", ".hc/task.test.mjs", ".hc/up.test.mjs", "init.test.mjs"],
     ["node", ".hc/prompts.mjs", "validate"]
   ]
 }

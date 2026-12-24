@@ -283,6 +283,8 @@ switch ($Cmd) {
         Write-Output "점검 필요: 보고 파일은 있지만 $T 상태=$S (보고 명령 승인 창일 수 있음). hc read $T --lines 40 으로 보고 사용자에게 알리세요"
         exit 4
       }
+      # 끝난 읽기 전용 작업은 예약을 닫는다. 실패해도 보고 수신은 유효하다.
+      if (Test-Path -LiteralPath (Join-Path $Tasks "$Id.scope.json")) { Invoke-Node @((Join-Path $PSScriptRoot 'scope.mjs'), 'settle', $Id) | ForEach-Object { Write-Output $_ } }
       exit 0
     }
     Write-Output "보고 누락: $T 의 차례가 끝났지만 $Rp 가 없습니다. 화면 마지막 부분:"
