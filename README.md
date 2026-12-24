@@ -61,7 +61,7 @@ Both use the same Herdr app and `hc` commands; the message format (`[hc-task]` /
 | `.hc/hc.ps1` | Windows: shared helpers for `up.ps1` and `task.ps1` (not run directly) |
 | `.hc/agy-settings.*.json` | Per-session allow list passed to `agy --settings`; defaults only allow report messaging. Browser/Node execution may need approval |
 | `.hc/task.sh`, `.hc/task.ps1` | Send a task, wait for it, and verify the report file; re-prompt the agent if it stopped without reporting |
-| `.hc/roles/` | Per-bot guidelines (`codex.md`, `agy.md`, `art-codex.md`, `art-agy.md`); the task scripts tell each bot to read its own file first. Shared rules stay in `AGENTS.md` |
+| `.hc/prompts/` | Per-agent prompts (`pm`, `codex`, `agy`, `qa`, `investigator`, `art-*`) and shared project context `project.md`; the task scripts tell each bot to read its own file first. Shared rules stay in `AGENTS.md` |
 | `.hc/tasks/` | Sent task texts and wait state (git-ignored) |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Shared Node 18+ ownership reservations, change checks, retry limits, verified records and mock tests; no external packages |
 | `.hc/harness.mjs`, `.hc/harness.example.json` | Runs the project's check commands and judges the evidence. Copy the example to `.hc/harness.json` and `verify` requires a passing run |

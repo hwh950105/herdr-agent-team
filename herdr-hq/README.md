@@ -4,7 +4,7 @@
 
 Herdr Desktop용 커스텀 레이아웃이다. herdr-agent-team의 에이전트(Claude·Codex·Antigravity·QA·art)를
 픽셀아트 개발 회사 사무실에 배치하고, Herdr Core의 실제 상태와 `.hc/` 작업·보고 파일로 움직인다.
-Pixel HQ(bnhan2710/pixel-hq, MIT)의 그림 코드(`duck.js`, `scene.js`)를 가져와 고쳐 썼다. 자세한 고지: `mods/agent-hq/NOTICE.md`.
+Pixel HQ(bnhan2710/pixel-hq, MIT)의 그림 코드(`duck.js`)를 가져와 고쳐 썼다. 자세한 고지: `mods/agent-hq/NOTICE.md`.
 
 ## 화면
 

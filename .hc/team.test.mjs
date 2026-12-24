@@ -89,9 +89,8 @@ test('검증 수준 full은 quick 통과로 확정하지 않고, 지시문의 �
 test('set으로 바꾼 값은 다음 지시에 바로 적용되고, 잘못된 값은 저장하지 않는다', (t) => {
   const p = project(t);
   const file = path.join(p.root, '.hc/team.json');
-  // 관제실에 설치되는 사본으로 실행한다.
-  const copy = path.join(path.dirname(SCOPE), '../herdr-hq/mods/agent-hq/team.mjs');
-  const set = (...args) => spawnSync(process.execPath, [copy, 'set', ...args, '--root', p.root], { encoding: 'utf8' });
+  const TEAM = path.join(path.dirname(SCOPE), 'team.mjs');
+  const set = (...args) => spawnSync(process.execPath, [TEAM, 'set', ...args, '--root', p.root], { encoding: 'utf8' });
   assert.equal(set('mode', 'solo').status, 0);
   assert.equal(p.start('A', 'src/a.js').code, 6);
   assert.equal(set('mode', 'auto').status, 0);
@@ -115,7 +114,7 @@ test('set으로 바꾼 값은 다음 지시에 바로 적용되고, 잘못된 �
   assert.notEqual(set('mode', 'solo').status, 0);
   assert.equal(fs.readFileSync(file, 'utf8'), '{ 손으로 고치던 중');
   assert.deepEqual(fs.readdirSync(path.join(p.root, '.hc')).filter((f) => f.endsWith('.tmp')), []);
-  assert.notEqual(spawnSync(process.execPath, [copy, 'set', 'mode', 'solo', '--root', path.join(p.root, 'src')]).status, 0);
+  assert.notEqual(spawnSync(process.execPath, [TEAM, 'set', 'mode', 'solo', '--root', path.join(p.root, 'src')]).status, 0);
 });
 
 test('잘못된 설정은 추측하지 않고 거부한다', (t) => {

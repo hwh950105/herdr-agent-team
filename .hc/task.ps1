@@ -211,9 +211,7 @@ switch ($Cmd) {
       foreach ($K in 'art-codex', 'art-agy', 'codex', 'agy', 'qa') { if ($CleanT -like "*-$K" -or $CleanName -like "*-$K") { $RoleKey = $K; break } }
       if ($RoleKey) {
         $PromptFile = Join-Path $Root ".hc\prompts\$RoleKey.md"
-        $LegacyFile = Join-Path $Root ".hc\roles\$RoleKey.md"
         if (Test-Path -LiteralPath $PromptFile) { $Body = "[봇 지침] 시작 전에 $PromptFile 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).`n$Body" }
-        elseif (Test-Path -LiteralPath $LegacyFile) { $Body = "[봇 지침] 시작 전에 $LegacyFile 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).`n$Body" }
       }
     }
     # 브라우저 지시는 규칙 문서를 먼저 읽게 한다(AGENTS.md에는 요약만 있다).

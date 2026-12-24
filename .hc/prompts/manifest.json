@@ -16,7 +16,6 @@
       "name": "PM · 지휘관 (Claude)",
       "engine": "claude-code",
       "file": ".hc/prompts/pm.md",
-      "legacyRoleFile": null,
       "match": { "lead": true },
       "summary": "전체 아키텍처 설계, API 계약 정의, 핵심·보안 코드 작성, 하위 에이전트 작업 분배 및 통합 검증"
     },
@@ -26,7 +25,6 @@
       "name": "백엔드 엔지니어 (Codex)",
       "engine": "codex",
       "file": ".hc/prompts/codex.md",
-      "legacyRoleFile": ".hc/roles/codex.md",
       "match": { "suffix": "-codex" },
       "summary": "명세 기반 기능 API·비즈니스 로직 구현, 외부 연동, TDD 단위·통합 테스트 및 데이터 정합성 검증"
     },
@@ -36,7 +34,6 @@
       "name": "프론트엔드·환경·검증 엔지니어 (Antigravity)",
       "engine": "antigravity",
       "file": ".hc/prompts/agy.md",
-      "legacyRoleFile": ".hc/roles/agy.md",
       "match": { "suffix": "-agy" },
       "summary": "화면·컴포넌트·상태 바인딩, API 연결, 로딩·오류·접근성 처리, 빌드 설정 및 실제 브라우저 사용자 흐름 검증"
     },
@@ -46,7 +43,6 @@
       "name": "독립 QA · 코드 리뷰어 (Claude QA)",
       "engine": "claude-code",
       "file": ".hc/prompts/qa.md",
-      "legacyRoleFile": ".hc/roles/qa.md",
       "sessionAgentFile": ".claude/agents/hc-qa.md",
       "match": { "suffix": "-qa" },
       "summary": "구현자와 분리된 독립 코드 리뷰, 실제 diff·테스트 재실행 검증, 심각도별 결함 보고 및 합격 판정"
@@ -57,7 +53,6 @@
       "name": "원인 조사 (모드: 조사 지시를 받은 터미널)",
       "engine": "any",
       "file": ".hc/prompts/investigator.md",
-      "legacyRoleFile": null,
       "match": {},
       "summary": "반복 실패·복합 장애의 재현 조건과 근본 원인을 읽기 전용으로 조사하고 다음 수정 방향을 제안"
     },
@@ -67,7 +62,6 @@
       "name": "아트·이미지 생성 (Codex)",
       "engine": "codex",
       "file": ".hc/prompts/art-codex.md",
-      "legacyRoleFile": ".hc/roles/art-codex.md",
       "match": { "suffix": "-art-codex" },
       "summary": "지정된 에셋 경로에 프로젝트 톤앤매너와 일관된 이미지 파일만 생성하고 사용 프롬프트와 규격을 기록"
     },
@@ -77,7 +71,6 @@
       "name": "아트·이미지 생성 (Antigravity)",
       "engine": "antigravity",
       "file": ".hc/prompts/art-agy.md",
-      "legacyRoleFile": ".hc/roles/art-agy.md",
       "match": { "suffix": "-art-agy" },
       "summary": "지정된 에셋 경로에 프로젝트 톤앤매너와 일관된 이미지 파일만 생성하고 사용 프롬프트와 규격을 기록"
     }

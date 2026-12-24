@@ -16,8 +16,6 @@
 | `art-agy` | 이미지 생성 (`*-art-agy`) | `.hc/prompts/art-agy.md` | `[hc-task]` 전송 시 자동 주입 |
 | (공통) | 프로젝트 전용 맥락 | `.hc/prompts/project.md` | 템플릿 예시 외 실제 규칙이 작성되면 모든 지시에 함께 주입 |
 
-> 하위 호환: 기존 `.hc/roles/<역할>.md` 경로도 유지되며 `.hc/prompts/<역할>.md`를 가리킵니다.
-
 ## 2. 적용 우선순위
 
 1. 사용자의 직접 지시 또는 `[hc-task]` 개별 지시문

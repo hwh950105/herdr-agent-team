@@ -16,7 +16,7 @@ case "$1" in
   read) [ "$MOCK_READ_FAIL" = yes ] && exit 1; exit 0 ;;
   get)
     if [ "$MOCK_SEND_OK" = working ] && [ -s "$MOCK_CALLS" ]; then MOCK_STATE=working; fi
-    printf '{"address":"t1","state":"live","status":{"state":"%s","app":"%s"},"turn":7}\\n' "$MOCK_STATE" "$MOCK_APP" ;;
+    printf '{"address":"t1","state":"live","status":{"state":"%s","app":"%s"},"turn":%s}\\n' "$MOCK_STATE" "$MOCK_APP" "$MOCK_TURN" ;;
   send)
     printf 'send %s\\n' "$2" >> "$MOCK_CALLS"
     [ -n "$MOCK_SEND_OK" ] || exit 1
@@ -32,7 +32,7 @@ esac
     return spawnSync('/bin/bash', [path.join(dir, 'task.sh'), ...args], {
       input: '담당 파일: 없음\n', encoding: 'utf8',
       env: { ...process.env, PATH: root + ':' + process.env.PATH, HC_TERMINAL_ID: 't2',
-        MOCK_CALLS: calls, MOCK_STATE: state, ...extra },
+        MOCK_CALLS: calls, MOCK_STATE: state, MOCK_TURN: '7', ...extra },
     });
   }
   return { dir, calls: () => fs.readFileSync(calls, 'utf8'), run };
@@ -65,6 +65,20 @@ test('제출 확인이 지연되면 Enter를 보내지 않고 점검 상태를 �
   assert.equal(f.run(['send', 'alias', 'abc'], { MOCK_SEND_OK: 'yes' }).status, 5);
   assert.equal(f.run(['nudge', 'abc']).status, 1);
   assert.equal(f.calls(), 'send t1\n');
+});
+
+test('제출 미확인이어도 차례가 시작됐으면 wait·nudge가 기록과 예약을 확정한다', () => {
+  const f = fixture();
+  assert.equal(f.run(['send', 'alias', 'abc']).status, 1);
+  const env = path.join(f.dir, 'tasks/abc.env');
+  assert.match(fs.readFileSync(env, 'utf8'), /PENDING=1/);
+  fs.writeFileSync(path.join(f.dir, 'tasks/abc.scope.json'), '{}');
+  fs.writeFileSync(path.join(f.dir, 'scope.mjs'), "import fs from 'node:fs'; fs.appendFileSync(process.env.MOCK_CALLS, process.argv.slice(2).join(' ') + '\\n');");
+  assert.equal(f.run(['wait', 'abc', '0'], { MOCK_TURN: '8' }).status, 2);   // 차례가 끝났는데 보고가 없음
+  assert.equal(fs.readFileSync(env, 'utf8'), 'TARGET=t1\nTURN=7\nNUDGES=0\n');
+  fs.writeFileSync(path.join(f.dir, 'reports/abc.md'), '[hc-report] id=abc status=done\n');
+  assert.equal(f.run(['wait', 'abc', '0'], { MOCK_TURN: '8' }).status, 0);
+  assert.equal(f.calls(), 'send t1\nsent abc\n');
 });
 
 test('올바른 보고 파일은 알림 없이도 수신 처리한다', () => {

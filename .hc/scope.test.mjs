@@ -170,10 +170,14 @@ test('verify: done 보고만, 범위 밖 변경 있으면 거부(7), 이후 범�
   } finally { t.cleanup(); }
 });
 
-test('범위 해석 불가면 경고 후 보내기는 허용, check 는 판정 불가(8)', () => {
+test('담당 파일을 해석할 수 없으면 예약하지 않고, 줄이 없으면 경고 후 check 는 판정 불가(8)', () => {
   const t = project();
   try {
-    const r = t.start('U', 'public 폴더 안만');
+    assert.equal(t.start('U', 'public 폴더 안만').code, 8);
+    assert.equal(t.run('claim', 'U', 'src/*').code, 8);
+    assert.equal(fs.existsSync(path.join(t.root, '.hc/tasks/U.scope.json')), false);
+    t.write('.hc/tasks/U.body', '목표: x\n');
+    const r = t.run('start', 'U', 't9', path.join(t.root, '.hc/tasks/U.body'));
     assert.equal(r.code, 0);
     assert.match(r.err, /소유 검사 미적용/);
     t.write('public/index.html');
@@ -393,12 +397,52 @@ test('__proto__와 constructor 파일을 기준선과 종료 시점 해시에 �
   } finally { t.cleanup(); }
 });
 
-test('링크를 통한 소유 범위 우회는 판정 불가로 중단한다', () => {
+test('링크를 거치는 담당 파일은 거부하고, 링크 자체는 가리키는 곳의 변경만 본다', () => {
   const t = project();
   try {
     fs.symlinkSync(path.join(t.root, 'src'), path.join(t.root, 'alias'), process.platform === 'win32' ? 'junction' : 'dir');
     assert.equal(parseScope('담당 파일: alias/a.js', t.root).status, 'unparsed');
-    assert.equal(t.start('L', 'src/').code, 8);
+    assert.equal(t.start('X', 'alias/a.js').code, 8);
+    assert.equal(t.start('L', 'src/').code, 0);
+    t.write('src/a.js');
+    assert.equal(t.run('check', 'L').code, 0);
+    fs.unlinkSync(path.join(t.root, 'alias'));
+    fs.symlinkSync(path.join(t.root, 'test'), path.join(t.root, 'alias'), process.platform === 'win32' ? 'junction' : 'dir');
+    const r = t.run('check', 'L');
+    assert.equal(r.code, 7);
+    assert.match(r.out, /변경 alias /);
+  } finally { t.cleanup(); }
+});
+
+test('라우트 이름의 대괄호·괄호와 이미 있는 공백 이름을 경로로 받고 겹침을 막는다', () => {
+  const t = project();
+  try {
+    t.write('src/my file.js');
+    const paths = (line) => { const r = parseScope(`담당 파일: ${line}`, t.root); return r.status === 'applied' ? r.entries.map((e) => e.p) : r.status; };
+    assert.deepEqual(paths('app/[id]/page.tsx, app/(auth)/login.tsx (새 파일), app/(shop), src/my file.js'), ['app/[id]/page.tsx', 'app/(auth)/login.tsx', 'app/(shop)', 'src/my file.js']);
+    assert.deepEqual(paths('(auth)/x.tsx, src/a.js(설명), src/ (a (b), c 제외)'), ['(auth)/x.tsx', 'src/a.js', 'src']);
+    assert.equal(paths('src/no file.js'), 'unparsed');
+    assert.equal(t.start('A', 'app/[id]/page.tsx').code, 0);
+    assert.equal(t.start('B', 'app/[id]/').code, 6);
+  } finally { t.cleanup(); }
+});
+
+test('git이 무시하는 폴더의 산출물은 범위 밖 변경이 아니고, 그 밖의 무시 파일과 .hc 는 계속 본다', () => {
+  const t = project();
+  try {
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: t.root }).status, 0);
+    t.write('.gitignore', 'dist/\n*.log\n.hc/logs/\n');
+    t.write('logs/a.log');
+    assert.equal(t.start('G', 'src/').code, 0);
+    t.write('dist/out.js'); t.write('src/dist/out.js');
+    assert.equal(t.run('check', 'G').code, 0);
+    t.write('logs/new.js'); t.write('.hc/logs/x'); t.write('b.log');
+    const r = t.run('check', 'G');
+    assert.equal(r.code, 7);
+    for (const f of ['logs/new.js', '.hc/logs/x', 'b.log']) assert.ok(r.out.includes(`추가 ${f} `), f);
+    assert.doesNotMatch(r.out, /logs\/a\.log|dist/);
+    assert.equal(t.run('claim', 'D', 'dist/').code, 0);
+    assert.match(t.run('check', 'D').out, /dist\/ 는 스냅샷 제외 경로/);
   } finally { t.cleanup(); }
 });
 

@@ -99,6 +99,24 @@ test('신규 AGENTS.md의 5절 승인 기록만 기본값으로 바꾸고 기존
   assert.match(existing.stdout, /건너뜀: AGENTS\.md/);
 });
 
+test('이 저장소의 운영 설정은 넘기지 않고 기본값을 배치하며, 배치된 시험은 새 프로젝트에서 통과한다', (t) => {
+  const source = mkdtempSync(join(tmpdir(), 'hc-init-template-'));
+  const target = mkdtempSync(join(tmpdir(), 'hc-init-'));
+  t.after(() => { rmSync(source, { recursive: true, force: true }); rmSync(target, { recursive: true, force: true }); });
+  const init = makeTemplate(source);
+  copyFileSync(new URL('./.hc/team.mjs', import.meta.url), join(source, '.hc/team.mjs'));
+  writeFileSync(join(source, '.hc/team.json'), '{"mode":"solo","models":{"codex":"my-model"}}');
+  assert.equal(runFrom(init, target).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(target, '.hc/team.json'), 'utf8')), { mode: 'auto', workers: 2, verification: 'adaptive', review: false, models: { codex: null, agy: null, qa: null } });
+  const real = mkdtempSync(join(tmpdir(), 'hc-init-'));
+  t.after(() => rmSync(real, { recursive: true, force: true }));
+  assert.equal(run(real).status, 0);
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT; // 있으면 안쪽 node --test 가 실패해도 0으로 끝난다
+  const r = spawnSync(process.execPath, ['--test', '.hc/team.test.mjs', '.hc/prompts.test.mjs'], { cwd: real, env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout);
+});
+
 test('미리보기는 아무것도 쓰지 않고, 템플릿 자신과 잘못된 인자는 거부한다', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hc-init-'));
   try {

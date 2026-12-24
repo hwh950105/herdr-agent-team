@@ -19,7 +19,7 @@ herdr-hq/
     office.js            픽셀 사무실 화면 (Antigravity)
     panel.js, top.js     우측 패널·상단 바 (Antigravity)
     git-view.js          Git 히스토리·인라인 diff 화면 (Antigravity)
-    duck.js, scene.js    Pixel HQ에서 복사한 MIT 그림 코드 (NOTICE.md 참고)
+    duck.js              Pixel HQ에서 복사한 MIT 그림 코드 (NOTICE.md 참고)
   test/                  feed·model 테스트 (Codex)
   fixtures/              화면 개발용 예시 모델 (Claude)
 ```

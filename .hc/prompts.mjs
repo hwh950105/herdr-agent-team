@@ -234,18 +234,6 @@ export function validatePrompts(root = DEFAULT_ROOT) {
       }
     }
 
-    if (agent.legacyRoleFile) {
-      const legacyAbs = join(root, agent.legacyRoleFile);
-      if (!existsSync(legacyAbs)) {
-        warnings.push(`[${agent.id}] 하위 호환 브리지 파일이 없습니다: ${agent.legacyRoleFile}`);
-      } else {
-        const legacyText = readFileSync(legacyAbs, 'utf8');
-        if (!legacyText.includes(agent.file)) {
-          warnings.push(`[${agent.id}] 호환 파일(${agent.legacyRoleFile})이 정본(${agent.file})을 가리키지 않습니다.`);
-        }
-      }
-    }
-
     if (agent.sessionAgentFile) {
       const sessionAbs = join(root, agent.sessionAgentFile);
       if (!existsSync(sessionAbs)) {

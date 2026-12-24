@@ -45,12 +45,15 @@ export function parseScope(body, root = ROOT) {
   if (!m) return { status: 'none', entries: [], raw: '' };
   const raw = m[1].trim();
   let text = raw;
-  for (let prev = ''; prev !== text;) { prev = text; text = text.replace(/\([^()]*\)/g, ' '); }   // 괄호 설명 제거
+  // 뒤가 끝·공백·쉼표인 괄호는 설명이라 지운다. 경로의 일부(app/(auth)/, app/(auth))는 남긴다.
+  const note = (all, slash, inner) => (slash && /^[\w.@-]+$/.test(inner) ? all : `${slash} `);
+  for (let prev = ''; prev !== text;) { prev = text; text = text.replace(/(\/?)\(([^()]*)\)(?=[\s,，、)]|$)/g, note); }
   const entries = [];
   for (let tok of text.split(/[,，、]/)) {
     tok = tok.trim().replace(/^[`'"]+|[`'"]+$/g, '');
     if (!tok || /^(없음|none|-)$/i.test(tok)) continue;
-    if (/\s|[*?\[\]{}]/.test(tok)) return { status: 'unparsed', entries: [], raw };
+    // 공백·glob 문자는 그 이름의 파일이 실제로 있을 때만 경로로 본다. []는 app/[id]/ 같은 라우트 이름이라 받는다.
+    if (/[\s*?{}]/.test(tok) && !fs.existsSync(path.resolve(root, tok))) return { status: 'unparsed', entries: [], raw };
     let p = tok.replace(/\\/g, '/');
     const isAbs = /^[A-Za-z]:\//.test(p) || p.startsWith('/');
     if (isAbs) {
@@ -113,7 +116,19 @@ function hashStable(a, r) {
   return `unstable:${after.size}:${after.mtimeMs}`;
 }
 
+/** git이 무시하는 폴더(dist/ 등, 끝에 /). 협업·권한 파일이 있는 .hc/·.claude/ 는 무시 대상이어도 감시한다. git 저장소가 아니면 없음. */
+function ignoredDirs(root) {
+  const git = (args, input) => {
+    const r = spawnSync('git', ['-c', 'core.fsmonitor=false', ...args], { cwd: root, input, encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
+    return r.status === 0 ? r.stdout.split('\0').filter(Boolean) : [];
+  };
+  const dirs = git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z']).filter((p) => p.endsWith('/') && !/^\.(hc|claude)\//i.test(p));
+  // 안의 파일이 모두 무시돼 묶여 나온 폴더는 빼고, 폴더 자체가 무시 대상인 것만 남긴다(나중에 생긴 파일을 놓치지 않게).
+  return dirs.length ? git(['check-ignore', '-z', '--stdin'], dirs.join('\0')).map(norm) : [];
+}
+
 export function scan(root = ROOT) {
+  const ignored = new Set(ignoredDirs(root));
   const snap = Object.create(null);
   const seen = new Map();
   const walk = (abs, rel) => {
@@ -127,8 +142,8 @@ export function scan(root = ROOT) {
       if (seen.has(canonical)) throw new Refuse(`정규화하면 같은 경로가 되는 파일을 검사할 수 없습니다: ${seen.get(canonical)} ↔ ${key}`, 8);
       seen.set(canonical, key);
       const a = path.join(abs, d.name);
-      if (d.isSymbolicLink()) throw new Refuse(`링크 대상의 변경은 검사할 수 없습니다: ${r}`, 8);
-      else if (d.isDirectory()) walk(a, r);
+      if (d.isSymbolicLink()) snap[key] = `link:${fs.readlinkSync(a)}`;   // 따라가지 않고 가리키는 곳만 비교한다
+      else if (d.isDirectory()) { if (!ignored.has(`${canonical}/`)) walk(a, r); }
       else if (d.isFile()) {
         snap[key] = hashStable(a, r);
       }
@@ -255,6 +270,7 @@ function checkTeam(id) {
 function reserve({ id, target, body, fixOf, kind }) {
   if (fs.existsSync(f(id, 'env'))) throw new Refuse(`이미 보낸 작업ID입니다: ${id}`, 1);
   const scope = parseScope(body);
+  if (scope.status === 'unparsed') throw new Refuse(`담당 파일을 경로로 해석할 수 없어 예약하지 않습니다: ${scope.raw}\n형식: "담당 파일: src/a.js, test/" (괄호 설명 가능, 공백이 있는 이름은 이미 있는 파일만, 링크를 거치는 경로는 실제 경로로)`, 8);
   const { mode, level } = kind === 'claim' ? { mode: '구현', level: null } : directive(body);
   if (READ_ONLY.includes(mode) && (scope.status !== 'applied' || scope.entries.length)) throw new Refuse(`모드: ${mode} 는 읽기 전용입니다. '담당 파일: 없음' 으로 보내세요.`);
   const existing = load(id);
@@ -287,7 +303,7 @@ function reserve({ id, target, body, fixOf, kind }) {
     }
     if (hits.length) throw new Refuse(`범위 겹침: ${id} 의 담당 파일이 진행 중인 작업과 겹칩니다. 순서를 나누거나 범위를 조정하세요.\n${hits.join('\n')}`);
   } else {
-    err(`경고: ${id} 의 담당 파일을 경로로 해석할 수 없어 소유 검사 미적용(${scope.status}). 형식: "담당 파일: src/a.js, test/" (괄호 설명 가능)`);
+    err(`경고: ${id} 에 '담당 파일:' 줄이 없어 소유 검사 미적용. 형식: "담당 파일: src/a.js, test/" (괄호 설명 가능)`);
   }
   if (existing) return { root: existing.root, attempt: existing.attempt, mode };
   writeJson(f(id, 'scope.json'), { id, target, kind: kind || 'task', root, fixOf: fixOf || null, attempt, mode, level, scope, baseline: scan(), startedAt: new Date().toISOString() });
@@ -325,7 +341,8 @@ export function classify(id) {
 function cmdCheck(id, { quiet, classified } = {}) {
   const { rec, rows } = classified || classify(id);
   const lines = [`검사: ${id} (${rec.target}) 범위=${rec.scope.status === 'applied' ? rec.scope.entries.map((e) => e.p + (e.dir ? '/' : '')).join(', ') || '(없음)' : '미적용'}`];
-  const excluded = rec.scope.entries.filter((entry) => hasSkippedPrefix(entry.p));
+  const ignored = rec.scope.entries.length ? ignoredDirs(ROOT) : [];
+  const excluded = rec.scope.entries.filter((entry) => hasSkippedPrefix(entry.p) || ignored.some((dir) => under(entry.p, dir)));
   if (!rows.length && (!excluded.length || excluded.length < rec.scope.entries.length)) {
     lines.push('  기준선 이후 바뀐 파일 없음');
   }

@@ -23,6 +23,9 @@ const FIELDS = {
 };
 export const LEVELS = ['adaptive', 'quick', 'full'];
 
+/** init.mjs 가 새 프로젝트에 넣는 값. 이 저장소에서 바꾼 설정은 배포하지 않는다. */
+export const DEFAULT_TEAM = { ...check({}), models: Object.fromEntries(ROLES.map((r) => [r, null])) };
+
 /** 설정 파일이 없으면 null: 작업 방식·위임 수를 제한하지 않는다. */
 export function loadTeam(root) {
   const file = join(root, '.hc', 'team.json');

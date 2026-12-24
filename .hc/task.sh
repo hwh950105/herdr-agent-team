@@ -120,6 +120,20 @@ record_send() {
   mv "$tmp" "$f"
 }
 
+# 제출 미확인 기록을 다시 판정한다. 차례가 시작됐으면 기록과 예약을 확정한다(0). task.ps1 의 Resolve-Pending 과 같은 규칙.
+resolve_pending() { # 작업ID
+  local f="$TASKS/$1.env" data tmp
+  [ "$(get_var PENDING "$f")" = 1 ] || return 0
+  data=$(hc get "$(get_var TARGET "$f")" 2>/dev/null) || return 1
+  jq -e --argjson before "$(get_var TURN "$f")" '.status.state == "working" or (.turn // 0) > $before' <<<"$data" >/dev/null || return 1
+  if [ -f "$TASKS/$1.scope.json" ]; then
+    node "$ROOT/.hc/scope.mjs" sent "$1" || die "제출은 확인했지만 예약 확정에 실패했습니다: $1. 기록과 화면을 확인하세요"
+  fi
+  tmp=$(mktemp "$f.XXXXXX")
+  grep -v '^PENDING=' "$f" > "$tmp"
+  mv "$tmp" "$f"
+}
+
 cmd_send() {
   local fixof=""
   if [ $# -eq 4 ] && [ "$3" = "--fix-of" ]; then fixof=$4; check_id "$fixof"
@@ -173,8 +187,6 @@ cmd_send() {
     if [ -n "$role" ]; then
       if [ -f "$ROOT/.hc/prompts/$role.md" ]; then
         body=$(printf '[봇 지침] 시작 전에 %s 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).\n%s' "$ROOT/.hc/prompts/$role.md" "$body")
-      elif [ -f "$ROOT/.hc/roles/$role.md" ]; then
-        body=$(printf '[봇 지침] 시작 전에 %s 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).\n%s' "$ROOT/.hc/roles/$role.md" "$body")
       fi
     fi
   fi
@@ -232,7 +244,7 @@ cmd_wait() {
   f="$TASKS/$id.env"
   [ -f "$f" ] || die "보낸 기록이 없습니다: $id"
   t=$(get_var TARGET "$f"); turn=$(get_var TURN "$f")
-  if [ "$(get_var PENDING "$f")" = 1 ]; then
+  if ! resolve_pending "$id"; then
     echo "점검 필요: $id 제출 여부 미확인. $REPORTS/$id.md 및 hc read $t --lines 40 을 확인하세요"
     exit 4
   fi
@@ -296,7 +308,7 @@ cmd_nudge() {
   f="$TASKS/$id.env"
   [ -f "$f" ] || die "보낸 기록이 없습니다: $id"
   [ ! -s "$REPORTS/$id.md" ] || die "이미 보고 파일이 있습니다: $REPORTS/$id.md"
-  [ "$(get_var PENDING "$f")" != 1 ] || die "제출 여부 미확인: $id. 화면을 먼저 확인하세요"
+  resolve_pending "$id" || die "제출 여부 미확인: $id. 화면을 먼저 확인하세요"
   t=$(get_var TARGET "$f"); n=$(get_var NUDGES "$f")
   turn=$(get_var TURN "$f")
   cur=$(turn_of "$t") || die "$t 차례 조회 실패"

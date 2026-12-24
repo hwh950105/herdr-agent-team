@@ -4,7 +4,7 @@
 // 규칙: 이미 있는 파일은 덮어쓰지 않는다(내용이 다르면 '건너뜀'으로 알린다). .gitignore는 빠진 줄만 덧붙인다.
 import { appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const templatePath = dirname(fileURLToPath(import.meta.url));
 const SRC = realpathSync.native(templatePath);
@@ -27,6 +27,13 @@ function projectAgents(file) {
     );
   }
   return Buffer.from(sections.join(''));
+}
+
+/** 이 저장소의 값 대신 기본값으로 배포할 파일의 내용. 나머지는 null(그대로 복사). */
+async function contentOf(rel, from) {
+  if (rel === 'AGENTS.md') return projectAgents(from);
+  if (rel === '.hc/team.json') return Buffer.from(`${JSON.stringify((await import(pathToFileURL(join(SRC, '.hc', 'team.mjs')))).DEFAULT_TEAM, null, 2)}\n`);
+  return null;
 }
 
 const args = process.argv.slice(2);
@@ -102,7 +109,7 @@ for (const rel of INCLUDE) walk(rel);
 for (const { rel, from } of files) {
   const to = checkedPath(DST, rel);
   if (!to) continue;
-  const content = rel === 'AGENTS.md' ? projectAgents(from) : null;
+  const content = await contentOf(rel, from);
   if (existsSync(to)) {
     (readFileSync(to).equals(content ?? readFileSync(from)) ? result.same : result.skipped).push(rel);
     continue;

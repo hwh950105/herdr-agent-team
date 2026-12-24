@@ -53,7 +53,6 @@ test('project.md 작성 여부에 따라 프롬프트 주입 헤더와 결합 �
   const dir = mkdtempSync(join(tmpdir(), 'hc-prompts-test-'));
   try {
     cpSync(join(DEFAULT_ROOT, '.hc', 'prompts'), join(dir, '.hc', 'prompts'), { recursive: true });
-    cpSync(join(DEFAULT_ROOT, '.hc', 'roles'), join(dir, '.hc', 'roles'), { recursive: true });
     mkdirSync(join(dir, '.claude', 'agents'), { recursive: true });
     writeFileSync(join(dir, '.claude', 'agents', 'hc-qa.md'), '# hc-qa\n');
 
