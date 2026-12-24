@@ -133,7 +133,7 @@ test('--update는 고치지 않은 파일만 바꾸고, 고친 파일과 프로�
   // 옛 템플릿: 팀 규칙이 AGENTS.md 본문에 있고, 나중에 없어질 파일이 있다.
   const init = makeTemplate(source, '# 옛 지침\n\n## 1. 역할과 소유 경계\n옛 규칙\n\n## 5. 프로젝트별 설정\n(예시)\n');
   put(source, 'CLAUDE.md', '옛 메모\n');
-  for (const file of ['a.md', 'b.md', 'gone/x.md', 'gone/y.md', 'prompts/project.md', 'prompts/manifest.json']) put(source, `.hc/${file}`, `옛 ${file}\n`);
+  for (const file of ['a.md', 'b.md', 'gone/x.md', 'gone/y.md', 'roles/codex.md', 'prompts/project.md', 'prompts/manifest.json']) put(source, `.hc/${file}`, `옛 ${file}\n`);
   git('init', '-q'); git('add', '-A'); git('commit', '-qm', '1');
   cpSync(join(source, '.hc'), join(dst, '.hc'), { recursive: true });
   put(dst, 'AGENTS.md', '# 옛 지침\r\n\r\n## 1. 역할과 소유 경계\r\n옛 규칙\r\n\r\n## 5. 프로젝트별 설정\r\n내 스택\r\n');
@@ -146,6 +146,8 @@ test('--update는 고치지 않은 파일만 바꾸고, 고친 파일과 프로�
   put(source, 'CLAUDE.md', block('claude'));
   for (const file of ['a.md', 'b.md', 'prompts/project.md']) put(source, `.hc/${file}`, `새 ${file}\n`);
   rmSync(join(source, '.hc/gone'), { recursive: true });
+  rmSync(join(source, '.hc/roles'), { recursive: true });
+  put(dst, '.hc/roles/codex.md', '우리 게임 규칙\n');
   git('add', '-A'); git('commit', '-qm', '2');
 
   put(dst, '.hc/tasks/T1.scope.json', '{}');
@@ -162,6 +164,7 @@ test('--update는 고치지 않은 파일만 바꾸고, 고친 파일과 프로�
   assert.equal(read('.hc/a.md'), '새 a.md\n');
   assert.equal(read('.hc/b.md'), '내가 고침\n');
   assert.match(r.stdout, /건너뜀: \.hc\/b\.md/);
+  assert.match(r.stdout, /확인 필요: \.hc\/roles\/codex\.md .*project\.md/);
   assert.equal(read('.hc/prompts/project.md'), '옛 prompts/project.md\n');
   assert.ok(!existsSync(at('.hc/gone/x.md')));
   assert.equal(read('.hc/gone/y.md'), '내가 고침\n');

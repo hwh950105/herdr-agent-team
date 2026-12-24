@@ -290,6 +290,9 @@ if (kept.length) {
   process.exit(1);
 }
 
+const oldRoles = result.skipped.filter((rel) => rel.startsWith('.hc/roles/') && !present.has(rel));
+if (oldRoles.length) notes.push(`${oldRoles.join(', ')} 는 이제 아무도 읽지 않습니다. 직접 적은 지침을 .hc/prompts/project.md 로 옮기세요(역할별 규칙은 '## Codex' 처럼 제목을 나눔).`);
+
 // 검사 명령: 없을 때만 프로젝트 설정에서 찾아 적는다.
 const harness = checkedPath(DST, '.hc/harness.json');
 const checks = harness && !existsSync(harness) ? detectChecks(DST) : null;
