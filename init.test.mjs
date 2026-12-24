@@ -1,7 +1,7 @@
 // init.mjs 시험: 실제 임시 폴더에 배치해 복사·비덮어쓰기·제외·.gitignore 병합을 확인한다.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
@@ -27,11 +27,13 @@ function runFrom(init, ...args) {
 const run = (...args) => runFrom(INIT, ...args);
 const linkDir = (target, link) => symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
 
-function makeTemplate(dir, agents = '템플릿') {
+const block = (name, body = '팀 규칙 .hc/AGENTS.md') => `<!-- herdr-agent-team:${name} start -->\n${body}\n<!-- herdr-agent-team:${name} end -->\n`;
+function makeTemplate(dir, agents = block('agents')) {
   mkdirSync(join(dir, '.hc'), { recursive: true });
+  for (const file of ['doctor.mjs', 'harness.mjs', 'prompts.mjs', 'scope.mjs', 'team.mjs']) copyFileSync(new URL(`./.hc/${file}`, import.meta.url), join(dir, '.hc', file));
   for (const file of ['AGENTS.md', 'CLAUDE.md', '.claude/agents/hc-qa.md', '.claude/skills/hc-qa-review/SKILL.md', '.gitignore']) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
-    writeFileSync(join(dir, file), file === 'AGENTS.md' ? agents : '템플릿');
+    writeFileSync(join(dir, file), file === 'AGENTS.md' ? agents : file === 'CLAUDE.md' ? block('claude') : '템플릿');
   }
   const init = join(dir, 'init.mjs');
   copyFileSync(INIT, init);
@@ -54,20 +56,24 @@ test('빈 폴더에 템플릿 파일을 배치하고 실행 기록은 빼며, �
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('기존 파일은 덮어쓰지 않고 .gitignore에는 빠진 줄만 한 번 덧붙인다', () => {
+test('기존 지침에는 관리 블록만, .gitignore에는 빠진 줄만 한 번 덧붙인다', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hc-init-'));
   try {
     writeFileSync(join(dir, 'AGENTS.md'), '# 내 프로젝트 규칙\n');
     writeFileSync(join(dir, '.gitignore'), 'node_modules/\n.hc/tasks/');
     const r = run(dir);
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), '# 내 프로젝트 규칙\n');
-    assert.match(r.stdout, /건너뜀: AGENTS\.md/);
+    const agents = readFileSync(join(dir, 'AGENTS.md'), 'utf8');
+    assert.ok(agents.startsWith('# 내 프로젝트 규칙\n\n<!-- herdr-agent-team:agents start'));
+    assert.doesNotMatch(agents, /프로젝트별 설정\n/);
+    assert.match(r.stdout, /팀 규칙 연결: AGENTS\.md/);
+    assert.match(r.stdout, /준비 상태: 정상/);
     const gi = readFileSync(join(dir, '.gitignore'), 'utf8');
     assert.equal(gi.split('\n').filter((l) => l === '.hc/tasks/').length, 1);
     assert.match(gi, /\.hc\/reports\//);
     run(dir);
     assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), gi);
+    assert.equal(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), agents);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -78,7 +84,7 @@ test('신규 AGENTS.md의 5절 승인 기록만 기본값으로 바꾸고 기존
   const dst = join(dir, 'project');
   const agents = join(dst, 'AGENTS.md');
   const row = '| Antigravity 권한 우회 승인 기록 | 2026-12-09 사용자 승인 (`AGY_MODE=bypass`) |';
-  const original = `## 1. 역할\r\n\r\n${row}\r\n\r\n## 5. 프로젝트별 설정\r\n\r\n${row}\r\n`;
+  const original = `${block('agents').replaceAll('\n', '\r\n')}## 1. 역할\r\n\r\n${row}\r\n\r\n## 5. 프로젝트별 설정\r\n\r\n${row}\r\n`;
   const expected = original.slice(0, original.lastIndexOf(row)) +
     '| Antigravity 권한 우회 승인 기록 | 없음 (승인하면 날짜와 함께 적고 .hc/local.env에 AGY_MODE=bypass) |\r\n';
   const init = makeTemplate(source, original);
@@ -96,7 +102,6 @@ test('신규 AGENTS.md의 5절 승인 기록만 기본값으로 바꾸고 기존
   const existing = runFrom(init, dst);
   assert.equal(existing.status, 0, existing.stderr);
   assert.equal(readFileSync(agents, 'utf8'), original);
-  assert.match(existing.stdout, /건너뜀: AGENTS\.md/);
 });
 
 test('이 저장소의 운영 설정은 넘기지 않고 기본값을 배치하며, 배치된 시험은 새 프로젝트에서 통과한다', (t) => {
@@ -104,7 +109,6 @@ test('이 저장소의 운영 설정은 넘기지 않고 기본값을 배치하�
   const target = mkdtempSync(join(tmpdir(), 'hc-init-'));
   t.after(() => { rmSync(source, { recursive: true, force: true }); rmSync(target, { recursive: true, force: true }); });
   const init = makeTemplate(source);
-  copyFileSync(new URL('./.hc/team.mjs', import.meta.url), join(source, '.hc/team.mjs'));
   writeFileSync(join(source, '.hc/team.json'), '{"mode":"solo","models":{"codex":"my-model"}}');
   assert.equal(runFrom(init, target).status, 0);
   assert.deepEqual(JSON.parse(readFileSync(join(target, '.hc/team.json'), 'utf8')), { mode: 'auto', workers: 2, verification: 'adaptive', review: false, models: { codex: null, agy: null, qa: null } });
@@ -115,6 +119,95 @@ test('이 저장소의 운영 설정은 넘기지 않고 기본값을 배치하�
   delete env.NODE_TEST_CONTEXT; // 있으면 안쪽 node --test 가 실패해도 0으로 끝난다
   const r = spawnSync(process.execPath, ['--test', '.hc/team.test.mjs', '.hc/prompts.test.mjs'], { cwd: real, env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout);
+});
+
+test('--update는 고치지 않은 파일만 바꾸고, 고친 파일과 프로젝트 파일은 보존하며, 없어진 파일을 지운다', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'hc-init-update-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const source = join(dir, 'template');
+  const dst = join(dir, 'project');
+  const at = (file) => join(dst, file);
+  const read = (file) => readFileSync(at(file), 'utf8');
+  const put = (root, file, text) => { mkdirSync(dirname(join(root, file)), { recursive: true }); writeFileSync(join(root, file), text); };
+  const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd: source, stdio: 'ignore' }).status, 0);
+  // 옛 템플릿: 팀 규칙이 AGENTS.md 본문에 있고, 나중에 없어질 파일이 있다.
+  const init = makeTemplate(source, '# 옛 지침\n\n## 1. 역할과 소유 경계\n옛 규칙\n\n## 5. 프로젝트별 설정\n(예시)\n');
+  put(source, 'CLAUDE.md', '옛 메모\n');
+  for (const file of ['a.md', 'b.md', 'gone/x.md', 'gone/y.md', 'prompts/project.md', 'prompts/manifest.json']) put(source, `.hc/${file}`, `옛 ${file}\n`);
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', '1');
+  cpSync(join(source, '.hc'), join(dst, '.hc'), { recursive: true });
+  put(dst, 'AGENTS.md', '# 옛 지침\r\n\r\n## 1. 역할과 소유 경계\r\n옛 규칙\r\n\r\n## 5. 프로젝트별 설정\r\n내 스택\r\n');
+  put(dst, 'CLAUDE.md', '옛 메모\n');
+  put(dst, '.hc/a.md', '옛 a.md\r\n');           // 줄바꿈만 다르면 고치지 않은 것이다
+  put(dst, '.hc/b.md', '내가 고침\n');
+  put(dst, '.hc/gone/y.md', '내가 고침\n');
+
+  put(source, 'AGENTS.md', `# 새 지침\n\n${block('agents')}\n## 5. 프로젝트별 설정\n(예시)\n`);
+  put(source, 'CLAUDE.md', block('claude'));
+  for (const file of ['a.md', 'b.md', 'prompts/project.md']) put(source, `.hc/${file}`, `새 ${file}\n`);
+  rmSync(join(source, '.hc/gone'), { recursive: true });
+  git('add', '-A'); git('commit', '-qm', '2');
+
+  put(dst, '.hc/tasks/T1.scope.json', '{}');
+  const busy = runFrom(init, dst, '--update');
+  assert.equal(busy.status, 1);
+  assert.match(busy.stderr, /끝나지 않은 작업.*T1/);
+  rmSync(at('.hc/tasks/T1.scope.json'));
+
+  assert.equal(runFrom(init, dst, '--update', '--dry-run').status, 0);
+  assert.equal(read('.hc/a.md'), '옛 a.md\r\n');
+
+  const r = runFrom(init, dst, '--update');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(read('.hc/a.md'), '새 a.md\n');
+  assert.equal(read('.hc/b.md'), '내가 고침\n');
+  assert.match(r.stdout, /건너뜀: \.hc\/b\.md/);
+  assert.equal(read('.hc/prompts/project.md'), '옛 prompts/project.md\n');
+  assert.ok(!existsSync(at('.hc/gone/x.md')));
+  assert.equal(read('.hc/gone/y.md'), '내가 고침\n');
+  assert.equal(read('AGENTS.md'), `# 새 지침\n\n${block('agents')}\n## 5. 프로젝트별 설정\n내 스택\n`.replaceAll('\n', '\r\n'));
+  assert.equal(read('CLAUDE.md'), block('claude'));
+
+  // 블록이 바뀌면 블록만 바꾼다. 프로젝트가 템플릿보다 새 버전이면 되돌리지 않는다.
+  put(source, 'CLAUDE.md', block('claude', '더 새 규칙 $&'));
+  put(dst, 'CLAUDE.md', `내 메모\n${block('claude')}끝\n`);
+  put(dst, '.hc/a.md', '더 새 a.md\n');
+  assert.equal(runFrom(init, dst, '--update').status, 0);
+  assert.equal(read('CLAUDE.md'), `내 메모\n${block('claude', '더 새 규칙 $&')}끝\n`);
+  assert.equal(read('.hc/a.md'), '더 새 a.md\n');
+
+  put(dst, 'CLAUDE.md', '<!-- herdr-agent-team:claude start -->\n끝 표시 없음\n');
+  const broken = runFrom(init, dst, '--update');
+  assert.equal(broken.status, 1);
+  assert.equal(read('CLAUDE.md'), '<!-- herdr-agent-team:claude start -->\n끝 표시 없음\n');
+  assert.equal(runFrom(init, join(dir, 'never'), '--update').status, 1);
+});
+
+test('프로젝트 설정에서 검사 명령을 찾고, 끝나지 않거나 소스를 고치는 명령과 이미 있는 설정은 건드리지 않는다', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'hc-init-checks-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const init = makeTemplate(join(dir, 'template'));
+  const checks = (name, files) => {
+    const root = join(dir, name);
+    mkdirSync(root);
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(root, file), typeof text === 'string' ? text : JSON.stringify(text));
+    assert.equal(runFrom(init, root).status, 0);
+    const path = join(root, '.hc/harness.json');
+    return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
+  };
+  assert.deepEqual(checks('web', { 'pnpm-lock.yaml': '', 'package.json': { devDependencies: { x: '1' }, scripts: { lint: 'eslint --fix .', 'type-check': 'tsc', test: 'vitest run', build: 'vite build' } } }),
+    { requires: ['package.json', 'node_modules'], quick: [['pnpm', 'run', 'type-check'], ['pnpm', 'run', 'test']], full: [['pnpm', 'run', 'build']] });
+  assert.deepEqual(checks('small', { 'package.json': { scripts: { test: 'node --test' } } }),
+    { requires: ['package.json'], quick: [['npm', 'run', 'test']], full: [['npm', 'run', 'test']] });
+  assert.equal(checks('none', { 'package.json': { scripts: { test: 'echo "Error: no test specified" && exit 1', dev: 'vite' } } }), null);
+  assert.equal(checks('watch', { 'package.json': { scripts: { test: 'jest --watchAll' } } }), null);
+  assert.equal(checks('broken', { 'package.json': '{' }), null);
+  assert.deepEqual(checks('py', { 'pyproject.toml': '[tool.pytest.ini_options]', 'uv.lock': '' }).quick, [['uv', 'run', 'pytest']]);
+  assert.deepEqual(checks('go', { 'go.mod': 'module x' }).full, [['go', 'build', './...']]);
+  const own = join(dir, 'small/.hc/harness.json');
+  writeFileSync(own, '{"quick":[["mine"]]}');
+  assert.equal(runFrom(init, join(dir, 'small')).status, 0);
+  assert.equal(readFileSync(own, 'utf8'), '{"quick":[["mine"]]}');
 });
 
 test('미리보기는 아무것도 쓰지 않고, 템플릿 자신과 잘못된 인자는 거부한다', () => {

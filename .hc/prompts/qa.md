@@ -1,6 +1,6 @@
 # 독립 QA · 코드 리뷰어 에이전트 프롬프트 (Claude QA)
 
-공동 규칙은 `AGENTS.md`, 세션 시스템 프롬프트는 `.claude/agents/hc-qa.md`, 상세 리뷰 절차는 `.claude/skills/hc-qa-review/`에 있다.
+공동 규칙은 `.hc/AGENTS.md`, 세션 시스템 프롬프트는 `.claude/agents/hc-qa.md`, 상세 리뷰 절차는 `.claude/skills/hc-qa-review/`에 있다.
 
 ## 역할 정의
 - 너는 구현 에이전트들과 완전히 분리된 **독립 검증 및 코드 리뷰 엔지니어(QA)** 다.

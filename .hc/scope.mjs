@@ -400,7 +400,7 @@ function cmdVerify(id, note, manual) {
   const hashes = ownedSnapshot(rec, classified.now);
   writeJson(f(id, 'verified.json'), { at: new Date().toISOString(), note: note || '', scopeChecked: code === 0, ...(evidence && { evidence }), hashes });
   const unstable = Object.keys(hashes).filter((k) => isUnstable(hashes[k]));
-  out(`verified: ${id}${evidence ? ` [${evidence.status}]` : ''}${unstable.length ? ` (경고: 계속 바뀌던 파일 ${unstable.join(', ')} 은 내용 해시가 없어 status 에서 항상 변경됨으로 표시)` : ''}`);
+  out(`verified: ${id}${evidence ? ` [${evidence.status}]` : ' [검사 없음: .hc/harness.json 이 없어 증거를 확인하지 않았습니다]'}${unstable.length ? ` (경고: 계속 바뀌던 파일 ${unstable.join(', ')} 은 내용 해시가 없어 status 에서 항상 변경됨으로 표시)` : ''}`);
   return 0;
 }
 

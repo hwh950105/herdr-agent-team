@@ -204,17 +204,17 @@ switch ($Cmd) {
     if ($PHead) {
       $Body = "$PHead`n$Body"
     } else {
-      if ($T -match '-art(-.*)?$' -or $TName -match '-art(-.*)?$') { $Body = "[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.`n$Body" }
+      if ($T -match '-art(-.*)?$' -or $TName -match '-art(-.*)?$') { $Body = "[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. .hc/AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.`n$Body" }
       $CleanT = $T -replace '-t\d+(-\d+)?$', ''
       $CleanName = $TName -replace '-t\d+(-\d+)?$', ''
       $RoleKey = $null
       foreach ($K in 'art-codex', 'art-agy', 'codex', 'agy', 'qa') { if ($CleanT -like "*-$K" -or $CleanName -like "*-$K") { $RoleKey = $K; break } }
       if ($RoleKey) {
         $PromptFile = Join-Path $Root ".hc\prompts\$RoleKey.md"
-        if (Test-Path -LiteralPath $PromptFile) { $Body = "[봇 지침] 시작 전에 $PromptFile 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).`n$Body" }
+        if (Test-Path -LiteralPath $PromptFile) { $Body = "[봇 지침] 시작 전에 $PromptFile 를 읽고 따른다(이 지시·.hc/AGENTS.md 와 다르면 그쪽이 우선).`n$Body" }
       }
     }
-    # 브라우저 지시는 규칙 문서를 먼저 읽게 한다(AGENTS.md에는 요약만 있다).
+    # 브라우저 지시는 규칙 문서를 먼저 읽게 한다(.hc/AGENTS.md에는 요약만 있다).
     if ($Body -match '(?m)^\s*브라우저:\s*필요') { $Body = "[브라우저 검증] 시작 전에 $(Join-Path $Root '.hc\docs\browser-qa.md') 를 끝까지 읽고 그 규칙을 따른다.`n$Body" }
     $Msg = "[hc-task] id=$Id from=$Me`n$Body`n$(Get-Footer $Id)"
     [IO.File]::WriteAllText((Join-Path $Tasks "$Id.md"), $Msg, $Utf8)   # 원문 보관: 다시 보낼 때 상대가 다시 읽을 수 있게

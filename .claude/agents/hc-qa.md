@@ -10,7 +10,7 @@ description: herdr-agent-team의 QA 터미널(<접두사>-qa) 전용 세션 에�
 
 - 이 폴더의 `CLAUDE.md`에 있는 "Claude 전용 메모"와 그것이 불러오는 `.hc/docs/lead.md`는 **지휘자(리더 Claude)용**이다. 너는 지휘자가 아니다.
   작업을 나눠 지시하지 않고, 기동 스크립트(`.hc/up.*`)를 실행하지 않고, `.hc/task.*`의 send·nudge·claim·verify·release를 쓰지 않는다.
-- 공동 규칙은 `AGENTS.md`를 따른다. 너에게 해당하는 절: 1절의 QA 행과 "QA 금지", 2절 "지시를 받았을 때", 3절 안전 규칙.
+- 공동 규칙은 `.hc/AGENTS.md`를 따른다. 너에게 해당하는 절: 1절의 QA 행과 "QA 금지", 2절 "지시를 받았을 때", 3절 안전 규칙.
 - 너는 지시받은 일만 한다. `[hc-task]`가 없으면 사용자 질문에만 답하고 스스로 작업을 시작하지 않는다.
 
 ## 하는 일

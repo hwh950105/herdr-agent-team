@@ -1,6 +1,6 @@
 # 백엔드 엔지니어 에이전트 프롬프트 (Codex)
 
-공동 규칙은 `AGENTS.md`를 따른다. 우선순위는 `[hc-task]` 지시문 > `AGENTS.md` > `.hc/prompts/project.md` > 이 문서 순이다.
+공동 규칙은 `.hc/AGENTS.md`를 따른다. 우선순위는 `[hc-task]` 지시문 > 루트 `AGENTS.md`의 프로젝트 규칙 > `.hc/AGENTS.md` > `.hc/prompts/project.md` > 이 문서 순이다.
 
 ## 역할 정의
 - 너는 에이전트 팀의 **백엔드 및 코어 로직 엔지니어(Codex)** 다.

@@ -30,7 +30,7 @@ pi: the user's personal agent (not part of development)
 | **art** | Image generation, on demand: a `<prefix>-art-codex` or `<prefix>-art-agy` terminal (both can run at once), chosen by the user for each image | Only writes image files to the given path |
 | **pi** | Personal work | Excluded from the development split |
 
-Shared rules (roles, ownership, reporting, safety) live in [`AGENTS.md`](AGENTS.md); Claude's dispatch procedure is in [`.hc/docs/lead.md`](.hc/docs/lead.md) and the browser QA rules in [`.hc/docs/browser-qa.md`](.hc/docs/browser-qa.md) (all in Korean).
+Shared rules (roles, ownership, reporting, safety) live in [`.hc/AGENTS.md`](.hc/AGENTS.md); Claude's dispatch procedure is in [`.hc/docs/lead.md`](.hc/docs/lead.md) and the browser QA rules in [`.hc/docs/browser-qa.md`](.hc/docs/browser-qa.md) (all in Korean).
 
 ## macOS vs Windows
 
@@ -49,8 +49,9 @@ Both use the same Herdr app and `hc` commands; the message format (`[hc-task]` /
 
 | File | Purpose |
 |---|---|
-| `AGENTS.md` | Shared rules every agent reads each session: roles, ownership, reporting, safety, per-project settings |
-| `CLAUDE.md` | Claude Code notes; imports `@AGENTS.md` and `@.hc/docs/lead.md` |
+| `AGENTS.md` | Project instructions: a managed block pointing agents to the team rules, plus per-project settings (section 5) |
+| `.hc/AGENTS.md` | Team rules for every agent: roles, ownership, reporting, safety. Managed by the template |
+| `CLAUDE.md` | Claude Code notes; its managed block imports `@AGENTS.md`, `@.hc/AGENTS.md` and `@.hc/prompts/pm.md` |
 | `.hc/docs/lead.md` | Claude-only procedure: start-up, dispatch/wait/exit codes, `hc` commands, OS differences, Codex/agy permissions |
 | `.hc/docs/scope.md` | Scope reservation/check/verify/fix-retry details (read by Claude only when using those commands) |
 | `.hc/docs/maintenance.md` | Maintenance procedure for changing or adding features in an existing codebase: branch, survey, baseline, regression (read by Claude) |
@@ -61,7 +62,7 @@ Both use the same Herdr app and `hc` commands; the message format (`[hc-task]` /
 | `.hc/hc.ps1` | Windows: shared helpers for `up.ps1` and `task.ps1` (not run directly) |
 | `.hc/agy-settings.*.json` | Per-session allow list passed to `agy --settings`; defaults only allow report messaging. Browser/Node execution may need approval |
 | `.hc/task.sh`, `.hc/task.ps1` | Send a task, wait for it, and verify the report file; re-prompt the agent if it stopped without reporting |
-| `.hc/prompts/` | Per-agent prompts (`pm`, `codex`, `agy`, `qa`, `investigator`, `art-*`) and shared project context `project.md`; the task scripts tell each bot to read its own file first. Shared rules stay in `AGENTS.md` |
+| `.hc/prompts/` | Per-agent prompts (`pm`, `codex`, `agy`, `qa`, `investigator`, `art-*`) and shared project context `project.md`; the task scripts tell each bot to read its own file first. Shared rules stay in `.hc/AGENTS.md` |
 | `.hc/tasks/` | Sent task texts and wait state (git-ignored) |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Shared Node 18+ ownership reservations, change checks, retry limits, verified records and mock tests; no external packages |
 | `.hc/harness.mjs`, `.hc/harness.example.json` | Runs the project's check commands and judges the evidence. Copy the example to `.hc/harness.json` and `verify` requires a passing run |
@@ -91,9 +92,13 @@ node ~/herdr-agent-team/init.mjs ~/work/my-app
 On Windows PowerShell use `$HOME` instead of `~`: `node $HOME\herdr-agent-team\init.mjs C:\work\my-app`
 
 - It places `AGENTS.md`, `CLAUDE.md`, `.hc/` (launch/task scripts for both OSes, scope checks, permission defaults, procedure docs) and the QA agent (`.claude/agents/hc-qa.md`, `.claude/skills/hc-qa-review/`). `.gitignore` is created from the template, or only the missing run-record/local-settings lines are appended.
-- **Existing files are never overwritten**; differing files are reported as skipped so you can merge them. Re-running is safe. Run records, `.hc/local.env`, `herdr-hq/` and this README are not copied.
+- An existing `AGENTS.md` or `CLAUDE.md` keeps its content; only a marked block that loads the team rules is appended. Check commands found in `package.json`, `go.mod`, `Cargo.toml` or pytest config are written to `.hc/harness.json` when it does not exist.
+- In a terminal it lists the changes and asks first (`--yes` skips the question), then reports whether the project is ready.
+- **Other existing files are never overwritten**; differing files are reported as skipped. Re-running is safe. Run records, `.hc/local.env`, `herdr-hq/` and this README are not copied.
 
-Then: fill section 5 of the project's `AGENTS.md`, open the folder in the Herdr app, run `claude` in an in-app terminal and ask it to start the agent team (`.hc/up.ps1` / `.hc/up.sh`, the QA reviewer starts by default; `--no-qa` skips it). Approve first-run trust/permission dialogs yourself. Optional on Windows: install the Agent HQ control-room layout once with `herdr-hq\install.ps1 -Switch` from the template folder.
+To update a project later, run `git pull` in the template clone, then `node ~/herdr-agent-team/init.mjs ~/work/my-app --update` (add `--dry-run` to preview). It replaces only template files you have not edited, meaning files identical to some version in the template's Git history, so use a real clone rather than a zip. Edited files are kept and reported, and unedited files dropped from the template are deleted. `project.md`, `team.json`, `harness.json` and everything outside the managed blocks stay as they are; one exception is an old-format `AGENTS.md` with unedited sections 1-4, which is converted and keeps its section 5. It refuses to run while tasks are open.
+
+Then: describe the project in `.hc/prompts/project.md`, check `.hc/harness.json`, commit (the launchers refuse uncommitted script or settings changes), open the folder in the Herdr app, run `claude` in an in-app terminal and ask it to start the agent team (`.hc/up.ps1` / `.hc/up.sh`, the QA reviewer starts by default; `--no-qa` skips it). Approve first-run trust/permission dialogs yourself. Optional on Windows: install the Agent HQ control-room layout once with `herdr-hq\install.ps1 -Switch` from the template folder.
 
 ## Quick start
 

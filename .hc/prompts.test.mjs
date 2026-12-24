@@ -93,11 +93,16 @@ test('필수 섹션 누락이나 잘못된 권한 설정을 validatePrompts와 r
     mkdirSync(join(dir, '.claude', 'agents'), { recursive: true });
     writeFileSync(join(dir, '.claude', 'agents', 'hc-qa.md'), '# hc-qa\n');
     writeFileSync(join(dir, '.hc', 'claude-qa-settings.json'), '{}');
+    for (const f of ['AGENTS.md', 'CLAUDE.md', '.hc/AGENTS.md']) cpSync(join(DEFAULT_ROOT, f), join(dir, f));
     writeFileSync(join(dir, '.hc', 'agy-settings.mac.json'), '{}');
     writeFileSync(join(dir, '.hc', 'agy-settings.win.json'), '{}');
 
     // 정상 상태
     assert.equal(runDoctor(dir).ok, true);
+
+    // 루트 지침이 팀 규칙을 불러오지 않으면 오류다.
+    writeFileSync(join(dir, 'AGENTS.md'), '# 내 규칙\n');
+    assert.ok(runDoctor(dir).configs.errors.some((e) => e.startsWith('AGENTS.md 가 팀 규칙을')));
 
     // 필수 섹션 훼손 + local.env 오류 + command(*) 오염
     writeFileSync(join(dir, '.hc', 'prompts', 'codex.md'), '# 깨진 프롬프트\n내용만 조금 있음....................................................................................\n');

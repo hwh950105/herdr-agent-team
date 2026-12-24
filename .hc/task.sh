@@ -175,7 +175,7 @@ cmd_send() {
     body=$(printf '%s\n%s' "$phead" "$body")
   else
     case "$t $name" in
-      *-art|*-art" "*|*-art-*) body=$(printf '[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.\n%s' "$body") ;;
+      *-art|*-art" "*|*-art-*) body=$(printf '[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. .hc/AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.\n%s' "$body") ;;
     esac
     clean_t=$(printf '%s' "$t" | sed -E 's/-t[0-9]+(-[0-9]+)?$//')
     clean_n=$(printf '%s' "$name" | sed -E 's/-t[0-9]+(-[0-9]+)?$//')
@@ -186,11 +186,11 @@ cmd_send() {
     done
     if [ -n "$role" ]; then
       if [ -f "$ROOT/.hc/prompts/$role.md" ]; then
-        body=$(printf '[봇 지침] 시작 전에 %s 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).\n%s' "$ROOT/.hc/prompts/$role.md" "$body")
+        body=$(printf '[봇 지침] 시작 전에 %s 를 읽고 따른다(이 지시·.hc/AGENTS.md 와 다르면 그쪽이 우선).\n%s' "$ROOT/.hc/prompts/$role.md" "$body")
       fi
     fi
   fi
-  # 브라우저 지시는 규칙 문서를 먼저 읽게 한다(AGENTS.md에는 요약만 있다).
+  # 브라우저 지시는 규칙 문서를 먼저 읽게 한다(.hc/AGENTS.md에는 요약만 있다).
   if grep -q -E '^[[:space:]]*브라우저:[[:space:]]*필요' <<<"$body"; then
     body=$(printf '[브라우저 검증] 시작 전에 %s 를 끝까지 읽고 그 규칙을 따른다.\n%s' "$ROOT/.hc/docs/browser-qa.md" "$body")
   fi

@@ -30,7 +30,7 @@ pi: 사용자 개인용 (개발 분담 제외)
 | **art** | 이미지 생성. 필요할 때만 `<접두사>-art-codex`·`<접두사>-art-agy` 터미널을 띄우고(둘 동시 가능), 이미지마다 Codex·Antigravity 중 무엇으로 만들지 사용자에게 묻는다 | 지정한 경로에 이미지 파일만 만든다 |
 | **pi** | 개인 작업 | 개발 분담에서 제외 |
 
-공통 규칙(역할·소유 경계, 보고, 안전)은 [`AGENTS.md`](AGENTS.md), Claude의 지휘 절차는 [`.hc/docs/lead.md`](.hc/docs/lead.md), 브라우저 검증 규칙은 [`.hc/docs/browser-qa.md`](.hc/docs/browser-qa.md)에 있습니다.
+공통 규칙(역할·소유 경계, 보고, 안전)은 [`.hc/AGENTS.md`](.hc/AGENTS.md), Claude의 지휘 절차는 [`.hc/docs/lead.md`](.hc/docs/lead.md), 브라우저 검증 규칙은 [`.hc/docs/browser-qa.md`](.hc/docs/browser-qa.md)에 있습니다.
 
 ## macOS와 Windows의 차이
 
@@ -49,9 +49,10 @@ pi: 사용자 개인용 (개발 분담 제외)
 
 | 파일 | 내용 |
 |---|---|
-| `init.mjs` | 퀵 셋팅 설치 명령. 프로젝트 폴더에 아래 협업 파일을 배치한다(덮어쓰지 않음). 시험은 `init.test.mjs` |
-| `AGENTS.md` | 세 에이전트가 매 세션 읽는 공통 규칙. 역할·소유 경계, 보고 원칙, 안전 규칙, 프로젝트별 설정 칸 |
-| `CLAUDE.md` | Claude Code 전용 메모. `@AGENTS.md`와 `@.hc/docs/lead.md`를 불러온다 |
+| `init.mjs` | 퀵 셋팅 설치 명령. 프로젝트 폴더에 아래 협업 파일을 배치하고(덮어쓰지 않음), `--update`로 갱신한다. 시험은 `init.test.mjs` |
+| `AGENTS.md` | 프로젝트 지침. 팀 규칙을 읽게 하는 관리 블록과 프로젝트별 설정 칸(5절) |
+| `.hc/AGENTS.md` | 모든 에이전트의 팀 규칙. 역할·소유 경계, 보고 원칙, 안전 규칙. 템플릿이 관리한다 |
+| `CLAUDE.md` | Claude Code 전용 메모. 관리 블록이 `@AGENTS.md`, `@.hc/AGENTS.md`, `@.hc/prompts/pm.md`를 불러온다 |
 | `.hc/docs/lead.md` | Claude 전용 지휘 절차: 기동, 지시·대기·종료 코드, `hc` 명령, OS별 명령, Codex·agy 권한 설정 |
 | `.hc/docs/scope.md` | 범위 예약·검사·`verify`·수정 재지시 세부 규칙(Claude가 해당 명령을 쓸 때만 읽음) |
 | `.hc/docs/maintenance.md` | 기존 코드의 기능 수정·추가 절차: 브랜치, 현황 파악, 기준선, 회귀 확인(Claude가 읽음) |
@@ -62,7 +63,7 @@ pi: 사용자 개인용 (개발 분담 제외)
 | `.hc/hc.ps1` | Windows: `up.ps1`·`task.ps1`이 함께 쓰는 공용 함수(직접 실행하지 않음) |
 | `.hc/agy-settings.mac.json`, `.hc/agy-settings.win.json` | Antigravity 세션 전용 허용 목록. 기본은 보고용 통신만 허용하며 브라우저·Node 실행은 승인이 필요할 수 있다 |
 | `.hc/task.sh`, `.hc/task.ps1` | 작업 지시 보내기·기다리기·보고 확인. 보고 메시지가 빠져도 보고 파일로 완료를 판단하고, 누락이면 이어서 하라고 다시 보낸다 |
-| `.hc/prompts/` | 에이전트별 프롬프트(`pm`·`codex`·`agy`·`qa`·`investigator`·`art-*`)와 프로젝트 공통 맥락 `project.md`. 작업 스크립트가 지시 맨 앞에 자기 파일을 먼저 읽으라는 줄을 붙인다. 공동 규칙은 `AGENTS.md` |
+| `.hc/prompts/` | 에이전트별 프롬프트(`pm`·`codex`·`agy`·`qa`·`investigator`·`art-*`)와 프로젝트 공통 맥락 `project.md`. 작업 스크립트가 지시 맨 앞에 자기 파일을 먼저 읽으라는 줄을 붙인다. 공동 규칙은 `.hc/AGENTS.md` |
 | `.hc/tasks/` | 보낸 지시 원문과 대기 기록(git 제외) |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Node 18+ 공통 소유 범위 예약·변경 검사·수정 지시 한도·verified 기록과 모의 테스트(외부 패키지 없음) |
 | `.hc/harness.mjs`, `.hc/harness.example.json` | 프로젝트 검사 명령 실행과 증거 판정. 예시를 `.hc/harness.json`으로 복사해 명령을 적으면 `verify`가 검사 증거를 요구한다 |
@@ -94,20 +95,35 @@ Windows PowerShell에서는 `~` 대신 `$HOME`을 씁니다: `node $HOME\herdr-a
 
 | 무엇이 배치되나 | 내용 |
 |---|---|
-| `AGENTS.md`, `CLAUDE.md` | 공동 규칙과 지휘자 지침 |
-| `.hc/` | 기동·지시 스크립트(macOS·Windows), 범위 검사, 권한 기본값, 절차 문서 |
+| `AGENTS.md`, `CLAUDE.md` | 팀 규칙을 불러오는 관리 블록. 이미 있는 파일이면 끝에 블록만 덧붙이고 원래 내용은 그대로 둠 |
+| `.hc/harness.json` | `package.json`·`go.mod`·`Cargo.toml`·pytest 설정에서 찾은 검사 명령(없을 때만 만듦. 못 찾으면 알림) |
+| `.hc/` | 팀 규칙(`.hc/AGENTS.md`), 기동·지시 스크립트(macOS·Windows), 범위 검사, 권한 기본값, 절차 문서 |
 | `.claude/agents/hc-qa.md`, `.claude/skills/hc-qa-review/` | QA 에이전트(기본으로 함께 뜸. 빼려면 `--no-qa`) |
 | `.gitignore` | 없으면 템플릿 전체, 있으면 실행 기록·로컬 설정 제외 줄만 덧붙임 |
 
-- **이미 있는 파일은 덮어쓰지 않습니다.** 내용이 다르면 "건너뜀"으로 알려 주니 직접 비교해 합칩니다. 다시 실행해도 안전합니다.
+- 터미널에서 실행하면 바뀔 내용을 먼저 보여 주고 묻습니다(`--yes`면 묻지 않음). 끝나면 준비 상태를 검사해 알려 줍니다.
+- **이미 있는 파일은 덮어쓰지 않습니다.** 내용이 다르면 "건너뜀"으로 알려 줍니다. 다시 실행해도 안전합니다.
 - 실행 기록(`.hc/tasks`·`reports`·`qa`), 로컬 승인(`.hc/local.env`), Agent HQ(`herdr-hq/`), 이 README는 배치하지 않습니다.
 
 배치한 뒤:
 
-1. 프로젝트의 `AGENTS.md` **5절**(기술 스택, 담당 영역, 계약 파일, 개발 서버·테스트 명령)을 채웁니다.
+1. `.hc/prompts/project.md`에 기술 스택, 계약 파일, 개발 서버 같은 프로젝트 설명을 채우고(`AGENTS.md`를 새로 만들었으면 그 5절에 적어도 됩니다), `.hc/harness.json`의 검사 명령이 맞는지 확인한 뒤 **커밋합니다**. 커밋 전에는 기동 스크립트가 터미널을 띄우지 않습니다.
 2. Herdr 앱에서 프로젝트 폴더를 열고, **앱 안 터미널**에서 `claude`를 실행합니다.
 3. Claude에게 "에이전트 팀 띄워 줘"라고 합니다. Claude가 `.hc\up.ps1`(macOS `.hc/up.sh`)로 Codex·Antigravity·QA를 띄웁니다(QA를 빼려면 `--no-qa`). 첫 실행의 폴더 신뢰·권한 창은 사람이 직접 고릅니다.
 4. (선택, Windows) 관제실 화면 Agent HQ: 템플릿 폴더에서 `powershell -NoProfile -ExecutionPolicy Bypass -File herdr-hq\install.ps1 -Switch` 한 번. 모든 Workspace에 공통으로 적용되며 프로젝트마다 할 필요가 없습니다([herdr-hq/README.md](herdr-hq/README.md)).
+
+### 업데이트
+
+```bash
+git -C ~/herdr-agent-team pull
+node ~/herdr-agent-team/init.mjs ~/work/my-app --update --dry-run   # 미리보기
+node ~/herdr-agent-team/init.mjs ~/work/my-app --update
+```
+
+- **고치지 않은 템플릿 파일만 바꿉니다.** 내용이 템플릿 Git 기록의 어느 버전과 같으면 고치지 않은 것으로 봅니다. 그래서 이 기능이 생기기 전에 설치한 프로젝트도 업데이트할 수 있고, 템플릿은 zip이 아니라 `git clone`으로 받아야 합니다.
+- 직접 고친 파일은 그대로 두고 "건너뜀"으로 알립니다. 템플릿에서 없어진 파일은 고치지 않은 것만 지웁니다.
+- `project.md`·`team.json`·`harness.json`과 `AGENTS.md`·`CLAUDE.md`의 관리 블록 밖 내용은 바꾸지 않습니다. 단, 팀 규칙이 본문에 있던 옛 `AGENTS.md`는 1~4절을 고치지 않았을 때 5절만 남기고 새 형식으로 바꿉니다.
+- 끝나지 않은 작업이 있으면 업데이트하지 않습니다. 업데이트한 뒤에는 `git diff`를 보고 커밋합니다.
 
 처음 쓰는 PC라 Herdr·각 CLI 설치부터 필요하면 아래 "빠른 시작"의 문장을 Claude에게 붙여 넣어 셋팅을 맡깁니다.
 

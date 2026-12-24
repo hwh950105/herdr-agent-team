@@ -1,9 +1,15 @@
 #!/usr/bin/env node
 // 새(또는 기존) 프로젝트 폴더에 herdr-agent-team 협업 파일을 배치한다. Node 18+, 의존성 없음.
-// 사용법: node <이 저장소>/init.mjs <프로젝트 폴더> [--dry-run]
-// 규칙: 이미 있는 파일은 덮어쓰지 않는다(내용이 다르면 '건너뜀'으로 알린다). .gitignore는 빠진 줄만 덧붙인다.
-import { appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+// 사용법: node <이 저장소>/init.mjs <프로젝트 폴더> [--update] [--dry-run] [--yes]
+//   설치: 이미 있는 파일은 덮어쓰지 않는다. AGENTS.md·CLAUDE.md 는 관리 블록만 덧붙이고 .gitignore는 빠진 줄만 덧붙인다.
+//   --update: 직접 고치지 않은 템플릿 파일만 새 내용으로 바꾸고, 템플릿에서 없어진 파일을 지운다. 고친 파일은 두고 알린다.
+//             '고치지 않은 파일' = 내용이 이 저장소의 Git 기록(HEAD까지)에 있는 그 파일의 어느 버전과 같은 것.
+//   터미널에서 실행하면 바꿀 내용을 보여 주고 묻는다(--yes 면 묻지 않음). --dry-run 은 보여 주기만 한다.
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const templatePath = dirname(fileURLToPath(import.meta.url));
@@ -15,6 +21,12 @@ const EXCLUDE_DIRS = ['.hc/tasks', '.hc/reports', '.hc/qa', '.hc/art', '.hc/logs
 const EXCLUDE_FILE = (rel) => ['.hc/local.env', '.hc/results.jsonl', '.hc/harness.json'].includes(rel) || /^\.hc\/[^/]*\.local\.json$/.test(rel);
 // 협업 실행 기록과 개인 권한 파일이 커밋되지 않게 하는 최소 줄.
 const GITIGNORE = ['.hc/tasks/', '.hc/reports/', '.hc/qa/', '.hc/art/', '.hc/logs/', '.hc/results.jsonl', '.hc/local.env', '.hc/*.local.json', '**/.claude/settings.local.json'];
+// 프로젝트가 채우는 파일: 있으면 업데이트도 건드리지 않는다(AGENTS.md·CLAUDE.md 는 관리 블록만).
+const OWNED = ['.hc/team.json', '.hc/prompts/project.md'];
+const BLOCK = {
+  'AGENTS.md': /<!-- herdr-agent-team:agents start[\s\S]*?<!-- herdr-agent-team:agents end -->/,
+  'CLAUDE.md': /<!-- herdr-agent-team:claude start[\s\S]*?<!-- herdr-agent-team:claude end -->/,
+};
 const AGY_APPROVAL_DEFAULT = '없음 (승인하면 날짜와 함께 적고 .hc/local.env에 AGY_MODE=bypass)';
 
 function projectAgents(file) {
@@ -36,11 +48,59 @@ async function contentOf(rel, from) {
   return null;
 }
 
+// ---------- 프로젝트의 검사 명령 찾기 ----------
+/** 설정 파일에서 찾은 검사 명령(.hc/harness.json 내용). 실행하지는 않는다. 없으면 null. */
+function detectChecks(root) {
+  const has = (file) => existsSync(join(root, file));
+  const text = (file) => { try { return readFileSync(join(root, file), 'utf8').replace(/^\uFEFF/, ''); } catch { return ''; } };
+  const quick = [], full = [], requires = [];
+  if (has('package.json')) {
+    let pkg = {};
+    try { pkg = JSON.parse(text('package.json')) ?? {}; } catch { /* 해석할 수 없으면 찾지 못한 것으로 둔다 */ }
+    const pm = /^(npm|pnpm|yarn|bun)@/.exec(pkg.packageManager ?? '')?.[1]
+      ?? [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lock', 'bun'], ['bun.lockb', 'bun']].find(([file]) => has(file))?.[1] ?? 'npm';
+    // 끝나지 않는 명령(--watch), 소스를 고치는 명령(--fix), npm 기본 문구는 검사로 쓰지 않는다.
+    const pick = (...names) => names.filter((n) => typeof pkg.scripts?.[n] === 'string' && !/--watch(All)?(?!\w|=false)|--fix|--write|no test specified/.test(pkg.scripts[n])).slice(0, 1).map((n) => [pm, 'run', n]);
+    quick.push(...pick('lint'), ...pick('typecheck', 'type-check', 'check-types', 'tsc'), ...pick('test', 'test:unit'));
+    full.push(...pick('build'));
+    if (quick.length || full.length) requires.push('package.json', ...(pm !== 'yarn' && (pkg.dependencies || pkg.devDependencies) ? ['node_modules'] : []));
+  }
+  if (has('go.mod')) { quick.push(['go', 'vet', './...'], ['go', 'test', './...']); full.push(['go', 'build', './...']); }
+  if (has('Cargo.toml')) { quick.push(['cargo', 'test']); full.push(['cargo', 'build']); }
+  if (has('pytest.ini') || ['pyproject.toml', 'requirements.txt', 'requirements-dev.txt'].some((file) => /\bpytest\b/.test(text(file)))) {
+    quick.push(has('uv.lock') ? ['uv', 'run', 'pytest'] : has('poetry.lock') ? ['poetry', 'run', 'pytest'] : ['python3', '-m', 'pytest']);
+  }
+  if (!quick.length && !full.length) return null;
+  // 두 묶음 모두 필요하다(빈 묶음은 harness.mjs 가 거부한다).
+  return { requires, quick: quick.length ? quick : full, full: full.length ? full : quick.slice(-1) };
+}
+const checksText = ({ requires, quick, full }) => {
+  const rows = (list) => `[${list.map((row) => JSON.stringify(row)).join(', ')}]`;
+  return `{\n  "requires": ${JSON.stringify(requires)},\n  "quick": ${rows(quick)},\n  "full": ${rows(full)}\n}\n`;
+};
+
+// ---------- 템플릿의 옛 버전 ----------
+const lf = (buffer) => Buffer.from(buffer.toString('latin1').replace(/\r\n/g, '\n'), 'latin1');   // Git의 줄바꿈 변환과 무관하게 비교
+const blobId = (buffer) => createHash('sha1').update(`blob ${buffer.length}\0`).update(buffer).digest('hex');
+const git = (...args) => spawnSync('git', ['-c', 'core.quotepath=false', '-c', 'log.showRoot=true', ...args], { cwd: SRC, encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
+/** 경로 → 그 파일의 지난 버전 blob ID들. HEAD까지만 본다: 프로젝트가 더 새 버전이면 옛 내용으로 되돌리지 않는다. */
+function templateHistory() {
+  const history = new Map();
+  const r = git('log', '-m', '--raw', '--no-abbrev', '--no-renames', '--format=', '--relative', 'HEAD', '--', ...INCLUDE);
+  for (const line of r.status === 0 ? r.stdout.split('\n') : []) {
+    const m = line.match(/^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) \w+\t(.+)$/);
+    if (m && !/^0+$/.test(m[1])) history.set(m[2], (history.get(m[2]) ?? new Set()).add(m[1]));
+  }
+  return history;
+}
+
+// ---------- 인자·대상 ----------
+const FLAGS = ['--dry-run', '--update', '--yes'];
 const args = process.argv.slice(2);
-const dryRun = args.includes('--dry-run');
-const targets = args.filter((a) => a !== '--dry-run');
-if (targets.length !== 1 || args.some((a) => a.startsWith('--') && a !== '--dry-run')) {
-  console.error('사용법: node init.mjs <프로젝트 폴더> [--dry-run]');
+const [dryRun, update, yes] = FLAGS.map((flag) => args.includes(flag));
+const targets = args.filter((a) => !FLAGS.includes(a));
+if (targets.length !== 1 || targets[0].startsWith('--')) {
+  console.error('사용법: node init.mjs <프로젝트 폴더> [--update] [--dry-run] [--yes]');
   process.exit(1);
 }
 const requested = resolve(targets[0]);
@@ -67,7 +127,7 @@ if (within(SRC, DST) || within(templatePath, requested)) {
 }
 
 const posix = (p) => p.split(sep).join('/');
-const result = { copied: [], same: [], skipped: [], refused: [] };
+const result = { copied: [], linked: [], updated: [], removed: [], same: [], skipped: [], refused: [] };
 function refuse(root, rel, reason) {
   result.refused.push(`${root === SRC ? '원본' : '대상'} ${rel} (${reason})`);
   return null;
@@ -106,21 +166,99 @@ function walk(rel, ancestors = []) {
 const files = [];
 for (const rel of INCLUDE) walk(rel);
 
+const { runDoctor } = await import(pathToFileURL(join(SRC, '.hc', 'doctor.mjs')));
+if (update) {
+  if (!existsSync(join(DST, '.hc', 'scope.mjs'))) {
+    console.error(`설치된 적이 없는 폴더입니다. --update 없이 실행하세요: ${requested}`);
+    process.exit(1);
+  }
+  const { open, unverifiedDone } = runDoctor(DST).tasks;
+  if (open.length + unverifiedDone.length) {
+    console.error(`끝나지 않은 작업이 있어 업데이트하지 않습니다: ${[...open, ...unverifiedDone].map((t) => t.id).join(', ')}\nverify 또는 release 로 닫은 뒤 다시 실행하세요.`);
+    process.exit(1);
+  }
+}
+const history = update ? templateHistory() : new Map();
+if (update && !history.size) console.error('경고: 이 템플릿 폴더의 Git 기록을 읽지 못해, 내용이 다른 파일은 모두 그대로 둡니다. git clone 으로 받은 폴더에서 실행하세요.');
+const pristine = (rel, content) => Boolean(history.get(rel)?.has(blobId(lf(content))) || history.get(rel)?.has(blobId(content)));
+
+const writes = [];   // 확인을 받은 뒤 순서대로 실행한다
+const notes = [];
+function create(to, content, from) {
+  mkdirSync(dirname(to), { recursive: true });
+  if (content) writeFileSync(to, content, { flag: 'wx' });
+  else copyFileSync(from, to, constants.COPYFILE_EXCL);
+}
+function replace(to, content, from) {
+  const tmp = `${to}.${process.pid}.tmp`;
+  try {
+    create(tmp, content, from);
+    renameSync(tmp, to);
+  } catch (error) { rmSync(tmp, { force: true }); throw error; }
+}
+
+/** 이미 있는 AGENTS.md·CLAUDE.md 의 새 내용. 관리 블록 밖은 그대로 둔다. 바꿀 수 없으면 null. */
+function linkRules(rel, text, template) {
+  const block = template.match(BLOCK[rel])?.[0];
+  if (!block) throw new Error(`템플릿의 ${rel} 에 관리 블록이 없습니다`);
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const fit = (s) => s.replace(/\r?\n/g, eol);
+  const now = text.match(BLOCK[rel])?.[0];
+  if (now) return update ? text.replace(now, () => fit(block)) : text;
+  if (text.includes(block.slice(0, block.indexOf(' start')))) return null;   // 시작 표시만 남은 손상된 블록
+  if (update && pristine(rel, Buffer.from(text))) return fit(template);
+  // 팀 규칙이 본문에 있던 옛 AGENTS.md: 1~4절을 고치지 않았으면 5절만 남기고 새 형식으로 바꾼다.
+  const rules = (s) => s.replace(/\r\n/g, '\n').split(/^(?=## 5\. )/m);
+  const [head, ...own] = rules(text);
+  if (update && rel === 'AGENTS.md' && own.length && [...history.get(rel) ?? []].some((id) => rules(git('cat-file', 'blob', id).stdout)[0] === head)) {
+    return fit(rules(template)[0] + own.join(''));
+  }
+  if (/^## 1\. 역할과 소유 경계/m.test(text)) notes.push(`${rel} 본문에 옛 팀 규칙이 남아 있습니다. .hc/AGENTS.md 와 겹치는 1~4절을 직접 지우세요.`);
+  return `${text}${text === '' ? '' : text.endsWith('\n') ? eol : eol + eol}${fit(block)}${eol}`;
+}
+
 for (const { rel, from } of files) {
   const to = checkedPath(DST, rel);
   if (!to) continue;
   const content = await contentOf(rel, from);
-  if (existsSync(to)) {
-    (readFileSync(to).equals(content ?? readFileSync(from)) ? result.same : result.skipped).push(rel);
+  if (!existsSync(to)) {
+    result.copied.push(rel);
+    writes.push(() => create(to, content, from));
     continue;
   }
-  result.copied.push(rel);
-  if (!dryRun) {
-    mkdirSync(dirname(to), { recursive: true });
-    if (content) writeFileSync(to, content, { flag: 'wx' });
-    else copyFileSync(from, to, constants.COPYFILE_EXCL);
-  }
+  const current = readFileSync(to);
+  if (BLOCK[rel]) {
+    const template = (content ?? readFileSync(from)).toString('utf8');
+    const text = current.toString('utf8');
+    const next = linkRules(rel, text, template);
+    if (next === null) refuse(DST, rel, '관리 블록의 끝 표시가 없음. 블록을 지우고 다시 실행하세요');
+    else if (next === text) result.same.push(rel);
+    else {
+      result.linked.push(rel);
+      // 두 파일이 같은 파일을 가리킬 수 있어 쓰기 직전에 다시 읽는다.
+      writes.push(() => replace(to, Buffer.from(linkRules(rel, readFileSync(to, 'utf8'), template))));
+    }
+  } else if (lf(current).equals(lf(content ?? readFileSync(from)))) result.same.push(rel);
+  else if (update && !OWNED.includes(rel) && pristine(rel, current)) {
+    result.updated.push(rel);
+    writes.push(() => replace(to, content, from));
+  } else if (!OWNED.includes(rel)) result.skipped.push(rel);
 }
+// 템플릿에서 없어진 파일: 고치지 않은 것만 지운다.
+const present = new Set(files.map((file) => file.rel));
+for (const rel of history.keys()) {
+  if (present.has(rel) || BLOCK[rel] || OWNED.includes(rel) || excluded(rel)) continue;
+  const to = checkedPath(DST, rel);
+  if (!to || !lstatSync(to, { throwIfNoEntry: false })?.isFile()) continue;
+  if (!pristine(rel, readFileSync(to))) { result.skipped.push(rel); continue; }
+  result.removed.push(rel);
+  writes.push(() => { rmSync(to); try { rmdirSync(dirname(to)); } catch { /* 다른 파일이 남아 있음 */ } });
+}
+
+// 검사 명령: 없을 때만 프로젝트 설정에서 찾아 적는다.
+const harness = checkedPath(DST, '.hc/harness.json');
+const checks = harness && !existsSync(harness) ? detectChecks(DST) : null;
+if (checks) writes.push(() => create(harness, Buffer.from(checksText(checks))));
 
 // .gitignore: 없으면 템플릿 전체(비밀 파일 제외 규칙 포함), 있으면 빠진 최소 줄만 덧붙인다.
 const giDst = checkedPath(DST, '.gitignore');
@@ -129,10 +267,7 @@ if (giDst && !existsSync(giDst)) {
   const giSrc = checkedPath(SRC, '.gitignore');
   if (giSrc && !excluded(posix(relative(SRC, giSrc)))) {
     giNote = '.gitignore 새로 만듦(템플릿 전체)';
-    if (!dryRun) {
-      mkdirSync(dirname(giDst), { recursive: true });
-      copyFileSync(giSrc, giDst, constants.COPYFILE_EXCL);
-    }
+    writes.push(() => create(giDst, null, giSrc));
   } else if (giSrc) {
     refuse(SRC, '.gitignore', '배포 제외 경로를 가리키는 링크');
   }
@@ -141,22 +276,51 @@ if (giDst && !existsSync(giDst)) {
   const have = new Set(text.split(/\r?\n/).map((l) => l.trim()));
   const missing = GITIGNORE.filter((l) => !have.has(l));
   giNote = missing.length ? `.gitignore에 ${missing.length}줄 추가: ${missing.join(' ')}` : '.gitignore 변경 없음';
-  if (missing.length && !dryRun) {
+  if (missing.length) writes.push(() => {
     const flag = constants.O_WRONLY | constants.O_APPEND | (constants.O_NOFOLLOW ?? 0);
     appendFileSync(giDst, `${text.endsWith('\n') || text === '' ? '' : '\n'}\n# herdr-agent-team 실행 기록·로컬 설정\n${missing.join('\n')}\n`, { flag });
-  }
+  });
 }
 const reports = checkedPath(DST, '.hc/reports');
-if (reports && !dryRun) mkdirSync(reports, { recursive: true });
 
-const head = dryRun ? '[미리보기] 실제로 쓰지 않았습니다.' : result.refused.length ? '일부 항목을 배치하지 않았습니다.' : '배치 완료.';
-console.log(`${head} 대상: ${requested}`);
-console.log(`- 복사 ${result.copied.length}개, 같음 ${result.same.length}개, 건너뜀(내용 다름) ${result.skipped.length}개`);
-for (const rel of result.skipped) console.log(`  건너뜀: ${rel}  (기존 파일 유지. 필요하면 템플릿과 직접 비교)`);
+// ---------- 보여 주고 확인받기 ----------
+console.log(`대상: ${requested}`);
+console.log(`- 복사 ${result.copied.length}개, 갱신 ${result.updated.length}개, 삭제 ${result.removed.length}개, 같음 ${result.same.length}개, 건너뜀(내용 다름) ${result.skipped.length}개`);
+for (const rel of result.linked) console.log(`  팀 규칙 연결: ${rel}  (블록 밖의 내용은 유지)`);
+for (const rel of result.updated) console.log(`  갱신: ${rel}`);
+for (const rel of result.removed) console.log(`  삭제: ${rel}  (템플릿에서 없어짐)`);
+for (const rel of result.skipped) console.log(`  건너뜀: ${rel}  (${update ? '직접 고친 파일이라 유지. 필요하면 템플릿과 비교' : '기존 파일 유지. 템플릿 갱신은 --update'})`);
 console.log(`- ${giNote}`);
+if (checks) for (const group of ['quick', 'full']) console.log(`- 검사(${group}): ${checks[group].map((row) => row.join(' ')).join(' → ')}`);
+else if (harness && !existsSync(harness)) console.log('- 검사 명령을 찾지 못했습니다. .hc/harness.example.json 을 .hc/harness.json 으로 복사해 적기 전에는 검사 증거 없이 확정됩니다.');
+for (const note of notes) console.log(`- 확인 필요: ${note}`);
 for (const item of result.refused) console.error(`  거부: ${item}`);
 if (result.refused.length) process.exitCode = 1;
-console.log(`다음 단계:
-  1. ${posix(relative(process.cwd(), join(DST, 'AGENTS.md'))) || 'AGENTS.md'} 의 5절(기술 스택·담당·테스트 명령)과 .hc/prompts/project.md 를 채운다.
-  2. node ${posix(relative(process.cwd(), join(DST, '.hc/doctor.mjs'))) || '.hc/doctor.mjs'} 로 프롬프트·설정 상태를 점검한다.
-  3. Herdr 앱에서 이 폴더를 열고, 앱 안 터미널에서 claude 를 실행한 뒤 "에이전트 팀 띄워 줘" (Windows: .hc\\up.ps1, macOS: .hc/up.sh)를 요청한다.`);
+
+if (dryRun) {
+  console.log('[미리보기] 실제로 쓰지 않았습니다.');
+  process.exit();
+}
+if (writes.length && process.stdin.isTTY && !yes) {
+  const io = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await io.question('적용할까요? [y/N] ').catch(() => '');   // Ctrl+C·Ctrl+D 는 취소
+  io.close();
+  if (!/^y(es)?$/i.test(answer.trim())) {
+    console.log('취소했습니다. 바꾼 것은 없습니다.');
+    process.exit(1);
+  }
+}
+for (const write of writes) write();
+if (reports) mkdirSync(reports, { recursive: true });
+
+console.log(result.refused.length ? '일부 항목을 배치하지 않았습니다.' : !writes.length ? '바꿀 것이 없습니다.' : update ? '업데이트 완료.' : '배치 완료.');
+const state = runDoctor(DST);
+const problems = [...state.prompts.errors, ...state.configs.errors, ...state.tools.filter((t) => t.level === 'error').map((t) => `${t.name}: ${t.detail}`)];
+console.log(problems.length ? `준비 상태: 조치 필요\n${problems.map((p) => `  - ${p}`).join('\n')}` : '준비 상태: 정상');
+const path = (rel) => posix(relative(process.cwd(), join(DST, rel))) || rel;
+console.log(update ? `다음 단계:
+  1. git diff 로 확인하고 커밋한다. 커밋 전에는 기동 스크립트가 터미널을 띄우지 않는다.
+  2. 떠 있던 하위 터미널은 작업이 없을 때 닫고 다시 띄운다.` : `다음 단계:
+  1. ${path('.hc/prompts/project.md')} 에 프로젝트 설명과 규칙을 채운다. Claude에게 "프로젝트를 읽고 채워 줘"라고 맡겨도 된다.
+  2. ${path('.hc/harness.json')} 의 검사 명령이 맞는지 확인하고 모두 커밋한다. 커밋 전에는 기동 스크립트가 터미널을 띄우지 않는다.
+  3. Herdr 앱에서 이 폴더를 열고, 앱 안 터미널에서 claude 를 실행한 뒤 "에이전트 팀 띄워 줘"(Windows: .hc\\up.ps1, macOS: .hc/up.sh)를 요청한다.`);

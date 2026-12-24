@@ -118,8 +118,11 @@ export function buildPromptHeader(root = DEFAULT_ROOT, target = '') {
   const lines = [];
   if (resolved.id.startsWith('art-')) {
     lines.push(
-      '[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.',
+      '[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. .hc/AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.',
     );
+  }
+  if (existsSync(join(root, '.hc', 'AGENTS.md'))) {
+    lines.push(`[공동 규칙] 이 세션에서 아직 읽지 않았으면 먼저 ${join(root, '.hc', 'AGENTS.md')} 를 끝까지 읽고 따른다.`);
   }
   if (resolved.projectContextActive) {
     lines.push(
@@ -127,7 +130,7 @@ export function buildPromptHeader(root = DEFAULT_ROOT, target = '') {
     );
   }
   lines.push(
-    `[봇 지침] 시작 전에 ${resolved.absFile} 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).`,
+    `[봇 지침] 시작 전에 ${resolved.absFile} 를 읽고 따른다(이 지시·.hc/AGENTS.md 와 다르면 그쪽이 우선).`,
   );
   return lines.join('\n');
 }

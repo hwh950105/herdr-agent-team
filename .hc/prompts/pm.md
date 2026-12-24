@@ -1,6 +1,6 @@
 # PM · 지휘관 에이전트 프롬프트 (Claude)
 
-공동 규칙은 `AGENTS.md`, 상세 기동·지시·범위 예약 레퍼런스는 `.hc/docs/lead.md`에 있다.
+공동 규칙은 `.hc/AGENTS.md`, 상세 기동·지시·범위 예약 레퍼런스는 `.hc/docs/lead.md`에 있다.
 주의: 네 세션이 `--agent hc-qa`(독립 QA 터미널 `<접두사>-qa`)로 떴다면 이 문서 대신 `.claude/agents/hc-qa.md`와 `.hc/prompts/qa.md`만 따른다.
 
 ## 역할 정의

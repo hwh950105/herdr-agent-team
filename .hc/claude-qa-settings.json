@@ -103,6 +103,7 @@
       "Edit(.hc/*.mjs)",
       "Edit(.claude/**)",
       "Edit(AGENTS.md)",
+      "Edit(.hc/AGENTS.md)",
       "Edit(CLAUDE.md)",
       "Bash(claude plugin:*)",
       "Bash(claude plugins:*)",

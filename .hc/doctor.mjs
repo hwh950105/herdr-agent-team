@@ -93,7 +93,15 @@ function checkConfigs(root) {
     try { planOf(root, false); } catch (err) { errors.push(err.message); }
   }
 
-  // 4) 팀 운영 설정
+  // 4) 루트 지침이 팀 규칙을 불러오는지: 빠지면 에이전트가 역할·안전 규칙을 모른 채 일한다
+  if (!existsSync(join(root, '.hc', 'AGENTS.md'))) errors.push('팀 규칙 파일이 없습니다: .hc/AGENTS.md');
+  for (const [file, refs] of [['AGENTS.md', ['.hc/AGENTS.md']], ['CLAUDE.md', ['@.hc/AGENTS.md', '@.hc/prompts/pm.md']]]) {
+    const text = existsSync(join(root, file)) ? readFileSync(join(root, file), 'utf8') : '';
+    const missing = refs.filter((ref) => !text.includes(ref));
+    if (missing.length) errors.push(`${file} 가 팀 규칙을 불러오지 않습니다(${missing.join(', ')} 없음). 템플릿의 init.mjs 를 다시 실행하세요.`);
+  }
+
+  // 5) 팀 운영 설정
   let team = '오류';
   try { team = describeTeam(loadTeam(root)); } catch (err) { errors.push(err.message); }
 
@@ -102,14 +110,14 @@ function checkConfigs(root) {
 
 function checkProjectSetup(root) {
   const agentsPath = join(root, 'AGENTS.md');
-  let section5Customized = false;
+  let section5Customized = null; // 5절이 없는 프로젝트(기존 AGENTS.md 유지)
   if (existsSync(agentsPath)) {
     const text = readFileSync(agentsPath, 'utf8');
-    const sec5 = text.split(/^##\s+5\.\s+/m)[1] ?? '';
-    const rows = sec5
+    const sec5 = text.split(/^##\s+5\.\s+/m)[1];
+    const rows = (sec5 ?? '')
       .split(/\r?\n/)
       .filter((l) => l.startsWith('|') && !l.includes('---') && !l.includes('항목 | 값') && !l.includes('권한 우회 승인 기록'));
-    section5Customized = rows.some((r) => !/\|\s*\(예:.*\)\s*\|/.test(r));
+    if (sec5 !== undefined) section5Customized = rows.some((r) => !/\|\s*\(예:.*\)\s*\|/.test(r));
   }
 
   const projPromptPath = join(root, '.hc', 'prompts', 'project.md');
@@ -239,7 +247,7 @@ if (isMain) {
     for (const w of report.configs.warnings) console.warn(`   [주의] ${w}`);
 
     console.log(
-      `4) 프로젝트 맞춤 설정: AGENTS.md 5절(${report.project.section5Customized ? '작성됨' : '기본 예시'}) · project.md(${report.project.projPromptCustomized ? '작성됨' : '기본 템플릿'})`,
+      `4) 프로젝트 맞춤 설정: AGENTS.md 5절(${{ true: '작성됨', false: '기본 예시', null: '없음, project.md 사용' }[report.project.section5Customized]}) · project.md(${report.project.projPromptCustomized ? '작성됨' : '기본 템플릿'})`,
     );
 
     console.log(

@@ -8,8 +8,8 @@
 | 에이전트 ID | 대상 역할 | 프롬프트 파일 | 적용 시점 |
 |---|---|---|---|
 | `pm` | PM · 지휘관 (Claude 리더) | `.hc/prompts/pm.md` | `CLAUDE.md`의 `@.hc/prompts/pm.md`로 세션 시작 시 자동 로드 |
-| `codex` | 백엔드 엔지니어 (`*-codex`) | `.hc/prompts/codex.md` | `[hc-task]` 전송 시 자동 주입 + 직접 대화 시 `AGENTS.md` 규칙으로 참조 |
-| `agy` | 프론트·환경·검증 (`*-agy`) | `.hc/prompts/agy.md` | `[hc-task]` 전송 시 자동 주입 + 직접 대화 시 `AGENTS.md` 규칙으로 참조 |
+| `codex` | 백엔드 엔지니어 (`*-codex`) | `.hc/prompts/codex.md` | `[hc-task]` 전송 시 자동 주입 + 직접 대화 시 `.hc/AGENTS.md` 규칙으로 참조 |
+| `agy` | 프론트·환경·검증 (`*-agy`) | `.hc/prompts/agy.md` | `[hc-task]` 전송 시 자동 주입 + 직접 대화 시 `.hc/AGENTS.md` 규칙으로 참조 |
 | `qa` | 독립 QA · 리뷰 (`*-qa`) | `.hc/prompts/qa.md` | 세션 기본 `.claude/agents/hc-qa.md` + `[hc-task]` 전송 시 자동 주입 |
 | `investigator` | 원인 조사 (`모드: 조사` 지시) | `.hc/prompts/investigator.md` | `모드: 조사`가 있는 `[hc-task]` 전송 시 자동 주입. 전용 터미널은 없음 |
 | `art-codex` | 이미지 생성 (`*-art-codex`) | `.hc/prompts/art-codex.md` | `[hc-task]` 전송 시 자동 주입 |
@@ -19,9 +19,10 @@
 ## 2. 적용 우선순위
 
 1. 사용자의 직접 지시 또는 `[hc-task]` 개별 지시문
-2. 루트 `AGENTS.md` (전 에이전트 공통 헌법·안전 경계)
-3. `.hc/prompts/project.md` (프로젝트별 공통 기술·검증 컨텍스트)
-4. `.hc/prompts/<에이전트ID>.md` (각 에이전트 고유 역할 프롬프트)
+2. 루트 `AGENTS.md`의 프로젝트 규칙 (단, 팀의 안전 규칙과 파일 소유 경계는 완화하지 않음)
+3. `.hc/AGENTS.md` (전 에이전트 공통 규칙·안전 경계, 템플릿이 관리)
+4. `.hc/prompts/project.md` (프로젝트별 공통 기술·검증 컨텍스트)
+5. `.hc/prompts/<에이전트ID>.md` (각 에이전트 고유 역할 프롬프트)
 
 ## 3. 표준 섹션 규격 (`manifest.json` 검증 대상)
 
