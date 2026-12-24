@@ -36,6 +36,7 @@ test('현재 저장소의 모든 에이전트별 프롬프트가 매니페스트
 
 test('터미널 이름·역할 키·충돌 회피 접미사(-t52, -t52-2)에서도 정확한 프롬프트 파일을 찾는다', () => {
   assert.equal(stripCollisionSuffix('repo-codex-t52'), 'repo-codex');
+  assert.equal(stripCollisionSuffix('repo-codex-t8h'), 'repo-codex');
   assert.equal(stripCollisionSuffix('repo-art-agy-t52-3'), 'repo-art-agy');
 
   assert.equal(resolveAgentPrompt(DEFAULT_ROOT, 'pm')?.file, '.hc/prompts/pm.md');

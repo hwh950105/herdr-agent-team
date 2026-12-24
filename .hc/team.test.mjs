@@ -99,7 +99,7 @@ test('set으로 바꾼 값은 다음 지시에 바로 적용되고, 잘못된 �
   assert.equal(p.start('B', 'src/b.js').code, 6);
   assert.equal(set('models.codex', 'm-1').status, 0);
   assert.equal(set('review', 'true').status, 0);
-  assert.deepEqual(loadTeam(p.root), { mode: 'auto', workers: 1, verification: 'adaptive', review: true, models: { codex: 'm-1' } });
+  assert.deepEqual(loadTeam(p.root), { mode: 'auto', workers: 1, verification: 'adaptive', review: true, agents: {}, models: { codex: 'm-1' } });
   const before = fs.readFileSync(file, 'utf8');
   for (const bad of [['mode', 'team'], ['workers', '3'], ['workers', '"1"'], ['nope', '1'], ['models', '{"codex":"x y"}'], ['models.codex', '--yolo'], ['models.codex', ''], ['models.gemini', 'x'], ['mode'], ['mode', 'solo', 'x']]) {
     assert.notEqual(set(...bad).status, 0, bad.join(' '));
@@ -125,7 +125,27 @@ test('잘못된 설정은 추측하지 않고 거부한다', (t) => {
     assert.equal(p.start('A', 'src/a.js').code, 1);
   }
   p.configure({ models: { qa: 'claude-opus-5-5[1m]', codex: null } });
-  assert.deepEqual(loadTeam(p.root), { mode: 'auto', workers: 2, verification: 'adaptive', review: false, models: { qa: 'claude-opus-5-5[1m]', codex: null } });
+  assert.deepEqual(loadTeam(p.root), { mode: 'auto', workers: 2, verification: 'adaptive', review: false, agents: {}, models: { qa: 'claude-opus-5-5[1m]', codex: null } });
+});
+
+test('꺼 둔 에이전트에는 지시를 보내지 않고 대신 맡을 담당을 알려 준다', (t) => {
+  const p = project(t, { agents: { agy: 'codex', qa: 'claude' } });
+  for (const [name, by] of [['x-agy', /codex 에게/], ['x-art-agy', /codex 에게/], ['x-agy-t8h-2', /codex 에게/], ['x-qa', /claim/]]) {
+    const r = p.start('A', 'src/a.js', '', '--name', name);
+    assert.equal(r.code, 6, name); assert.match(r.err, by);
+  }
+  assert.ok(!fs.existsSync(path.join(p.root, '.hc/tasks/A.scope.json')));
+  assert.equal(p.start('A', 'src/a.js', '', '--name', 'x-codex').code, 0);
+  assert.equal(p.start('B', 'src/b.js', '', '--name', '').code, 0);
+  const team = (...args) => spawnSync(process.execPath, [path.join(path.dirname(SCOPE), 'team.mjs'), ...args, '--root', p.root], { encoding: 'utf8' });
+  assert.equal(team('off').stdout, 'agy codex\nqa claude\n');
+  assert.match(team().stdout, /꺼짐 agy\(대신 codex\), qa\(대신 claude\)/);
+  // 대신 맡는 담당은 끌 수 없고, 자기 자신·모르는 담당은 거부한다.
+  for (const bad of [['agents.codex', 'claude'], ['agents.agy', 'agy'], ['agents.agy', 'qa'], ['agents.agy', 'off'], ['agents.pi', 'on']]) assert.notEqual(team('set', ...bad).status, 0, bad.join(' '));
+  assert.equal(team('set', 'agents.agy', 'on').status, 0);
+  assert.equal(team('off').stdout, 'qa claude\n');
+  assert.equal(p.run('release', 'B', 'x').code, 0);
+  assert.equal(p.start('C', 'src/c.js', '', '--name', 'x-agy').code, 0);
 });
 
 test('QA 금지 목록은 설정을 바꾸는 모든 호출 형태에 걸리고, 읽기와 test는 막지 않는다', () => {

@@ -152,21 +152,21 @@ cmd_send() {
     *) die "$t 상태=$s. hc read $t --lines 60 으로 화면을 확인하세요" ;;
   esac
   check_dialog "$t"
+  name=$(jq -r '.name // empty' <<<"$data")
   # 쓰기 범위 예약(겹침·수정 횟수 검사, 기준선 저장). 거부되면 보내지 않는다. 수정 재지시면 머리말을 붙인다.
   if command -v node >/dev/null; then
     printf '%s
 ' "$body" > "$TASKS/$id.body"
     if [ -n "$fixof" ]; then
-      head=$(node "$ROOT/.hc/scope.mjs" start "$id" "$t" "$TASKS/$id.body" --fix-of "$fixof") || { s=$?; echo "보내지 않음(scope 거부, 코드 $s): 위 메시지를 확인하세요."; exit "$s"; }
+      head=$(node "$ROOT/.hc/scope.mjs" start "$id" "$t" "$TASKS/$id.body" --fix-of "$fixof" --name "$name") || { s=$?; echo "보내지 않음(scope 거부, 코드 $s): 위 메시지를 확인하세요."; exit "$s"; }
     else
-      head=$(node "$ROOT/.hc/scope.mjs" start "$id" "$t" "$TASKS/$id.body") || { s=$?; echo "보내지 않음(scope 거부, 코드 $s): 위 메시지를 확인하세요."; exit "$s"; }
+      head=$(node "$ROOT/.hc/scope.mjs" start "$id" "$t" "$TASKS/$id.body" --name "$name") || { s=$?; echo "보내지 않음(scope 거부, 코드 $s): 위 메시지를 확인하세요."; exit "$s"; }
     fi
     [ -z "$head" ] || body=$(printf '%s
 %s' "$head" "$body")
   elif [ -n "$fixof" ]; then die "node 가 없어 --fix-of 수정 횟수 검사를 할 수 없습니다"
   else echo "경고: node 없음. 쓰기 범위 검사 미적용으로 보냅니다." >&2; fi
   # 에이전트별 프롬프트(.hc/prompts/<역할>.md + project.md)를 먼저 읽게 한다. prompts.mjs가 없으면 정적 경로로 폴백한다.
-  name=$(hc get "$t" 2>/dev/null | jq -r '.name // empty' || true)
   local phead="" clean_t clean_n
   if [ -f "$ROOT/.hc/prompts.mjs" ] && command -v node >/dev/null; then
     phead=$(node "$ROOT/.hc/prompts.mjs" header "$t $name" 2>/dev/null || true)
@@ -177,8 +177,8 @@ cmd_send() {
     case "$t $name" in
       *-art|*-art" "*|*-art-*) body=$(printf '[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. .hc/AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.\n%s' "$body") ;;
     esac
-    clean_t=$(printf '%s' "$t" | sed -E 's/-t[0-9]+(-[0-9]+)?$//')
-    clean_n=$(printf '%s' "$name" | sed -E 's/-t[0-9]+(-[0-9]+)?$//')
+    clean_t=$(printf '%s' "$t" | sed -E 's/-t[0-9][0-9a-z]*(-[0-9]+)?$//')
+    clean_n=$(printf '%s' "$name" | sed -E 's/-t[0-9][0-9a-z]*(-[0-9]+)?$//')
     role=""
     for k in art-codex art-agy codex agy qa; do
       case "$clean_t" in *-"$k") role=$k; break ;; esac

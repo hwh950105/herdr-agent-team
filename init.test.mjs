@@ -111,7 +111,7 @@ test('이 저장소의 운영 설정은 넘기지 않고 기본값을 배치하�
   const init = makeTemplate(source);
   writeFileSync(join(source, '.hc/team.json'), '{"mode":"solo","models":{"codex":"my-model"}}');
   assert.equal(runFrom(init, target).status, 0);
-  assert.deepEqual(JSON.parse(readFileSync(join(target, '.hc/team.json'), 'utf8')), { mode: 'auto', workers: 2, verification: 'adaptive', review: false, models: { codex: null, agy: null, qa: null } });
+  assert.deepEqual(JSON.parse(readFileSync(join(target, '.hc/team.json'), 'utf8')), { mode: 'auto', workers: 2, verification: 'adaptive', review: false, agents: { codex: 'on', agy: 'on', qa: 'on' }, models: { codex: null, agy: null, qa: null } });
   const real = mkdtempSync(join(tmpdir(), 'hc-init-'));
   t.after(() => rmSync(real, { recursive: true, force: true }));
   assert.equal(run(real).status, 0);

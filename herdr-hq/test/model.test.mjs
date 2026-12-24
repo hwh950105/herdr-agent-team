@@ -268,6 +268,12 @@ test('알림은 승인 대기, 오류, 무활동, 장시간, 보고 누락, 모�
   assert.ok(result.alerts.every((alert) => !('rank' in alert)));
 });
 
+test('운영 설정에서 끈 에이전트의 빈 자리는 세지 않고, 떠 있으면 보여 준다', () => {
+  const feed = { ok: true, tasks: [], events: [], team: { settings: { agents: { agy: 'claude' }, models: {} } } };
+  assert.deepEqual(model({ feed }).members.map(({ id }) => id), ['lead', 'seat:backend', 'seat:qa']);
+  assert.ok(model({ feed, terminals: [terminal('t3', { name: 'p-agy' })] }).members.some(({ id }) => id === 't3'));
+});
+
 test('모델은 세션 기록, 실행 인자, 미확인 순으로 쓰고 설정과 다를 때만 표시한다', () => {
   const see = (session, configured, argv) => model({
     terminals: [terminal('worker', { name: 'p-codex', foreground: { argv } })],

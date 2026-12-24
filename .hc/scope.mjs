@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 작업별 쓰기 범위 예약·변경 검사·검증 기록. 의존성 없음(Node 18+). task.ps1·task.sh 가 부르며 Claude만 쓴다.
-//   start   <작업ID> <대상> <지시문파일> [--fix-of <이전ID>]   보내기 직전: 범위 겹침·수정 횟수·작업 방식·위임 수 검사, 기준선 저장
+//   start   <작업ID> <대상> <지시문파일> [--fix-of <이전ID>] [--name <터미널 이름>]   보내기 직전: 범위 겹침·수정 횟수·작업 방식·꺼 둔 에이전트·위임 수 검사, 기준선 저장
 //   claim   <작업ID> <경로>...                                Claude가 직접 고칠 파일을 예약(보내지 않음)
 //   check   <작업ID>                                          기준선 이후 바뀐 파일을 범위별로 분류
 //   test    [<작업ID>] [--full]                               .hc/harness.json 의 검사 실행·기록. 작업ID가 없으면 통합 검사
@@ -16,7 +16,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Refuse, configText, judge, planOf, runChecks } from './harness.mjs';
-import { LEVELS, loadTeam } from './team.mjs';
+import { LEVELS, loadTeam, offTarget } from './team.mjs';
 
 export const MAX_FIX = 3;
 const ROOT = process.env.HC_SCOPE_ROOT
@@ -257,17 +257,19 @@ function directive(body) {
   return { mode, level };
 }
 /** 팀 설정에 따라 새 지시를 보내도 되는지 본다. 보고가 온 작업은 verify 전이어도 자리를 차지하지 않는다. */
-function checkTeam(id) {
+function checkTeam(id, name) {
   const team = loadTeam(ROOT);
   if (!team) return;
   if (team.mode === 'solo') throw new Refuse('단독 방식(.hc/team.json 의 mode=solo)이라 위임하지 않습니다. 직접 작업은 claim 으로 예약하세요.');
+  const off = offTarget(team, name);
+  if (off) throw new Refuse(`${off[0]} 는 꺼 둔 에이전트입니다(.hc/team.json 의 agents). ${off[1] === 'claude' ? '대신 지휘자(Claude)가 직접 하고 claim 으로 예약하세요' : `대신 ${off[1]} 에게 보내세요`}.`);
   const busy = allRecords().filter((r) => r.kind === 'task' && r.id !== id && ['working', 'pending'].includes(stateOf(r)));
   if (busy.length >= team.workers) {
     throw new Refuse(`동시 위임 한도 ${team.workers}개(.hc/team.json 의 workers)에 도달했습니다.${busy.length ? `\n${busy.map((r) => `  ${r.id} (${r.target}, ${stateOf(r)})`).join('\n')}\n끝나기를 기다리거나, 보내지 않은 작업이면 release 하세요.` : ''}`);
   }
 }
 
-function reserve({ id, target, body, fixOf, kind }) {
+function reserve({ id, target, name, body, fixOf, kind }) {
   if (fs.existsSync(f(id, 'env'))) throw new Refuse(`이미 보낸 작업ID입니다: ${id}`, 1);
   const scope = parseScope(body);
   if (scope.status === 'unparsed') throw new Refuse(`담당 파일을 경로로 해석할 수 없어 예약하지 않습니다: ${scope.raw}\n형식: "담당 파일: src/a.js, test/" (괄호 설명 가능, 공백이 있는 이름은 이미 있는 파일만, 링크를 거치는 경로는 실제 경로로)`, 8);
@@ -279,7 +281,7 @@ function reserve({ id, target, body, fixOf, kind }) {
   } else if (isDone(id)) {
     throw new Refuse(`이미 끝난 작업ID입니다: ${id}`, 1);
   }
-  if (kind !== 'claim') checkTeam(id);
+  if (kind !== 'claim') checkTeam(id, name);
   let root = existing?.root ?? id, attempt = existing?.attempt ?? 0;
   if (fixOf && !existing) {
     const old = load(fixOf);
@@ -439,13 +441,14 @@ function main(argv) {
   const need = (n, u) => { if (a.length < n) throw new Refuse(`사용법: scope.mjs ${u}`, 1); };
   switch (cmd) {
     case 'start': {
-      need(3, 'start <작업ID> <대상> <지시문파일> [--fix-of <이전ID>]');
+      need(3, 'start <작업ID> <대상> <지시문파일> [--fix-of <이전ID>] [--name <터미널 이름>]');
       const [id, target, file] = a;
       if (!target) throw new Refuse('작업 대상이 필요합니다.', 1);
       const i = a.indexOf('--fix-of'); const fixOf = i >= 0 ? a[i + 1] : null;
       if (i >= 0 && !fixOf) throw new Refuse('--fix-of 뒤에 이전 작업ID가 필요합니다', 1);
+      const n = a.indexOf('--name'); const name = n >= 0 ? a[n + 1] : null;
       const body = fs.readFileSync(file, 'utf8');
-      const { root, attempt, mode } = reserve({ id, target, body, fixOf });
+      const { root, attempt, mode } = reserve({ id, target, name, body, fixOf });
       if (mode === '조사') out(`[원인 조사] 시작 전에 ${path.join(ROOT, '.hc', 'prompts', 'investigator.md')} 를 읽고 따른다. 이 작업에서는 평소 봇 지침보다 우선한다.`);
       if (READ_ONLY.includes(mode)) out(`[읽기 전용] 이번 작업은 ${mode}이다. 보고와 .hc/qa/${id}/ 증거 말고는 파일을 고치지 않는다.`);
       if (fixOf) out(`[수정 재지시] 이전 작업: ${fixOf} (같은 계열 ${root} 의 자동 수정 ${attempt}/${MAX_FIX}회째). 이전 지시: .hc/tasks/${fixOf}.md / 이전 보고: .hc/reports/${fixOf}.md. 이전에 시도한 방법을 반복하지 말고, 마지막 회차에 확신이 없으면 추측 수정 대신 blocked 로 보고한다.`);

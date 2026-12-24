@@ -33,9 +33,12 @@ function fixture(t) {
   for (const f of ['.hc/claude-qa-settings.json', '.hc/agy-settings.mac.json', '.claude/agents/hc-qa.md']) fs.writeFileSync(path.join(root, f), '{}');
   fs.writeFileSync(path.join(root, 'bin/hc'), HC, { mode: 0o700 });
   fs.writeFileSync(path.join(root, 'bin/codex'), '#!/bin/sh\nprintf "%s\\n" codex "$@"\n', { mode: 0o700 });
+  // 이 PC에 설치된 agy·claude 가 섞이지 않게 필요한 도구만 연결한다.
+  fs.symlinkSync(process.execPath, path.join(root, 'bin/node'));
+  fs.symlinkSync(spawnSync('/bin/sh', ['-c', 'command -v jq'], { encoding: 'utf8' }).stdout.trim(), path.join(root, 'bin/jq'));
   for (const f of ['agy', 'claude']) fs.writeFileSync(path.join(root, 'bin', f), '', { mode: 0o700 });
-  const models = (m) => fs.writeFileSync(path.join(root, '.hc/team.json'), JSON.stringify({ models: m }));
-  const up = (...args) => spawnSync('/bin/bash', [path.join(root, '.hc/up.sh'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:${process.env.PATH}`, XDG_CONFIG_HOME: root, MOCK_DIR: root, HC_TERMINAL_ID: 't2', HC_TERMINAL_SOCKET: '/tmp/mock.sock' } });
+  const models = (m, agents = {}) => fs.writeFileSync(path.join(root, '.hc/team.json'), JSON.stringify({ models: m, agents }));
+  const up = (...args) => spawnSync('/bin/bash', [path.join(root, '.hc/up.sh'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:/usr/bin:/bin`, XDG_CONFIG_HOME: root, MOCK_DIR: root, HC_TERMINAL_ID: 't2', HC_TERMINAL_SOCKET: '/tmp/mock.sock' } });
   const terminals = () => JSON.parse(fs.readFileSync(path.join(root, 'terminals.json')));
   const model = (suffix) => { const v = terminals().find((x) => x.name.endsWith(suffix)).foreground.argv; const i = v.indexOf('--model'); return i < 0 ? null : v[i + 1]; };
   return { root, models, up, terminals, model };
@@ -67,6 +70,32 @@ test('team.json이 없으면 CLI 기본 모델로 띄우고, 잘못된 설정이
   const r = f.up();
   assert.equal(r.status, 0, r.stderr);
   for (const s of ['-codex', '-agy', '-qa']) assert.equal(f.model(s), null);
+});
+
+test('꺼 둔 에이전트는 명령이 없거나 오류 상태여도 나머지를 띄우는 데 방해되지 않는다', { skip }, (t) => {
+  const f = fixture(t);
+  f.models({});
+  assert.equal(f.up().status, 0);
+  const db = path.join(f.root, 'terminals.json');
+  const all = f.terminals().filter((x) => !x.name.endsWith('-codex'));   // Codex가 꺼졌고 agy는 오류
+  all.find((x) => x.name.endsWith('-agy')).status.state = 'error';
+  fs.writeFileSync(db, JSON.stringify(all));
+  assert.equal(f.up().status, 1);
+  f.models({}, { agy: 'claude' });
+  const r = f.up();
+  assert.equal(r.status, 0, r.stderr); assert.match(r.stderr, /agy 는 운영 설정에서 꺼져/);
+  assert.deepEqual(f.terminals().map((x) => x.name.split('-').pop()).sort(), ['agy', 'codex', 'qa']);
+  assert.equal(f.up('--art', 'agy').status, 1);
+
+  fs.rmSync(db);
+  for (const c of ['agy', 'claude']) fs.rmSync(path.join(f.root, 'bin', c));
+  f.models({});
+  assert.match(f.up().stderr, /필요한 명령 없음: agy/);
+  assert.ok(!fs.existsSync(db));
+  f.models({}, { agy: 'codex', qa: 'codex' });
+  const solo = f.up();
+  assert.equal(solo.status, 0, solo.stderr);
+  assert.equal(f.terminals().length, 1);
 });
 
 test('커밋된 내용과 다른 스크립트가 있으면 그것을 실행하기 전에 멈춘다', { skip }, (t) => {

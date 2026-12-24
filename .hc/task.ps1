@@ -183,18 +183,19 @@ switch ($Cmd) {
     if ($S -eq 'working') { Fail "$T 작업 중입니다. 먼저 끝나기를 기다리세요" }
     if ($S -ne 'idle' -and $S -ne 'done') { Fail "$T 상태=$S. hc read $T --lines 60 으로 화면을 확인하세요" }
     $Dlg = Find-Dialog $T; if ($Dlg) { Fail "$T 화면에 '$Dlg' 창이 떠 있습니다. 보내면 본문이 창에 입력됩니다. 사용자가 직접 고른 뒤 다시 보내세요" }
+    $TName = "$(Get-Field (Get-Terminal $T) 'name')"
     # 쓰기 범위 예약(겹침·수정 횟수 검사, 기준선 저장). 거부되면 보내지 않는다. 수정 재지시면 머리말을 붙인다.
     $Scope = Join-Path $PSScriptRoot 'scope.mjs'
     if (Get-Command node -ErrorAction SilentlyContinue) {
       $SArgs = @($Scope, 'start', $Id, $T, (Resolve-Path -LiteralPath $BodyFile).ProviderPath)
       if ($FixOf) { $SArgs += @('--fix-of', $FixOf) }
+      if ($TName) { $SArgs += @('--name', $TName) }
       $Head = Invoke-Node $SArgs
       if ($LASTEXITCODE -ne 0) { Write-Output "보내지 않음(scope 거부, 코드 $LASTEXITCODE): 위 메시지를 확인하세요."; exit $LASTEXITCODE }
       if ($Head) { $Body = "$(@($Head) -join "`n")`n$Body" }
     } elseif ($FixOf) { Fail 'node 가 없어 --fix-of 수정 횟수 검사를 할 수 없습니다' }
     else { [Console]::Error.WriteLine('경고: node 없음. 쓰기 범위 검사 미적용으로 보냅니다.') }
     # 에이전트별 프롬프트(.hc\prompts\<역할>.md + project.md)를 먼저 읽게 한다. prompts.mjs가 없으면 정적 경로로 폴백한다.
-    $TName = "$(Get-Field (Get-Terminal $T) 'name')"
     $PromptsScript = Join-Path $PSScriptRoot 'prompts.mjs'
     $PHead = $null
     if ((Test-Path -LiteralPath $PromptsScript) -and (Get-Command node -ErrorAction SilentlyContinue)) {
@@ -205,8 +206,8 @@ switch ($Cmd) {
       $Body = "$PHead`n$Body"
     } else {
       if ($T -match '-art(-.*)?$' -or $TName -match '-art(-.*)?$') { $Body = "[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. .hc/AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.`n$Body" }
-      $CleanT = $T -replace '-t\d+(-\d+)?$', ''
-      $CleanName = $TName -replace '-t\d+(-\d+)?$', ''
+      $CleanT = $T -replace '-t\d[\da-z]*(-\d+)?$', ''
+      $CleanName = $TName -replace '-t\d[\da-z]*(-\d+)?$', ''
       $RoleKey = $null
       foreach ($K in 'art-codex', 'art-agy', 'codex', 'agy', 'qa') { if ($CleanT -like "*-$K" -or $CleanName -like "*-$K") { $RoleKey = $K; break } }
       if ($RoleKey) {

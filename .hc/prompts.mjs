@@ -48,11 +48,11 @@ export function loadManifest(root = DEFAULT_ROOT) {
   return { manifestPath, data };
 }
 
-// up.sh / up.ps1 의 충돌 회피 접미사(-t52, -t52-2 등)를 제거해 원래 터미널 역할 접미사를 복원한다.
+// up.sh / up.ps1 의 충돌 회피 접미사(-t52, -t8h, -t52-2 등)를 제거해 원래 터미널 역할 접미사를 복원한다.
 export function stripCollisionSuffix(name) {
   return String(name ?? '')
     .trim()
-    .replace(/-t\d+(?:-\d+)?$/i, '');
+    .replace(/-t\d[\da-z]*(?:-\d+)?$/i, '');
 }
 
 export function resolveAgentPrompt(root = DEFAULT_ROOT, target = '') {

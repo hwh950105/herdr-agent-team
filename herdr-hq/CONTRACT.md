@@ -65,7 +65,7 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
     }
   },
   "team": {                           // .hc/team.json. .hc가 없으면 null
-    "settings": { "mode", "workers", "verification", "review", "models" } | null, // 검증을 통과한 값. 파일이 없거나 잘못되면 null
+    "settings": { "mode", "workers", "verification", "review", "agents", "models" } | null, // 검증을 통과한 값. 파일이 없거나 잘못되면 null
     "error": null,                    // 잘못됐을 때 이유
     "uncommitted": false              // 커밋하지 않은 변경이 있으면 true(기동 스크립트가 멈춘다). git이 없으면 null
   },
@@ -179,7 +179,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
   "git": <feed.git> | null,
   "team": <feed.team> | null,
   "members": [{
-    "id": "t3g" | "seat:qa",            // 주소, 빈 자리면 "seat:<role.key>"
+    "id": "t3g" | "seat:qa",            // 주소, 빈 자리면 "seat:<role.key>"(운영 설정에서 끈 에이전트의 빈 자리는 넣지 않는다)
     "address": "t3g" | null,
     "role": { /* roles.json 항목 그대로 */ },
     "lead": false,

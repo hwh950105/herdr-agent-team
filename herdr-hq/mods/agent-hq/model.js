@@ -139,10 +139,12 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
     const role = roles.roles.find((candidate) => roleMatches(candidate, terminal, lead)) ?? roles.fallback;
     byRole.get(role).push(member(terminal, role));
   }
+  const agents = (ok ? feed?.team?.settings?.agents : null) ?? {};
+  const isOff = (role) => (agents[role.match?.suffix?.slice(1)] ?? 'on') !== 'on';
   const members = [];
   for (const [role, occupants] of byRole) {
     if (occupants.length) members.push(...occupants);
-    else if (role.seat) members.push(member(null, role));
+    else if (role.seat && !isOff(role)) members.push(member(null, role));
   }
 
   const membersByAddress = new Map(members.filter(({ address }) => address != null).map((m) => [m.address, m]));

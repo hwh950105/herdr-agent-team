@@ -26,15 +26,6 @@ $Slots = @([pscustomobject]@{ Role = 'codex'; Kind = 'codex' }, [pscustomobject]
 foreach ($K in $Art) { $Slots += [pscustomobject]@{ Role = "art-$K"; Kind = $K } }
 if ($Qa) { $Slots += [pscustomobject]@{ Role = 'qa'; Kind = 'claude' } }
 
-$Codex = Resolve-Program 'codex'; if (-not $Codex) { Fail '필요한 명령 없음: codex' }
-$Agy = Resolve-Program 'agy'; if (-not $Agy) { Fail '필요한 명령 없음: agy' }
-$Claude = ''
-if ($Qa) {
-  $Claude = Resolve-Program 'claude'; if (-not $Claude) { Fail '필요한 명령 없음: claude (QA 에이전트)' }
-  foreach ($F in '.claude\agents\hc-qa.md', '.hc\claude-qa-settings.json') {
-    if (-not (Test-Path -LiteralPath (Join-Path $Script:Root $F))) { Fail "QA 설정 파일 없음: $F" }
-  }
-}
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { [Console]::Error.WriteLine('경고: node 없음. 브라우저 QA(Playwright) 전에 설치하세요.') }
 $Me = $Script:Me; $Root = $Script:Root
 New-Item -ItemType Directory -Force -Path (Join-Path $Root '.hc\reports') | Out-Null
@@ -206,11 +197,33 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
 $Models = @{}
 if (Test-Path -LiteralPath (Join-Path $Root '.hc\team.json')) {
   if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Fail '.hc\team.json 을 읽으려면 node 가 필요합니다' }
+  # 꺼 둔 에이전트는 띄우지도 검사하지도 않는다. 떠 있는 터미널은 그대로 둔다.
+  $Off = @(& node (Join-Path $PSScriptRoot 'team.mjs') off)
+  if ($LASTEXITCODE -ne 0) { Fail '.hc\team.json 을 확인하세요(node .hc\team.mjs)' }
+  foreach ($Row in $Off) {
+    $Role, $By = "$Row".Trim() -split ' '
+    if (-not $Role) { continue }
+    if ($Art -ccontains $Role) { Fail "$Role 는 운영 설정에서 꺼져 있어 --art $Role 를 쓸 수 없습니다" }
+    $Kind = if ($Role -ceq 'qa') { 'claude' } else { $Role }
+    $Slots = @($Slots | Where-Object { $_.Kind -cne $Kind })
+    [Console]::Error.WriteLine("참고: $Role 는 운영 설정에서 꺼져 있어 띄우지 않습니다(대신: $By).")
+  }
   foreach ($Slot in $Slots) {
     $Models[$Slot.Role] = "$(& node (Join-Path $PSScriptRoot 'team.mjs') model $Slot.Role)".Trim()
     if ($LASTEXITCODE -ne 0) { Fail '.hc\team.json 을 확인하세요(node .hc\team.mjs)' }
   }
 }
+
+$Programs = @{}
+foreach ($Slot in $Slots) {
+  $Programs[$Slot.Kind] = Resolve-Program $Slot.Kind
+  if (-not $Programs[$Slot.Kind]) { Fail "필요한 명령 없음: $($Slot.Kind) (쓰지 않는 에이전트면 .hc\task.ps1 team set agents.<역할> <대신 맡을 담당> 으로 끄세요)" }
+  if ($Slot.Role -cne 'qa') { continue }
+  foreach ($F in '.claude\agents\hc-qa.md', '.hc\claude-qa-settings.json') {
+    if (-not (Test-Path -LiteralPath (Join-Path $Root $F))) { Fail "QA 설정 파일 없음: $F" }
+  }
+}
+$Codex = $Programs['codex']; $Agy = $Programs['agy']; $Claude = $Programs['claude']
 
 # 기존 자식에 문제가 있으면 어느 역할도 새로 띄우지 않는다.
 $Existing = @{}

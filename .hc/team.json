@@ -3,6 +3,9 @@
   "workers": 2,
   "verification": "adaptive",
   "review": false,
+  "agents": {
+    "agy": "claude"
+  },
   "models": {
     "codex": null,
     "agy": null,

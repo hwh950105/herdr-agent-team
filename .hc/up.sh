@@ -35,14 +35,9 @@ SLOTS="codex:codex agy:agy"
 for K in $ART; do SLOTS="$SLOTS art-$K:$K"; done
 [ -z "$QA" ] || SLOTS="$SLOTS qa:claude"
 
-for CMD in hc jq codex agy ${QA:+claude}; do
+for CMD in hc jq; do
   command -v "$CMD" >/dev/null || { echo "경고: 필요한 명령 없음: $CMD" >&2; exit 1; }
 done
-if [ -n "$QA" ]; then # 무엇이든 띄우기 전에 확인한다(up.ps1과 같은 순서)
-  for F in .claude/agents/hc-qa.md .hc/claude-qa-settings.json; do
-    [ -f "$ROOT/$F" ] || { echo "경고: QA 설정 파일 없음: $F" >&2; exit 1; }
-  done
-fi
 command -v ego-browser >/dev/null || echo "경고: ego-browser 없음. 브라우저 QA 전에 설치하세요." >&2
 : "${HC_TERMINAL_ID:?Herdr.app 밖에서 실행 중입니다 (HC_TERMINAL_ID 없음)}"
 : "${HC_TERMINAL_SOCKET:?HC_TERMINAL_SOCKET 없음: Herdr.app 실행 환경을 확인하세요}"
@@ -220,7 +215,25 @@ fi
 # 역할별 모델(.hc/team.json). 지정이 없으면 빈 값 = CLI 기본값. art는 모델을 지정하지 않는다. 권한 파일 검사 뒤에 실행한다(team.mjs 도 검사 대상).
 if [ -f "$ROOT/.hc/team.json" ]; then
   command -v node >/dev/null || { echo "경고: .hc/team.json 을 읽으려면 node 가 필요합니다" >&2; exit 1; }
+  # 꺼 둔 에이전트는 띄우지도 검사하지도 않는다. 떠 있는 터미널은 그대로 둔다.
+  OFF=$(node "$ROOT/.hc/team.mjs" off) || exit 1
+  while read -r ROLE BY; do
+    [ -n "$ROLE" ] || continue
+    KIND=$ROLE; [ "$ROLE" != qa ] || KIND=claude
+    case " $ART " in *" $ROLE "*) echo "경고: $ROLE 는 운영 설정에서 꺼져 있어 --art $ROLE 를 쓸 수 없습니다" >&2; exit 1 ;; esac
+    KEEP=
+    for SLOT in $SLOTS; do [ "${SLOT#*:}" = "$KIND" ] || KEEP="$KEEP $SLOT"; done
+    SLOTS=$KEEP
+    echo "참고: $ROLE 는 운영 설정에서 꺼져 있어 띄우지 않습니다(대신: $BY)." >&2
+  done <<<"$OFF"
 fi
+for SLOT in $SLOTS; do
+  command -v "${SLOT#*:}" >/dev/null || { echo "경고: 필요한 명령 없음: ${SLOT#*:} (쓰지 않는 에이전트면 .hc/task.sh team set agents.<역할> <대신 맡을 담당> 으로 끄세요)" >&2; exit 1; }
+  [ "${SLOT%%:*}" = qa ] || continue
+  for F in .claude/agents/hc-qa.md .hc/claude-qa-settings.json; do
+    [ -f "$ROOT/$F" ] || { echo "경고: QA 설정 파일 없음: $F" >&2; exit 1; }
+  done
+done
 for SLOT in $SLOTS; do
   M=
   if [ -f "$ROOT/.hc/team.json" ]; then M=$(node "$ROOT/.hc/team.mjs" model "${SLOT%%:*}") || exit 1; fi
@@ -276,7 +289,7 @@ start_codex() { # 이름 모델
 # 넓힌 목록은 에이전트가 쓸 수 없는 프로젝트 밖(사용자 설정 폴더)에만 둔다. 프로젝트 안 파일은 샌드박스 에이전트도 고칠 수 있다.
 AGY_SETTINGS="$ROOT/.hc/agy-settings.mac.json"
 AGY_USER="${XDG_CONFIG_HOME:-$HOME/.config}/hc-agents/agy-settings.mac.json"
-if [ -f "$AGY_USER" ]; then
+if [[ "$SLOTS" == *:agy* ]] && [ -f "$AGY_USER" ]; then
   if [ ! -r "$AGY_USER" ]; then
     echo "경고: $AGY_USER 을 읽을 수 없어 기본 목록으로 띄웁니다." >&2
   elif ! jq empty "$AGY_USER" >/dev/null 2>&1; then

@@ -30,7 +30,14 @@
 | `workers` | 0 · 1 · **2** | 보고가 오지 않은 지시가 이 수에 닿으면 `send`를 6으로 거부한다. 검토·조사·art도 센다. 직접 작업(`claim`)과 보고가 온 작업은 세지 않는다 |
 | `verification` | **adaptive** · quick · full | full이면 `verify`에 `PASS`(`test --full`)가 필요하다. adaptive는 작업마다 quick, 통합은 full. quick은 통합도 quick으로 할 수 있다 |
 | `review` | **false** · true | true면 통합 전에 QA 검토를 받는다(지침, 도구가 막지는 않음) |
+| `agents` | `codex`·`agy`·`qa`별 **on** 또는 대신 맡을 담당(`codex`·`agy`는 서로 또는 `claude`, `qa`는 `codex`·`claude`) | on이 아니면 꺼진 것이다. `send`를 6으로 거부하고 `up.*`는 그 에이전트(같은 종류의 art 포함)를 띄우지도 검사하지도 않는다. 떠 있는 터미널은 그대로 둔다. 예: `team set agents.agy claude`, 다시 켜기 `team set agents.agy on` |
 | `models` | `codex`·`agy`·`qa`별 모델 ID, **null**=CLI 기본값 | 기동 때 `--model`로 넘긴다. 떠 있는 터미널과 다르면 `up.*`가 재사용을 거부하므로 작업이 없을 때 `hc kill` 후 다시 띄운다. 모델 ID는 `agy models` 등 각 CLI에서 확인한다 |
+
+꺼 둔 에이전트가 있으면 이 문서와 다른 규칙의 "Antigravity에게", "QA에게" 등은 대신 맡을 담당으로 바꿔 읽는다.
+
+- **`claude`:** 지휘자가 `claim`으로 예약하고 직접 한다. 화면 확인은 지휘자가 쓸 수 있는 브라우저 도구로 하고, 못 하면 "브라우저 미확인"으로 보고한다.
+- **`agy`→`codex`:** `담당 파일:`에 화면 파일을 적어 보낸다. Codex가 브라우저를 실행하지 못하면 화면 확인은 지휘자가 한다.
+- **`qa`→`codex`:** `모드: 검토`로 보낸다. Codex가 직접 쓴 코드와 `qa`→`claude`는 독립 검토가 아니므로 그렇게 보고한다.
 
 지시문의 `검증 수준: quick | full` 줄은 그 작업에서 `verification`보다 우선한다. 세션 안에서 사람이 모델을 바꾼 것은 감지하지 못한다. `team.json`도 기동 전 변경 검사 대상이라, 고친 뒤에는 커밋해야 `up.*`가 실행된다.
 

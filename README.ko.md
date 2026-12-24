@@ -67,7 +67,7 @@ pi: 사용자 개인용 (개발 분담 제외)
 | `.hc/tasks/` | 보낸 지시 원문과 대기 기록(git 제외) |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Node 18+ 공통 소유 범위 예약·변경 검사·수정 지시 한도·verified 기록과 모의 테스트(외부 패키지 없음) |
 | `.hc/harness.mjs`, `.hc/harness.example.json` | 프로젝트 검사 명령 실행과 증거 판정. 예시를 `.hc/harness.json`으로 복사해 명령을 적으면 `verify`가 검사 증거를 요구한다 |
-| `.hc/team.json`, `.hc/team.mjs` | 팀 운영 설정: 작업 방식(단독·자동·병렬), 동시 위임 수, 검증 수준, 독립 검토, 역할별 모델. `task.sh team`으로 확인, Agent HQ 화면이나 `task.sh team set`으로 변경 |
+| `.hc/team.json`, `.hc/team.mjs` | 팀 운영 설정: 작업 방식(단독·자동·병렬), 동시 위임 수, 검증 수준, 독립 검토, 에이전트 켜고 끄기(끄면 대신 맡을 담당 지정), 역할별 모델. `task.sh team`으로 확인, Agent HQ 화면이나 `task.sh team set`으로 변경 |
 | `.hc/task.test.mjs` | macOS `task.sh`의 전송·대기·보고 검사·agy 로그 요약 회귀 테스트(모의 `hc`) |
 | `.hc/local.env` | 이 작업 환경 전용 설정(git 제외). `CODEX_MODE=bypass`가 있으면 Codex를 권한 우회 모드로 띄운다 |
 | `.hc/reports/` | 에이전트 보고서(git 제외) |
@@ -124,6 +124,15 @@ node ~/herdr-agent-team/init.mjs ~/work/my-app --update
 - 직접 고친 파일은 그대로 두고 "건너뜀"으로 알립니다. 템플릿에서 없어진 파일은 고치지 않은 것만 지웁니다.
 - `project.md`·`team.json`·`harness.json`과 `AGENTS.md`·`CLAUDE.md`의 관리 블록 밖 내용은 바꾸지 않습니다. 단, 팀 규칙이 본문에 있던 옛 `AGENTS.md`는 1~4절을 고치지 않았을 때 5절만 남기고 새 형식으로 바꿉니다.
 - 끝나지 않은 작업이 있으면 업데이트하지 않습니다. 업데이트한 뒤에는 `git diff`를 보고 커밋합니다.
+
+### 일부 에이전트 없이 쓰기
+
+설치하지 않았거나 지금 쓸 수 없는 에이전트는 대신 맡을 담당을 정해 끕니다. Agent HQ의 "운영 설정"에서도 바꿀 수 있습니다. 바꾼 뒤에는 커밋합니다.
+
+```bash
+.hc/task.sh team set agents.agy claude   # Antigravity를 끄고 Claude가 대신 (codex도 가능)
+.hc/task.sh team set agents.agy on       # 다시 켜기
+```
 
 처음 쓰는 PC라 Herdr·각 CLI 설치부터 필요하면 아래 "빠른 시작"의 문장을 Claude에게 붙여 넣어 셋팅을 맡깁니다.
 

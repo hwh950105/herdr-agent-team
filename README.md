@@ -66,7 +66,7 @@ Both use the same Herdr app and `hc` commands; the message format (`[hc-task]` /
 | `.hc/tasks/` | Sent task texts and wait state (git-ignored) |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Shared Node 18+ ownership reservations, change checks, retry limits, verified records and mock tests; no external packages |
 | `.hc/harness.mjs`, `.hc/harness.example.json` | Runs the project's check commands and judges the evidence. Copy the example to `.hc/harness.json` and `verify` requires a passing run |
-| `.hc/team.json`, `.hc/team.mjs` | Team settings: mode (solo/auto/parallel), concurrent delegation limit, verification level, independent review, per-role models. Show with `task.sh team`; change in Agent HQ or with `task.sh team set` |
+| `.hc/team.json`, `.hc/team.mjs` | Team settings: mode (solo/auto/parallel), concurrent delegation limit, verification level, independent review, which agents are on (and who covers for one that is off), per-role models. Show with `task.sh team`; change in Agent HQ or with `task.sh team set` |
 | `.hc/task.test.mjs` | Regression tests for the macOS `task.sh` send/wait/report checks and agy log summary, using a mock `hc` |
 | `.hc/local.env` | Local-only settings (git-ignored). `CODEX_MODE=bypass` runs Codex without its sandbox |
 | `.hc/reports/`, `.hc/qa/` | Agent reports and browser evidence (git-ignored) |
@@ -97,6 +97,8 @@ On Windows PowerShell use `$HOME` instead of `~`: `node $HOME\herdr-agent-team\i
 - **Other existing files are never overwritten**; differing files are reported as skipped. Re-running is safe. Run records, `.hc/local.env`, `herdr-hq/` and this README are not copied.
 
 To update a project later, run `git pull` in the template clone, then `node ~/herdr-agent-team/init.mjs ~/work/my-app --update` (add `--dry-run` to preview). It replaces only template files you have not edited, meaning files identical to some version in the template's Git history, so use a real clone rather than a zip. Edited files are kept and reported, and unedited files dropped from the template are deleted. `project.md`, `team.json`, `harness.json` and everything outside the managed blocks stay as they are; one exception is an old-format `AGENTS.md` with unedited sections 1-4, which is converted and keeps its section 5. It refuses to run while tasks are open.
+
+To work without one of the agents, name who covers for it and commit: `.hc/task.sh team set agents.agy claude` (or `codex`); `agents.agy on` turns it back on.
 
 Then: describe the project in `.hc/prompts/project.md`, check `.hc/harness.json`, commit (the launchers refuse uncommitted script or settings changes), open the folder in the Herdr app, run `claude` in an in-app terminal and ask it to start the agent team (`.hc/up.ps1` / `.hc/up.sh`, the QA reviewer starts by default; `--no-qa` skips it). Approve first-run trust/permission dialogs yourself. Optional on Windows: install the Agent HQ control-room layout once with `herdr-hq\install.ps1 -Switch` from the template folder.
 
