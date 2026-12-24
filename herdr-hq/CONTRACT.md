@@ -247,7 +247,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 // office.js
 export function officeView(model, { width, height, selected, animate, theme, onSelect, onOpen }) → Element
 // panel.js
-export function panelView(model, { width, height, selected, theme, onSelect, onOpen, teamEdit, onSetTeam, onEditModel, onSaveModel, onCancelModel }) → Element
+export function panelView(model, { width, height, selected, theme, onSelect, onOpen, teamEdit, onSetTeam, onEditModel, onSaveModel, onCancelModel, onToggleTeam }) → Element
 // top.js
 export function topView(model, { width, theme, view, onSelectView, onToggleView, onSelect }) → Element
 // git-view.js

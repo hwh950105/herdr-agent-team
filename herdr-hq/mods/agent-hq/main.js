@@ -118,7 +118,7 @@ export default class AgentHq extends View {
     this.promptCache = {};
     this.loadingPrompt = null;
     this.promptDir = null;
-    this.team = { saving: false, error: null, dir: null, editing: null, input: null }; // 운영 설정 편집 상태
+    this.team = { open: false, saving: false, error: null, dir: null, editing: null, input: null }; // 운영 설정 편집 상태
     try {
       const saved = cx?.window?.localStorage?.getItem(K.totoName);
       if (saved && typeof saved === "string" && saved.trim()) setShared(K.totoName, saved.trim());
@@ -526,6 +526,7 @@ export default class AgentHq extends View {
           onSetTeam: (key, value, clickCx) => this.setTeam(key, value, projectDir, clickCx),
           onEditModel: (role, current, clickCx) => this.openModelEditor(role, current, projectDir, clickCx),
           onSaveModel: (clickCx) => this.saveModel(projectDir, clickCx),
+          onToggleTeam: (clickCx) => { this.closeModelEditor(); this.team.open = !this.team.open; clickCx.notify(); },
           onCancelModel: (clickCx) => { this.closeModelEditor(); clickCx.notify(); },
           promptOpen: this.promptOpen,
           promptDetail: promptPath ? this.promptCache[promptPath] ?? null : null,

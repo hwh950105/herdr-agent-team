@@ -106,6 +106,9 @@ test('set으로 바꾼 값은 다음 지시에 바로 적용되고, 잘못된 �
     assert.notEqual(set(...bad).status, 0, bad.join(' '));
     assert.equal(fs.readFileSync(file, 'utf8'), before);
   }
+  assert.equal(set('workers', '2').status, 0);
+  assert.equal(set('workers', '1').status, 0);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);   // 값을 되돌리면 파일도 같아져 다시 커밋할 필요가 없다
   assert.equal(set('models.codex', 'default').status, 0);
   assert.equal(loadTeam(p.root).models.codex, null);
   fs.writeFileSync(file, '{ 손으로 고치던 중');
