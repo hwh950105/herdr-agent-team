@@ -212,16 +212,17 @@ function usable(target, slot, reason) {
   return true;
 }
 
-/** 새 터미널이 준비될 때까지 기다린다(최대 60초). 메시지로 일찍 돌아오면 남은 시간만큼 다시 기다린다. */
+/** 새 터미널이 준비될 때까지 기다린다(최대 60초). 사람이 골라야 하는 창이 뜨면 더 기다리지 않는다. */
 function settle(name) {
   const deadline = Date.now() + 60_000;
   for (;;) {
     const left = Math.floor((deadline - Date.now()) / 1000);
     if (left <= 0) return 'timeout';
-    const r = hc('wait', name, '--timeout', String(left));
+    const r = hc('wait', name, '--timeout', String(Math.min(left, 5)));
     if (!r.ok) return 'wait_failed';
     if (typeof r.json?.reason !== 'string') return 'invalid_wait_result';
-    if (r.json.reason !== 'message') return r.json.reason;
+    if (!['message', 'timeout'].includes(r.json.reason)) return r.json.reason;
+    try { const dialog = findDialog(name); if (dialog) return `'${dialog}' 창`; } catch { /* 아직 화면이 없음 */ }
   }
 }
 
