@@ -13,6 +13,7 @@ herdr-hq/
     mod.json, main.js    진입점·데이터 적재·공유 상태 (Claude)
     roles.json           역할 설정 (Claude) — 역할 추가·제거는 이 파일만 고친다
     feed.mjs             Node CLI: .hc·git 읽기 (Codex)
+    session.mjs          feed.mjs가 쓰는 세션 기록 읽기: 실제 모델·최근 사용량·활동 시각
     model.js             순수 함수: 상태 판정 (Codex)
     office.js            픽셀 사무실 화면 (Antigravity)
     panel.js, top.js     우측 패널·상단 바 (Antigravity)
@@ -31,7 +32,7 @@ herdr-hq/
 ## 1. feed.mjs (Node CLI)
 
 ```
-node feed.mjs <프로젝트 폴더> [--limit N]     # N 기본 40, 1..200
+node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]...     # N 기본 40, 1..200. 앱: claude-code|codex|antigravity
 ```
 
 - 항상 종료 코드 0, stdout에 JSON 한 개(UTF-8). 실패도 `{"ok":false,"error":"<한국어 한 줄>"}`.
@@ -53,6 +54,16 @@ node feed.mjs <프로젝트 폴더> [--limit N]     # N 기본 40, 1..200
     "files": [" M .gitignore", "?? herdr-hq/"], // Git 상태 앞 20개, XY + 공백 + 실제 경로(이름 변경·복사는 새 경로)
     "commits": [{ "hash": "…", "short": "…", "parents": [], "refs": [], "author": "…", "ms": 0, "subject": "…" }] // git log 최근 40개
   },
+  "agents": {                         // --agent로 받은 주소별. 세션 기록을 못 찾거나 형식이 바뀌었으면 null(미확인)
+    "t3g": {
+      "model": "gpt-x",               // 못 읽으면 null
+      "source": "session",            // "session"(세션 기록) | "log"(agy 로그의 표시 이름, 추정)
+      "activity_ms": 0,               // 기록 파일 mtime
+      "usage": { "input": 0, "cached": 0, "output": 0, "context_window": null } | null, // 마지막 응답 1회. input은 캐시 포함. 값 없음은 null, 0과 다르다
+      "limits": [{ "window_minutes": 300, "used_percent": 24, "resets_ms": 0 }]          // codex만
+    }
+  },
+  "team_models": { "codex": null, "agy": null, "qa": null }, // .hc/team.json의 models. .hc가 없으면 null
   "tasks": [                          // 최근 활동(아래 last_ms) 내림차순, limit개
     {
       "id": "rv1124-a1",
@@ -72,6 +83,8 @@ node feed.mjs <프로젝트 폴더> [--limit N]     # N 기본 40, 1..200
         "summary": "…"                // "## 요약" 다음 첫 비어있지 않은 줄, 없으면 첫 줄 다음 첫 내용 줄. 200자 자름
       },
       "closed": null,                 // tasks/<id>.verified.json → {"type":"verified","ms","note"}, released.json → {"type":"released","ms","note":reason}
+      "check": null,                  // {"status","verified"}. verified:true는 verify 때 저장된 증거(PASS·PARTIAL·MANUAL),
+                                      // false는 results.jsonl의 마지막 실행(pass·fail·timeout·cancelled·unfinished·unknown). 지금 소스와 맞는지는 판정하지 않는다
       "state": "done",                // released > verified > report.status > (env 있음 ? "working" : "pending")
       "last_ms": 1796910000000        // sent_ms, report.ms, closed.ms 중 최대
     }
@@ -89,6 +102,9 @@ node feed.mjs <프로젝트 폴더> [--limit N]     # N 기본 40, 1..200
 - 이벤트 `type`: `assign`(일반 지시), `fix`(fix_of가 있는 재작업 지시), `qa`(browser가 true인 지시),
   `report`(보고 도착), `verify`(verified.json), `release`(released.json). 우선순위 fix > qa > assign.
 - 파일은 BOM을 제거하고 CRLF·LF 모두 읽는다. 깨진 JSON·없는 파일은 그 항목만 건너뛴다.
+- 세션 기록에서는 모델명·숫자·시각만 꺼낸다. 대화 본문은 출력하지 않는다.
+- 프로젝트 폴더의 스크립트(`.hc/scope.mjs` 등)를 실행하지 않는다. Workspace를 여는 것만으로 그 프로젝트의 코드가 실행되지 않게 하기 위해서다.
+- Codex·agy는 프로세스 그룹이 열어 둔 기록 파일을 `lsof`로 찾는다. 둘 이상이면 미확인이다. Windows에는 `lsof`가 없어 항상 미확인이다.
 - `tasks/*.body.txt`, `*.scope.json` 내용 중 baseline 등 큰 필드는 출력하지 않는다.
 
 ## 2. roles.json (역할 설정, 동적)
@@ -116,7 +132,7 @@ node feed.mjs <프로젝트 폴더> [--limit N]     # N 기본 40, 1..200
 ```js
 export const STATES = ["OFFLINE","ERROR","BLOCKED","COMMUNICATING","TESTING","WORKING","WAITING","COMPLETED","IDLE"];
 export const UNSUPPORTED = [ /* 아래 4절 표의 미지원 항목 문자열 */ ];
-export function buildModel({ terminals, spaces, activeSpace, roles, feed, now }) → Model
+export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, since }) → Model
 ```
 
 입력:
@@ -124,7 +140,7 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now })
   `exit_code`, `status`("working"|"blocked"|"done"|"idle"|null), `report`(`{app,msg,state}`|null), `labels`,
   `foreground`(`{name,cwd,argv}`|null), `cwd`, `created_ms`, `status_ms`, `finished_ms`, `program`(`{key,name}`)).
 - `spaces`: herdr `spaces()`. `activeSpace`: 보여 줄 space id(없으면 `spaces`의 active).
-- `roles`: roles.json 객체. `feed`: 1절 JSON 또는 null(아직 없음·실패). `now`: ms.
+- `roles`: roles.json 객체. `feed`: 1절 JSON 또는 null(아직 없음·실패). `now`: ms. `since`: 주소→상태가 바뀐 시각 Map(선택, 없으면 `status_ms`).
 
 팀 고르기:
 1. 리더 후보 = `labels["herdr.space"] === activeSpace`이고 `status`가 있는(에이전트) live 터미널.
@@ -164,10 +180,13 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
     "name": "herdr-agent-team-codex",   // 터미널 name, 없으면 role.agent
     "state": "WORKING",
     "status": "working" | null,         // herdr 원본
-    "since_ms": 0 | null,               // status_ms
+    "since_ms": 0 | null,               // since, 없으면 status_ms
     "uptime_ms": 0 | null,              // now - created_ms
     "app": "codex" | null,
     "program": "Codex" | null,          // program.name
+    "model": { "name", "source", "configured", "mismatch" }, // source: session|log|launch(실행 인자)|null. configured는 역할의 suffix로 team_models에서 찾는다.
+                                        // mismatch: log가 아니고, 같거나 "<설정>-"로 시작하거나 '-' 조각에 설정값(별칭)이 있지 않을 때
+    "activity_ms": 0 | null, "usage": {…} | null, "limits": [],   // feed.agents 그대로
     "msg": "…" | null,                  // report.msg (에이전트가 스스로 알린 현재 활동)
     "cwd": "…" | null,
     "task": <feed task> | null,         // 현재 작업
@@ -179,7 +198,8 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
                                          // 60초 이내 이벤트 중 from·to가 모두 팀원 id인 것. ms 내림차순, 최대 8
   "counts": { "total": 4, "OFFLINE": 1, "WORKING": 2, … },   // STATES 모든 키 포함(0 포함)
   "alerts": [{ "level": "error" | "warn", "text": "…", "member": "t3g" | null }],
-                                         // ERROR·BLOCKED 팀원, feed 실패, 보고 누락 의심(열린 작업인데 대상이 idle이고 sent 5분 경과)
+                                         // 순서: BLOCKED → ERROR·feed 실패 → working인데 max(since, activity) 이후 10분 이상 무활동(활동 시각을 모르면 판정 안 함)
+                                         // → working 30분 이상(무활동과 겹치면 무활동만) → 보고 누락 의심(열린 작업인데 대상이 idle이고 sent 5분 경과) → 모델 불일치. 모두 안내만 한다
   "unsupported": [ … ]
 }
 ```
@@ -191,13 +211,14 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 | 현재 프로젝트·Workspace | 리더 cwd, `spaces()` | 지원 |
 | 담당 업무·진행 상태 | feed.tasks, report.msg | 지원 |
 | 실행 시간 | created_ms, status_ms | 지원 |
-| 사용 AI 엔진 | app·program.name | 지원(모델명은 미지원: 전역 statusLine 설정이 필요) |
+| 사용 AI 엔진 | app·program.name | 지원 |
+| 실제 모델 | feed.agents, 없으면 실행 인자 `--model` | Claude·Codex 지원, agy는 로그 추정, Windows의 Codex·agy는 실행 인자만 |
 | 브랜치·Worktree | feed.git | 지원 |
 | 에이전트 간 메시지 | feed.events (.hc 작업·보고 파일) | 지원 |
-| 테스트 결과 | 보고 상태·요약, verified 메모 | 부분(테스트 로그 파싱 미지원) |
+| 테스트 결과 | 보고 상태·요약, verified 메모 | 부분(테스트 로그 파싱 미지원). `check`는 증거·실행 기록 표시 |
 | Git 변경 | feed.git | 지원 |
 | 오류·승인 요청 | blocked 상태, failed 보고, 종료 코드 | 지원(승인 창 내용은 터미널에서 확인) |
-| 토큰 사용량·한도 | — | 미지원(각 에이전트 전역 설정 수정 없이 얻을 방법 없음) |
+| 토큰 사용량·한도 | feed.agents | 마지막 응답 1회만(Claude·Codex), 계정 한도는 Codex만. 누적·청구액 미지원 |
 | THINKING 상태 | — | 미지원 |
 
 ## 5. 공유 상태 (mod 복사본끼리)
@@ -210,6 +231,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 - 화면 전환: 레이아웃 stack `center`의 자식 `office` / `dev` / `git`. `run("layout.select", {stack:"center", child})`.
 - 선택(`onSelect`, 한 번 클릭): `shared("agent-hq.selected")` 갱신만. 열기(`onOpen`, 더블 클릭 `click_count>=2`·"터미널 열기"): `run("terminal.peek", {terminal})` — 모든 봇 같은 팝업(하단 터미널 블록 없음).
 - 모델 입력의 `status_ms`는 원본 그대로(리더 선출용). 화면의 `since_ms`만 main.js가 `agents().since`로 바꾼다.
+- Dock 배지(`setBadge`, macOS만): loader가 모든 Workspace의 `blocked` 터미널 수를 표시한다. 다른 mod가 배지를 쓰면 마지막 값이 이긴다.
 - feed 실패는 팀원이 있으면 `ok:true` + `alerts`의 error로 바꿔 터미널 상태를 계속 그린다. Core 연결은 `machines()`로 판단한다.
 
 ## 6. 화면 함수 (Antigravity)

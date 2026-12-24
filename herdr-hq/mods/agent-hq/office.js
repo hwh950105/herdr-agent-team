@@ -3,6 +3,7 @@ import { div } from "gpui-kit";
 import { Input, h_flex, v_flex } from "gpui-base";
 import { duckMood, duckWidth } from "./duck.js";
 import {
+  checkBadge,
   clip,
   darkenHex,
   linkColor,
@@ -999,6 +1000,8 @@ export function officeView(
         .text_color(isOffline ? "#94A3B8" : "#F1F5F9")
         .truncate()
         .child(labelText);
+      const check = isOffline ? null : checkBadge(m.task);
+      const checkEl = check && div().max_w(cardW).text_size(9).text_color(check.color).truncate().child(check.text);
 
       const big = m.state === "BLOCKED"; // 승인 필요: 사람이 바로 보도록 2배 이상 크게
       const bubbleEl = vis.bubble
@@ -1030,7 +1033,7 @@ export function officeView(
         : div().w(charW).h(Math.round(charH * 0.5));
 
       const slotW = Math.max(cardW, charW + 8, big ? 180 : 0);
-      const slotH = charH + (bubbleEl ? (big ? 64 : 44) : 26);
+      const slotH = charH + (bubbleEl ? (big ? 64 : 44) : 26) + (checkEl ? 14 : 0);
       const maxLeft = Math.max(box.x + 4, box.x + box.w - slotW - 4);
 
       const left = Math.min(maxLeft, Math.max(box.x + 4, Math.round(cx - slotW / 2)));
@@ -1057,7 +1060,8 @@ export function officeView(
           })
           .when(Boolean(bubbleEl), (el) => el.child(bubbleEl))
           .child(figureEl)
-          .child(badge);
+          .child(badge)
+          .when(Boolean(checkEl), (el) => el.child(checkEl));
       // 휴게 공간: 자기 칸 안에서 천천히 좌우로 거닌다(네이티브 .loop, 다시 그리지 않음). 팀원마다 주기를 달리해 엇갈리게.
       const stroll = zone === "lounge" && animate && !isOffline
         ? Math.max(0, Math.min(28, Math.floor((cellW - slotW) / 2) + 12))

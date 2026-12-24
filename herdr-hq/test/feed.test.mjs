@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { appendFileSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -22,14 +22,14 @@ function fixture(dir, path, text, ms = base) {
   utimesSync(file, new Date(ms), new Date(ms));
 }
 
-function runFeed(dir, args = [dir], nodeArgs = []) {
+function runFeed(dir, args = [dir], nodeArgs = [], env = process.env) {
   const stdoutPath = join(dir, 'feed.stdout');
   const stderrPath = join(dir, 'feed.stderr');
   // Windows 샌드박스에서는 자식 프로세스 출력 파이프를 만들 수 없다.
   const stdout = openSync(stdoutPath, 'w');
   const stderr = openSync(stderrPath, 'w');
   try {
-    const result = spawnSync(process.execPath, [...nodeArgs, feedPath, ...args], { stdio: ['ignore', stdout, stderr] });
+    const result = spawnSync(process.execPath, [...nodeArgs, feedPath, ...args], { env, stdio: ['ignore', stdout, stderr] });
     assert.ifError(result.error);
     const error = readFileSync(stderrPath, 'utf8');
     assert.equal(result.status, 0, error);
@@ -70,7 +70,7 @@ test('작업과 보고를 읽고 검증·해제의 시각과 이벤트를 보존
     id: 'fix', from: 't1', target: 't2', kind: 'task', fix_of: 'prior', attempt: 1,
     goal, scope: 'src/, test/', browser: true, nudges: 3, sent_ms: base,
     report: { status: 'done', ms: base + 1000, summary },
-    closed: { type: 'released', ms: base + 3000, note: '범위 해제' },
+    check: null, closed: { type: 'released', ms: base + 3000, note: '범위 해제' },
     state: 'released', last_ms: base + 3000,
   });
   assert.equal(feed.tasks[1].target, 't3');
@@ -238,9 +238,93 @@ test('.hc가 없거나 CLI 입력이 잘못되어도 JSON 한 개로 응답한�
   const dir = project(t);
   const { ok, hc, git, tasks, open_tasks, events } = runFeed(dir);
   assert.deepEqual({ ok, hc, git, tasks, open_tasks, events }, { ok: true, hc: false, git: null, tasks: [], open_tasks: [], events: [] });
-  for (const args of [[], [join(dir, '없는 폴더')], [dir, '--limit', '0'], [dir, '--limit', '201'], [dir, '--limit']]) {
+  for (const args of [[], [join(dir, '없는 폴더')], [dir, '--limit', '0'], [dir, '--limit', '201'], [dir, '--limit'], [dir, '--agent', 't1:codex'], [dir, '--agent', 't1:bash:12'], [dir, '--agent', '../x:codex:12']]) {
     const error = runFeed(dir, args);
     assert.equal(error.ok, false);
     assert.match(error.error, /^[^\r\n]*[가-힣][^\r\n]*$/);
   }
+});
+
+test('작업별 검사 표시는 확정 증거와 단순 실행 기록을 구분한다', (t) => {
+  const dir = project(t);
+  for (const id of ['proved', 'manual', 'passed', 'failed', 'cut', 'none']) fixture(dir, `tasks/${id}.md`, `[hc-task] id=${id} from=t1\n`);
+  fixture(dir, 'tasks/proved.verified.json', JSON.stringify({ at: new Date(base).toISOString(), note: '', evidence: { status: 'PASS', run: 'x' } }));
+  fixture(dir, 'tasks/manual.verified.json', JSON.stringify({ at: new Date(base).toISOString(), note: '', evidence: { status: 'MANUAL', run: null } }));
+  const run = (id, ...ends) => [{ event: 'start', run: `r-${id}`, id }, ...ends.map((status) => ({ event: 'end', run: `r-${id}`, status }))].map((r) => JSON.stringify(r)).join('\n');
+  fixture(dir, 'results.jsonl', [run('proved', 'fail'), run('passed', 'pass'), run('failed', 'fail'), run('cut')].join('\n'));
+  const checks = () => Object.fromEntries(runFeed(dir).tasks.map(({ id, check }) => [id, check && `${check.verified ? '확정 ' : ''}${check.status}`]));
+  assert.deepEqual(checks(), { proved: '확정 PASS', manual: '확정 MANUAL', passed: 'pass', failed: 'fail', cut: 'unfinished', none: null });
+  assert.deepEqual(Object.keys(runFeed(dir).tasks.find(({ id }) => id === 'proved').closed), ['type', 'ms', 'note']);
+  appendFileSync(join(dir, '.hc', 'results.jsonl'), '\n{"event":"e');
+  assert.equal(checks().passed, 'unknown');
+  assert.equal(checks().proved, '확정 PASS');
+});
+
+test('운영 설정의 모델만 읽고 문자열이 아니면 미지정으로 둔다', (t) => {
+  const dir = project(t);
+  fixture(dir, 'team.json', JSON.stringify({ models: { codex: 'm-1', agy: 3 } }));
+  assert.deepEqual(runFeed(dir).team_models, { codex: 'm-1', agy: null, qa: null });
+});
+
+const SECRET = '비밀대화본문';
+function home(dir, path, rows) {
+  const file = join(dir, path);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, rows.map((row) => (typeof row === 'string' ? row : JSON.stringify(row))).join('\n'));
+  return file;
+}
+function observe(dir, app, pid) {
+  const feed = runFeed(dir, [dir, '--agent', `t9:${app}:${pid}`], [], { ...process.env, HOME: dir, USERPROFILE: dir });
+  assert.equal(feed.ok, true);
+  assert.ok(!JSON.stringify(feed).includes(SECRET), '대화 본문이 출력에 없어야 함');
+  return feed.agents.t9;
+}
+
+test('Claude 세션은 마지막 본 대화 응답의 모델과 사용량만 읽는다', (t) => {
+  const dir = project(t);
+  const reply = (model, usage, extra) => ({ type: 'assistant', message: { model, content: [{ type: 'text', text: SECRET }], usage }, ...extra });
+  const usage = { input_tokens: 0, cache_creation_input_tokens: 5, cache_read_input_tokens: 0, output_tokens: 0 };
+  assert.equal(observe(dir, 'claude-code', 4242), null);
+  home(dir, '.claude/sessions/4242.json', [{ sessionId: 'abc-1' }]);
+  home(dir, '.claude/projects/p/abc-1.jsonl', [
+    reply('old', { input_tokens: 1 }), reply('real-model', usage),
+    { type: 'user', message: { content: `${SECRET} "assistant" ${'가'.repeat(400_000)}` } }, // 한 조각(512KB)보다 긴 줄
+    reply('side', usage, { isSidechain: true }), reply('<synthetic>', usage), '{"type":"assistant","mess',
+  ]);
+  const seen = observe(dir, 'claude-code', 4242);
+  assert.equal(seen.model, 'real-model');
+  assert.deepEqual(seen.usage, { input: 5, cached: 0, output: 0, context_window: null });
+  assert.ok(Number.isInteger(seen.activity_ms));
+  home(dir, '.claude/projects/p/abc-1.jsonl', [reply('m', { output_tokens: 3 })]);
+  assert.deepEqual(observe(dir, 'claude-code', 4242).usage, { input: null, cached: null, output: 3, context_window: null }); // 없는 값은 0이 아니다
+  home(dir, '.claude/sessions/4242.json', [{ sessionId: '../../x' }]);
+  assert.equal(observe(dir, 'claude-code', 4242), null);
+});
+
+test('Codex·Antigravity는 프로세스 그룹이 열어 둔 기록 하나로 찾고, 여러 개면 미확인이다', { skip: process.platform === 'win32' }, async (t) => {
+  const dir = project(t);
+  // 실제 구조처럼 바깥 프로세스의 자식이 파일을 연다.
+  const hold = async (...files) => {
+    const inner = `for (const f of ${JSON.stringify(files)}) require('fs').openSync(f, 'r'); console.log('ok'); setInterval(() => {}, 1000)`;
+    const child = spawn(process.execPath, ['-e', `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(inner)}], { stdio: 'inherit' })`], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    t.after(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 이미 끝남 */ } });
+    await new Promise((resolve) => child.stdout.once('data', resolve));
+    return child.pid;
+  };
+  const tokens = (last, limits) => ({ type: 'event_msg', payload: { type: 'token_count', info: last && { last_token_usage: last, model_context_window: 1000 }, rate_limits: limits } });
+  const one = home(dir, 'sessions/rollout-1.jsonl', [
+    { type: 'turn_context', payload: { model: 'gpt-x' } },
+    tokens({ input_tokens: 10, cached_input_tokens: 0, output_tokens: 2 }, { primary: { used_percent: 0, window_minutes: 300, resets_at: 1000 }, secondary: null }),
+    { type: 'response_item', payload: { text: `${SECRET} "token_count" "turn_context"` } }, tokens(null, null),
+  ]);
+  const two = home(dir, 'sessions/rollout-2.jsonl', []);
+  const log = home(dir, 'antigravity-cli/log/cli.log', [
+    'I1224 06:18:28.124036       1 model_config_manager.go:504] Propagating selected model override to backend: label="Gemini (Medium)"', `I1224 ${SECRET}`]);
+  const seen = observe(dir, 'codex', await hold(one));
+  assert.equal(seen.model, 'gpt-x');
+  assert.deepEqual(seen.usage, { input: 10, cached: 0, output: 2, context_window: 1000 });
+  assert.deepEqual(seen.limits, [{ window_minutes: 300, used_percent: 0, resets_ms: 1_000_000 }]);
+  assert.equal(observe(dir, 'codex', await hold(one, two)), null);
+  const agy = observe(dir, 'antigravity', await hold(log));
+  assert.deepEqual([agy.model, agy.source, agy.usage], ['Gemini (Medium)', 'log', null]);
 });

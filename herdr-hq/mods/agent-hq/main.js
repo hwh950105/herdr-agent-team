@@ -4,7 +4,7 @@ import { View, div } from "gpui-kit";
 import { InputState } from "gpui-base";
 import {
   terminals, agents, spaces, theme, shared, setShared, run, exec, appHome, readTextFile,
-  watchFolder, window, checking, layoutOptions, nextCommand, layout, setAgentOrder, props, machines, panes,
+  watchFolder, window, checking, layoutOptions, nextCommand, layout, setAgentOrder, props, machines, panes, hc, setBadge,
 } from "herdr";
 import { buildModel } from "./model.js";
 import { officeView } from "./office.js";
@@ -71,17 +71,14 @@ export function currentModel() {
   const all = withSpaceLabels(terminals() ?? []);
   const sp = spaces() ?? [];
   const active = sp.find((s) => s.active) ?? null;
-  const input = { terminals: all, spaces: sp, activeSpace: active?.id ?? null, roles, now: Date.now() };
+  const input = { terminals: all, spaces: sp, activeSpace: active?.id ?? null, roles, now: Date.now(),
+    // 상태가 바뀐 시각. 리더 선출은 원본 status_ms를 그대로 쓴다.
+    since: new Map((agents() ?? []).filter((a) => a.since != null).map((a) => [a.address, a.since])) };
   let model = buildModel({ ...input, feed: null });
   const feed = shared(K.feed);
   if (feed && model.project && norm(feed.dir) === norm(model.project.dir)) model = buildModel({ ...input, feed });
-  // 상태 유지 시간 표시만 상태가 바뀐 시각(agents().since)으로 바꾼다. 리더 선출은 원본 status_ms 그대로.
-  const since = new Map((agents() ?? []).filter((a) => a.since != null).map((a) => [a.address, a.since]));
-  model.members = model.members.map((m) => (since.has(m.address) ? { ...m, since_ms: since.get(m.address) } : m));
-  // feed 실패는 알림으로만: 터미널 상태는 계속 보여 준다.
-  if (!model.ok && model.members.length) {
-    model = { ...model, ok: true, alerts: [{ level: "error", text: model.error, member: null }, ...model.alerts] };
-  }
+  // feed 실패는 알림으로만(model.alerts에 이미 있다): 터미널 상태는 계속 보여 준다.
+  if (!model.ok && model.members.length) model = { ...model, ok: true };
   const core = (machines() ?? []).find((m) => (m.name ?? null) === (active?.machine ?? null));
   if (core?.layout === "unavailable") model = { ...model, ok: false, error: "Herdr Core에 연결할 수 없습니다. 복구되면 자동으로 다시 그립니다(터미널·에이전트 세션은 그대로 유지)." };
   else if (core?.layout === "loading") model = { ...model, ok: false, error: "Herdr Core 연결을 기다리는 중" };
@@ -92,6 +89,20 @@ export function currentModel() {
 function validRoles(r) {
   const ok = (x) => x && typeof x.key === "string" && typeof x.color === "string" && typeof x.zone === "string";
   return Array.isArray(r?.roles) && r.roles.every(ok) && ok(r.fallback);
+}
+
+// feed.mjs에 넘길 팀원의 앱과 프로세스 번호. 터미널 정보에 PID가 없으면 hc에 묻는다.
+async function agentArgs() {
+  const byAddr = new Map((terminals() ?? []).map((t) => [t.address, t]));
+  const args = await Promise.all(currentModel().members.map(async (m) => {
+    if (!m.address || m.state === "OFFLINE" || !["claude-code", "codex", "antigravity"].includes(m.app)) return [];
+    let pid = byAddr.get(m.address)?.foreground?.pid;
+    if (!pid) {
+      try { pid = JSON.parse((await hc(["get", m.address, "--json"])).stdout).foreground?.pid; } catch {}
+    }
+    return Number.isInteger(pid) && pid > 0 ? ["--agent", `${m.address}:${m.app}:${pid}`] : [];
+  }));
+  return args.flat();
 }
 
 export default class AgentHq extends View {
@@ -144,6 +155,9 @@ export default class AgentHq extends View {
 
   // 1초마다 값만 확인한다(다시 그리지 않음). 실제 읽기는 감시 신호나 30초 주기일 때 한 번에 하나만.
   tick(cx) {
+    // Dock 배지: 모든 Workspace의 승인 대기 터미널 수(macOS만 표시된다). 창을 숨겼을 때 더 필요하므로 먼저 갱신한다.
+    const waiting = (terminals() ?? []).filter((t) => t.state === "live" && t.status === "blocked").length;
+    if (waiting !== this.badge) { this.badge = waiting; setBadge(waiting ? String(waiting) : null); }
     if (window()?.visible === false) return; // 숨긴 창: 감시 신호는 dirty로 남겨 두고 돌아오면 한 번 읽는다.
     let dir = null;
     try { dir = activeProjectDir(); } catch { dir = null; }
@@ -182,7 +196,7 @@ export default class AgentHq extends View {
     cx.spawn(async () => {
       let feed;
       try {
-        const r = await exec("node", [`${appHome()}/mods/agent-hq/feed.mjs`, dir, "--limit", "40"], { timeout: 30000 });
+        const r = await exec("node", [`${appHome()}/mods/agent-hq/feed.mjs`, dir, "--limit", "40", ...(await agentArgs())], { timeout: 30000 });
         try { feed = JSON.parse(r.stdout); } catch { feed = { ok: false, error: `작업 현황 출력을 해석하지 못했습니다(feed.mjs 종료 코드 ${r.code})` }; }
       } catch (e) {
         const msg = String(e?.message ?? e);

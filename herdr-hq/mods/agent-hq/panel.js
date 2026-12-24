@@ -2,11 +2,14 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import {
+  checkBadge,
   clip,
   eventTypeLabel,
   formatAgo,
+  formatCount,
   formatDuration,
   linkColor,
+  modelText,
   safeId,
   stateColor,
   stateLabel,
@@ -56,6 +59,63 @@ function kvRow(label, value, theme, valueColor) {
         .truncate()
         .child(String(value ?? "-")),
     );
+}
+
+function checkChip(task) {
+  const badge = checkBadge(task);
+  return badge && div()
+    .flex_none()
+    .px(6)
+    .py(1)
+    .rounded(4)
+    .bg(withAlpha(badge.color, "26"))
+    .text_size(10)
+    .whitespace_nowrap()
+    .text_color(badge.color)
+    .child(badge.text);
+}
+
+function renderAlertsSection(model, { theme, onSelect }) {
+  const alerts = Array.isArray(model?.alerts) ? model.alerts : [];
+  if (!alerts.length) return null;
+  return sectionCard(
+    `확인 필요 (${alerts.length})`,
+    alerts.map((alert, idx) => {
+      const col = alert.level === "error" ? "#EF4444" : "#F59E0B";
+      return div()
+        .id(`panel-alert-${idx}`)
+        .w_full()
+        .p(7)
+        .rounded(6)
+        .bg(withAlpha(col, "1F"))
+        .text_size(11)
+        .text_color(col)
+        .when(Boolean(alert.member), (el) =>
+          el.hover((s) => s.opacity(0.85)).on_click((_e, cx) => onSelect?.(alert.member, cx)),
+        )
+        .child(clip(alert.text, 160));
+    }),
+    theme,
+  );
+}
+
+function renderUsageSection(member, now, theme) {
+  const muted = tc(theme, "muted", "#94A3B8");
+  const { usage, limits = [] } = member;
+  const window = usage?.context_window;
+  const rows = [
+    kvRow("입력(캐시 포함)", formatCount(usage?.input), theme),
+    kvRow("그중 캐시", formatCount(usage?.cached), theme),
+    kvRow("출력", formatCount(usage?.output), theme),
+  ];
+  if (window && usage.input != null) rows.push(kvRow("컨텍스트", `${Math.round((usage.input / window) * 100)}% / ${formatCount(window)}`, theme));
+  for (const limit of limits) {
+    const span = limit.window_minutes == null ? "계정" : formatDuration(limit.window_minutes * 60000);
+    const reset = limit.resets_ms == null ? "" : limit.resets_ms > now ? ` · ${formatDuration(limit.resets_ms - now)} 뒤 초기화` : " · 초기화 시각 지남";
+    rows.push(kvRow(`${span} 한도`, `${limit.used_percent}% 사용${reset}`, theme));
+  }
+  rows.push(div().text_size(10).text_color(muted).child("마지막 응답의 토큰 수입니다. 누적값이나 청구액이 아닙니다."));
+  return sectionCard("최근 사용량", rows, theme);
 }
 
 function findLastReportSummary(member, tasks) {
@@ -275,10 +335,13 @@ function renderMemberDetail(
     .child(kvRow("역할", member.role?.label ?? "-", theme))
     .child(kvRow("상태", stateLabel(member.state), theme, stCol))
     .child(kvRow("AI 엔진", member.program || member.app || "-", theme))
+    .child(kvRow("모델", modelText(member.model), theme, member.model?.mismatch ? "#F59E0B" : undefined))
+    .when(Boolean(member.model?.configured), (el) => el.child(kvRow("설정 모델", member.model.configured, theme)))
     .child(kvRow("프로젝트", model?.project?.name ?? "-", theme))
     .child(kvRow("브랜치·worktree", gitBranch, theme))
     .child(kvRow("실행 시간", formatDuration(member.uptime_ms), theme))
-    .child(kvRow("상태 유지 시간", sinceDur, theme));
+    .child(kvRow("상태 유지 시간", sinceDur, theme))
+    .child(kvRow("마지막 활동", member.activity_ms == null ? "미확인" : formatAgo(now, member.activity_ms), theme));
 
   const children = [header, metaBox];
 
@@ -326,6 +389,7 @@ function renderMemberDetail(
                 .truncate()
                 .child(`현재 작업 · ${tk.id}`),
             )
+            .children([checkChip(tk)].filter(Boolean))
             .child(
               div()
                 .flex_none()
@@ -475,6 +539,7 @@ function renderTasksSection(model, memberMap, { theme, onSelect }) {
                   .child(targetName),
               ),
           )
+          .children([checkChip(tk)].filter(Boolean))
           .child(
             div()
               .flex_none()
@@ -770,6 +835,7 @@ export function panelView(
     .p(10)
     .gap(10)
     .overflow_y_scrollbar()
+    .children([renderAlertsSection(model, { theme, onSelect })].filter(Boolean))
     .child(
       renderMemberDetail(activeMember, model, {
         theme,
@@ -781,6 +847,7 @@ export function panelView(
         onReloadPrompt,
       }),
     )
+    .children(activeMember.address ? [renderUsageSection(activeMember, model.now, theme)] : [])
     .child(renderTasksSection(model, memberMap, { theme, onSelect }))
     .child(renderEventsSection(model, memberMap, { theme, onSelect }))
     .child(renderGitSection(model, theme))

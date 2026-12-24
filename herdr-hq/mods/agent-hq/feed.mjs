@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { APPS, readSession } from './session.mjs';
 
 function readFile(path) {
   try {
@@ -44,10 +45,36 @@ function readClosure(path, type, noteKey) {
   const file = readJson(path);
   if (!file) return null;
   const ms = Date.parse(file.data.at);
-  return { type, ms: Number.isFinite(ms) ? ms : file.ms, note: file.data[noteKey] ?? '' };
+  return { type, ms: Number.isFinite(ms) ? ms : file.ms, note: file.data[noteKey] ?? '', evidence: file.data.evidence?.status ?? null };
 }
 
-function readTask(hc, id) {
+/** 작업별 마지막 검사 실행의 결과. 지금 소스와 맞는지는 판정하지 않는다(판정은 scope.mjs status). */
+function readChecks(hc) {
+  const last = new Map();
+  const runs = new Map();
+  for (const line of (readFile(join(hc, 'results.jsonl'))?.text ?? '').split('\n')) {
+    if (!line.trim()) continue;
+    let row = null;
+    try { row = JSON.parse(line); } catch { /* 아래에서 깨진 줄로 처리 */ }
+    if (row?.event === 'start') {
+      runs.set(row.run, row.id);
+      last.set(row.id, 'unfinished');
+    } else if (row?.event === 'end') {
+      if (runs.has(row.run)) last.set(runs.get(row.run), ['pass', 'fail', 'timeout', 'cancelled'].includes(row.status) ? row.status : 'unknown');
+    } else {
+      for (const id of last.keys()) last.set(id, 'unknown'); // 어느 작업의 결과였는지 알 수 없다
+    }
+  }
+  return last;
+}
+
+/** 운영 설정의 역할별 모델. 형식 검증은 .hc/team.mjs가 한다. */
+function readTeamModels(hc) {
+  const models = readJson(join(hc, 'team.json'))?.data.models;
+  return Object.fromEntries(['codex', 'agy', 'qa'].map((role) => [role, typeof models?.[role] === 'string' ? truncate(models[role], 80) : null]));
+}
+
+function readTask(hc, id, checks) {
   const prefix = join(hc, 'tasks', id);
   const scope = readJson(`${prefix}.scope.json`);
   const isClaim = scope?.data.kind === 'claim';
@@ -59,7 +86,7 @@ function readTask(hc, id) {
   const report = readReport(join(hc, 'reports', `${id}.md`), id);
   const verified = readClosure(`${prefix}.verified.json`, 'verified', 'note');
   const released = readClosure(`${prefix}.released.json`, 'released', 'reason');
-  const closed = released ?? verified;
+  const { evidence = null, ...closed } = released ?? verified ?? {};
   const text = body?.text ?? '';
   const header = text.split(/\r?\n/, 1)[0].match(/^\[hc-task\]\s+id=(\S+)\s+from=(\S+)/);
   let goal = text.match(/^목표:[ \t]*([^\r\n]*)/m)?.[1].trim() ?? '';
@@ -80,9 +107,11 @@ function readTask(hc, id) {
     nudges: Number(env?.text.match(/^NUDGES=(\d+)[ \t]*\r?$/m)?.[1] ?? 0),
     sent_ms: sent.ms,
     report,
-    closed,
-    state: closed?.type ?? report?.status ?? (env ? 'working' : 'pending'),
-    last_ms: Math.max(sent.ms, report?.ms ?? sent.ms, closed?.ms ?? sent.ms),
+    closed: closed.type ? closed : null,
+    // 확정된 작업은 그때의 증거, 아니면 마지막 검사 실행 기록
+    check: evidence ? { status: evidence, verified: true } : checks.has(id) ? { status: checks.get(id), verified: false } : null,
+    state: closed.type ?? report?.status ?? (env ? 'working' : 'pending'),
+    last_ms: Math.max(sent.ms, report?.ms ?? sent.ms, closed.ms ?? sent.ms),
   };
 
   const { from, target: to } = task;
@@ -103,6 +132,7 @@ function readTasks(hc, limit) {
   const tasks = [];
   const events = [];
   const ids = new Set();
+  const checks = readChecks(hc);
   try {
     for (const name of readdirSync(join(hc, 'tasks')).sort()) {
       const match = name.match(/^(.+?)(?:\.scope\.json|\.md)$/);
@@ -112,7 +142,7 @@ function readTasks(hc, limit) {
     if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
   }
   for (const id of ids) {
-    const record = readTask(hc, id);
+    const record = readTask(hc, id, checks);
     if (!record) continue;
     tasks.push(record.task);
     events.push(...record.events);
@@ -187,11 +217,20 @@ function readGit(cwd) {
   }
 }
 
-function buildFeed([dir, option, value, ...rest]) {
+function buildFeed([dir, ...options]) {
   if (!dir) return { ok: false, error: '프로젝트 폴더를 지정해 주세요.' };
-  const limit = option === undefined ? 40 : Number(value);
-  if (rest.length || (option !== undefined && (option !== '--limit' || !/^\d+$/.test(value ?? '') || limit < 1 || limit > 200))) {
-    return { ok: false, error: '--limit에는 1부터 200까지의 정수를 지정해 주세요.' };
+  let limit = 40;
+  const agents = {};
+  for (let i = 0; i < options.length; i += 2) {
+    const value = options[i + 1] ?? '';
+    if (options[i] === '--limit' && /^\d+$/.test(value) && value >= 1 && value <= 200) limit = Number(value);
+    else {
+      const [, address, app, pid] = value.match(/^([\w-]+):([a-z-]+):([1-9]\d*)$/) ?? [];
+      if (options[i] !== '--agent' || !APPS.includes(app)) {
+        return { ok: false, error: '--limit에는 1부터 200까지의 정수, --agent에는 <주소>:<앱>:<PID>를 지정해 주세요.' };
+      }
+      agents[address] = readSession(app, Number(pid));
+    }
   }
   const project = resolve(dir);
   if (!statSync(project, { throwIfNoEntry: false })?.isDirectory()) {
@@ -200,7 +239,7 @@ function buildFeed([dir, option, value, ...rest]) {
   const hcDir = join(project, '.hc');
   const hc = statSync(hcDir, { throwIfNoEntry: false })?.isDirectory() ?? false;
   const records = hc ? readTasks(hcDir, limit) : { tasks: [], open_tasks: [], events: [] };
-  return { ok: true, hc, project, generated_ms: Date.now(), git: readGit(project), ...records };
+  return { ok: true, hc, project, generated_ms: Date.now(), git: readGit(project), agents, team_models: hc ? readTeamModels(hcDir) : null, ...records };
 }
 
 let result;

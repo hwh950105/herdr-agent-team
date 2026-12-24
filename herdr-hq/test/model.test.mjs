@@ -146,6 +146,7 @@ test('역할 순서와 주소순을 지키고 빈 자리, fallback, 표시 필�
   assert.deepEqual(a, {
     id: 'a', address: 'a', role: roles.roles.find((r) => r.key === 'backend'), lead: false, name: 'BE노예', state: 'IDLE', status: 'idle',
     since_ms: now - 1000, uptime_ms: 3000, app: 'codex', program: 'Codex', msg: '검토 중', cwd, task: null, open_tasks: 0,
+    model: { name: null, source: null, configured: null, mismatch: false }, activity_ms: null, usage: null, limits: [],
   });
   assert.equal(emptySeat.state, 'OFFLINE');
   assert.equal(emptySeat.address, null);
@@ -226,4 +227,57 @@ test('에이전트가 아닌 하위 터미널(-dev 서버 등)은 server 역할�
   assert.equal(m.counts.total, m.members.filter((x) => x.role.key !== 'server').length);
   const crashed = model({ terminals: [terminal('t9', { name: 'proj-dev', status: null, state: 'exited', exit_code: 1, finished_ms: now - 1000 })] });
   assert.ok(crashed.alerts.some((a) => a.member === 't9' && a.level === 'error'));
+});
+
+const MIN = 60_000;
+const watched = (since, activity, fields = {}) => model({
+  terminals: [terminal('worker', { status: 'working', status_ms: now - since, ...fields })],
+  feed: { ok: true, tasks: [], events: [], agents: { worker: activity == null ? null : { model: null, source: 'session', activity_ms: now - activity, usage: null, limits: [] } } },
+}).alerts.map(({ text }) => text.replace(/^\S+ /, ''));
+
+test('무활동은 정확히 10분, 장시간은 정확히 30분부터 안내하고 무활동이 우선한다', () => {
+  assert.deepEqual(watched(10 * MIN - 1, 20 * MIN), []); // 차례를 시작한 뒤의 시간만 센다
+  assert.deepEqual(watched(20 * MIN, 10 * MIN - 1), []);
+  assert.deepEqual(watched(20 * MIN, 10 * MIN), ['10분간 새 활동이 없습니다.']);
+  assert.deepEqual(watched(30 * MIN - 1, 0), []);
+  assert.deepEqual(watched(30 * MIN, 0), ['30분 이상 실행 중입니다.']);
+  assert.deepEqual(watched(40 * MIN, 12 * MIN), ['12분간 새 활동이 없습니다.']);
+  assert.deepEqual(watched(20 * MIN, null), []); // 활동 시각을 모르면 무활동이라고 하지 않는다
+  assert.deepEqual(watched(30 * MIN, null), ['30분 이상 실행 중입니다.']);
+  assert.deepEqual(watched(40 * MIN, 40 * MIN, { status: 'idle' }), []);
+});
+
+test('상태가 바뀐 시각(since)이 있으면 표시와 장시간 안내에 쓴다', () => {
+  const result = model({ terminals: [terminal('worker', { status: 'working', status_ms: now })], since: new Map([['worker', now - 30 * MIN]]) });
+  assert.equal(result.members.find(({ id }) => id === 'worker').since_ms, now - 30 * MIN);
+  assert.equal(result.alerts.length, 1);
+});
+
+test('알림은 승인 대기, 오류, 무활동, 장시간, 보고 누락, 모델 불일치 순이다', () => {
+  const session = (fields) => ({ model: 'other', source: 'session', activity_ms: now, usage: null, limits: [], ...fields });
+  const result = model({
+    terminals: [
+      terminal('a-qa', { name: 'p-qa' }), terminal('b-late'), terminal('c-long', { status: 'working', status_ms: now - 30 * MIN }),
+      terminal('d-quiet', { status: 'working', status_ms: now - 30 * MIN }), terminal('e-error', { state: 'exited', exit_code: 1 }), terminal('f-blocked', { status: 'blocked' }),
+    ],
+    feed: { ok: true, events: [], tasks: [task({ target: 'b-late', sent_ms: now - 6 * MIN })], team_models: { qa: 'opus' },
+      agents: { 'a-qa': session(), 'c-long': session(), 'd-quiet': session({ activity_ms: now - 30 * MIN }) } },
+  });
+  assert.deepEqual(result.alerts.map(({ member }) => member), ['f-blocked', 'e-error', 'd-quiet', 'c-long', 'b-late', 'a-qa']);
+  assert.ok(result.alerts.every((alert) => !('rank' in alert)));
+});
+
+test('모델은 세션 기록, 실행 인자, 미확인 순으로 쓰고 설정과 다를 때만 표시한다', () => {
+  const see = (session, configured, argv) => model({
+    terminals: [terminal('worker', { name: 'p-codex', foreground: { argv } })],
+    feed: { ok: true, tasks: [], events: [], agents: { worker: session && { activity_ms: null, usage: null, limits: [], ...session } }, team_models: { codex: configured } },
+  }).members.find(({ id }) => id === 'worker').model;
+  assert.deepEqual(see(null, null, ['codex']), { name: null, source: null, configured: null, mismatch: false });
+  assert.deepEqual(see(null, 'm-1', ['codex', '--model', 'm-1']), { name: 'm-1', source: 'launch', configured: 'm-1', mismatch: false });
+  assert.deepEqual(see({ model: 'm-2', source: 'session' }, 'm-1', ['codex', '--model', 'm-1']), { name: 'm-2', source: 'session', configured: 'm-1', mismatch: true });
+  for (const [actual, wanted] of [['claude-opus-5-5-20261001', 'claude-opus-5-5'], ['claude-opus-5-5', 'opus'], ['claude-opus-5-5', 'claude-opus-5-5[1m]']]) {
+    assert.equal(see({ model: actual, source: 'session' }, wanted).mismatch, false, wanted);
+  }
+  assert.equal(see({ model: 'claude-opus-5-55', source: 'session' }, 'claude-opus-5-5').mismatch, true);
+  assert.equal(see({ model: 'Gemini (High)', source: 'log' }, 'gemini-high').mismatch, false); // 표시 이름은 비교하지 않는다
 });

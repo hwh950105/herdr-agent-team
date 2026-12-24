@@ -1,7 +1,8 @@
 export const STATES = ['OFFLINE', 'ERROR', 'BLOCKED', 'COMMUNICATING', 'TESTING', 'WORKING', 'WAITING', 'COMPLETED', 'IDLE'];
-export const UNSUPPORTED = ['THINKING 상태', '토큰 사용량·한도', '모델명', '테스트 로그 상세'];
+export const UNSUPPORTED = ['THINKING 상태', '누적 사용량·청구액', 'Antigravity 사용량', '테스트 로그 상세'];
 
 const TEN_MINUTES = 600_000;
+const THIRTY_MINUTES = 1_800_000;
 const ONE_MINUTE = 60_000;
 const isOpen = (task) => task?.state === 'working' || task?.state === 'pending';
 const isRecent = (ms, now, window) => Number.isFinite(ms) && ms <= now && now - ms <= window;
@@ -36,6 +37,20 @@ function roleMatches(role, terminal, lead) {
   ));
 }
 
+/** 관측한 모델이 없으면 실행 인자로 대신하고, 그것도 없으면 null(미확인). */
+function memberModel(terminal, session, configured) {
+  const argv = terminal?.foreground?.argv ?? [];
+  const launched = argv[argv.indexOf('--model') + 1];
+  const [name, source] = session?.model ? [session.model, session.source]
+    : argv.includes('--model') && launched ? [launched, 'launch'] : [null, null];
+  // 로그의 표시 이름은 모델 ID와 형식이 달라 비교하지 않는다. 설정은 'opus' 같은 별칭이거나 날짜가 빠진 ID일 수 있다.
+  const wanted = configured?.toLowerCase().replace(/\[.*\]$/, '');
+  const actual = name?.toLowerCase().replace(/\[.*\]$/, '');
+  const mismatch = Boolean(wanted && actual && source !== 'log' &&
+    actual !== wanted && !actual.startsWith(`${wanted}-`) && !actual.split('-').includes(wanted));
+  return { name, source, configured: configured ?? null, mismatch };
+}
+
 function memberState(terminal, role, task, waiting, communicating, now) {
   if (!terminal) return 'OFFLINE';
   if (terminal.state !== 'live') return terminal.exit_code === 0 ? 'OFFLINE' : 'ERROR';
@@ -60,7 +75,7 @@ function memberState(terminal, role, task, waiting, communicating, now) {
   return 'IDLE';
 }
 
-export function buildModel({ terminals, spaces, activeSpace, roles, feed, now }) {
+export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, since = new Map() }) {
   const ok = feed?.ok !== false;
   const error = ok ? null : feed.error;
   const tasks = (ok ? feed?.tasks : null) ?? [];
@@ -92,6 +107,8 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now })
     const isLead = terminal != null && terminal === lead;
     const task = terminal ? currentTasks.get(address) ?? null : null;
     const count = isLead ? openTasks.length : (openCounts.get(address) ?? 0);
+    const session = (ok && address != null ? feed?.agents?.[address] : null) ?? null;
+    const configured = terminal && ok ? feed?.team_models?.[role.match?.suffix?.slice(1)] : null;
     const waiting = isLead ? count > 0 : isOpen(task);
     return {
       id: address ?? `seat:${role.key}`,
@@ -101,10 +118,14 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now })
       name: role.name || terminal?.name || role.agent, // roles.json의 고정 이름 우선(프로젝트 접두사 숨김)
       state: memberState(terminal, role, task, waiting, communicating.has(address), now),
       status: terminal?.status ?? null,
-      since_ms: terminal?.status_ms ?? null,
+      since_ms: since.get(address) ?? terminal?.status_ms ?? null,
       uptime_ms: terminal?.created_ms == null ? null : now - terminal.created_ms,
       app: terminalApp(terminal),
       program: terminal?.program?.name ?? null,
+      model: memberModel(terminal, session, configured),
+      activity_ms: session?.activity_ms ?? null,
+      usage: session?.usage ?? null,
+      limits: session?.limits ?? [],
       msg: terminal?.report?.msg ?? null,
       cwd: terminalCwd(terminal),
       task,
@@ -133,22 +154,32 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now })
   const alerts = [];
   for (const m of members) {
     if (m.role?.zone !== 'server') counts[m.state]++; // 서버는 팀원 인원·상태 집계에서 뺀다(오류 알림은 남김)
-    if (m.state === 'ERROR') alerts.push({ level: 'error', text: `${m.name}(${m.id})에서 오류가 발생했습니다.`, member: m.id });
-    if (m.state === 'BLOCKED') alerts.push({ level: 'warn', text: `${m.name}(${m.id})의 작업이 막혔습니다.`, member: m.id });
+    const add = (rank, level, text) => alerts.push({ rank, level, text: `${m.name}(${m.id}) ${text}`, member: m.id });
+    if (m.state === 'BLOCKED') add(0, 'warn', '승인 필요 · 작업이 막혔습니다.');
+    if (m.state === 'ERROR') add(1, 'error', '오류가 발생했습니다.');
+    if (m.status === 'working' && m.state !== 'OFFLINE' && m.state !== 'ERROR' && m.since_ms != null) {
+      // 안내만 한다. 활동 시각을 모르면 무활동이라고 하지 않는다.
+      const quiet = m.activity_ms == null ? 0 : now - Math.max(m.since_ms, m.activity_ms);
+      if (quiet >= TEN_MINUTES) add(2, 'warn', `${Math.floor(quiet / ONE_MINUTE)}분간 새 활동이 없습니다.`);
+      else if (now - m.since_ms >= THIRTY_MINUTES) add(3, 'warn', '30분 이상 실행 중입니다.');
+    }
+    if (m.model.mismatch) add(5, 'warn', `설정과 다른 모델입니다: 실제 ${m.model.name}, 설정 ${m.model.configured}`);
   }
-  if (!ok) alerts.push({ level: 'error', text: error, member: null });
+  if (!ok) alerts.push({ rank: 1, level: 'error', text: error, member: null });
   for (const task of openTasks) {
     const m = membersByAddress.get(task.target);
     if (m?.status === 'idle' && now - task.sent_ms >= 300_000) {
-      alerts.push({ level: 'warn', text: `${m.name}(${m.id})의 ${task.id} 작업 보고를 확인해 주세요.`, member: m.id });
+      alerts.push({ rank: 4, level: 'warn', text: `${m.name}(${m.id})의 ${task.id} 작업 보고를 확인해 주세요.`, member: m.id });
     }
   }
+
+  alerts.sort((a, b) => a.rank - b.rank);
 
   return {
     ok, error, now,
     project: dir ? { name: dir.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || dir, dir } : null,
     space: active ? { id: active.id, name: active.name } : null,
     git: (ok ? feed?.git : null) ?? null,
-    members, tasks, events, links, counts, alerts, unsupported: UNSUPPORTED,
+    members, tasks, events, links, counts, alerts: alerts.map(({ rank, ...alert }) => alert), unsupported: UNSUPPORTED,
   };
 }

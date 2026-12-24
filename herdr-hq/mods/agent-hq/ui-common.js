@@ -91,6 +91,38 @@ export function taskStateColor(state, theme) {
   }
 }
 
+// 확정된 증거(verified)와 단순 실행 기록을 다른 말로 구분한다. 기록만으로는 지금 소스가 통과한다고 할 수 없다.
+const CHECK_LABELS = {
+  pass: ["검사 통과 기록", "#94A3B8"],
+  fail: ["검사 실패", "#EF4444"],
+  timeout: ["검사 시간 초과", "#EF4444"],
+  cancelled: ["검사 중단", "#EAB308"],
+  unfinished: ["검사 종료 기록 없음", "#EAB308"],
+};
+
+export function checkBadge(task) {
+  const check = task?.check;
+  if (!check) return null;
+  if (check.verified) {
+    return check.status === "MANUAL"
+      ? { text: "수동 확인", color: "#EAB308" }
+      : { text: `검증 ${check.status}`, color: check.status === "PASS" ? "#22C55E" : "#EAB308" };
+  }
+  const [text, color] = CHECK_LABELS[check.status] ?? ["검사 기록 확인 불가", "#EAB308"];
+  return { text, color };
+}
+
+const MODEL_SOURCES = { session: "세션 기록", log: "로그 추정", launch: "실행 인자" };
+
+export function modelText(model) {
+  return model?.name ? `${model.name} (${MODEL_SOURCES[model.source] ?? "출처 미상"})` : "미확인";
+}
+
+/** 값 없음(null)은 '—', 0은 '0'으로 구분한다. */
+export function formatCount(n) {
+  return Number.isFinite(n) ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",") : "—";
+}
+
 export const EVENT_TYPE_LABELS = {
   assign: "지시",
   qa: "QA",
