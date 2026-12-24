@@ -109,7 +109,7 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
     const task = terminal ? currentTasks.get(address) ?? null : null;
     const count = isLead ? openTasks.length : (openCounts.get(address) ?? 0);
     const session = (ok && address != null ? feed?.agents?.[address] : null) ?? null;
-    const configured = terminal && ok ? feed?.team_models?.[role.match?.suffix?.slice(1)] : null;
+    const configured = terminal && ok ? feed?.team?.settings?.models[role.match?.suffix?.slice(1)] : null;
     const waiting = isLead ? count > 0 : isOpen(task);
     return {
       id: address ?? `seat:${role.key}`,
@@ -181,6 +181,7 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
     project: dir ? { name: dir.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || dir, dir } : null,
     space: active ? { id: active.id, name: active.name } : null,
     git: (ok ? feed?.git : null) ?? null,
+    team: (ok ? feed?.team : null) ?? null,
     members, tasks, events, links, counts, alerts: alerts.map(({ rank, ...alert }) => alert), unsupported: UNSUPPORTED,
   };
 }

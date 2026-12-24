@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { APPS, readSession } from './session.mjs';
+import { loadTeam } from './team.mjs';
 
 function readFile(path) {
   try {
@@ -48,7 +49,7 @@ function readClosure(path, type, noteKey) {
   return { type, ms: Number.isFinite(ms) ? ms : file.ms, note: file.data[noteKey] ?? '', evidence: file.data.evidence?.status ?? null };
 }
 
-/** 배지·모델 비교용 보조 정보: 읽지 못해도 작업 현황 전체를 막지 않는다. */
+/** 배지용 보조 정보: 읽지 못해도 작업 현황 전체를 막지 않는다. */
 function optional(read) {
   try { return read(); } catch { return null; }
 }
@@ -73,10 +74,18 @@ function readChecks(hc) {
   return last;
 }
 
-/** 운영 설정의 역할별 모델. 형식 검증은 .hc/team.mjs가 한다. */
-function readTeamModels(hc) {
-  const models = optional(() => readJson(join(hc, 'team.json')))?.data.models;
-  return Object.fromEntries(['codex', 'agy', 'qa'].map((role) => [role, typeof models?.[role] === 'string' ? truncate(models[role], 80) : null]));
+/** 운영 설정과, 커밋하지 않은 변경이 있는지(있으면 기동 스크립트가 터미널을 띄우지 않는다). git이 없으면 null. */
+function readTeam(project) {
+  let settings = null;
+  let error = null;
+  let uncommitted = null;
+  try { settings = loadTeam(project); } catch (e) { error = truncate(e.message, 200); }
+  try {
+    uncommitted = execFileSync('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', 'status', '--porcelain', '--', '.hc/team.json'], {
+      cwd: project, encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+    }) !== '';
+  } catch { /* 저장소가 아님 */ }
+  return { settings, error, uncommitted };
 }
 
 function readTask(hc, id, checks) {
@@ -244,7 +253,7 @@ function buildFeed([dir, ...options]) {
   const hcDir = join(project, '.hc');
   const hc = statSync(hcDir, { throwIfNoEntry: false })?.isDirectory() ?? false;
   const records = hc ? readTasks(hcDir, limit) : { tasks: [], open_tasks: [], events: [] };
-  return { ok: true, hc, project, generated_ms: Date.now(), git: readGit(project), agents, team_models: hc ? readTeamModels(hcDir) : null, ...records };
+  return { ok: true, hc, project, generated_ms: Date.now(), git: readGit(project), agents, team: hc ? readTeam(project) : null, ...records };
 }
 
 let result;

@@ -22,7 +22,7 @@
 
 ### 운영 설정 (`.hc/team.json`)
 
-`task.sh team`(Windows `task.ps1 team`)으로 지금 설정을 본다. 파일이 없으면 위임을 제한하지 않는다. 빠진 항목은 기본값을 쓰고, 모르는 항목이나 잘못된 값은 거부한다.
+`task.sh team`(Windows `task.ps1 team`)으로 지금 설정을 본다. 파일이 없으면 위임을 제한하지 않는다. 빠진 항목은 기본값을 쓰고, 모르는 항목이나 잘못된 값은 거부한다. 값은 Agent HQ의 "운영 설정"이나 `task.sh team set <항목> <값>`으로 바꾼다(예: `team set mode solo`, `team set models.codex default`). 지휘자는 사용자 지시 없이 바꾸지 않는다.
 
 | 항목 | 값(굵은 글씨가 기본) | 적용 |
 |---|---|---|

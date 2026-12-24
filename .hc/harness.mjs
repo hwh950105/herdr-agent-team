@@ -6,8 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
+import { Refuse } from './team.mjs';
 
-export class Refuse extends Error { constructor(m, code = 6) { super(m); this.code = code; } }
+export { Refuse };
 
 const MAX_SECONDS = 1800;
 const configPath = (root) => path.join(root, '.hc', 'harness.json');

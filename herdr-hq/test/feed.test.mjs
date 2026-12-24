@@ -260,16 +260,21 @@ test('작업별 검사 표시는 확정 증거와 단순 실행 기록을 구분
   assert.equal(checks().proved, '확정 PASS');
 });
 
-test('운영 설정의 모델만 읽고 문자열이 아니면 미지정으로 둔다', (t) => {
+test('운영 설정을 검증해 읽고, 잘못됐거나 읽지 못해도 feed는 유지한다', (t) => {
   const dir = project(t);
-  fixture(dir, 'team.json', JSON.stringify({ models: { codex: 'm-1', agy: 3 } }));
-  assert.deepEqual(runFeed(dir).team_models, { codex: 'm-1', agy: null, qa: null });
+  fixture(dir, 'team.json', JSON.stringify({ models: { codex: 'm-1' } }));
+  assert.deepEqual(runFeed(dir).team, { settings: { mode: 'auto', workers: 2, verification: 'adaptive', review: false, models: { codex: 'm-1' } }, error: null, uncommitted: null });
+  fixture(dir, 'team.json', JSON.stringify({ models: { agy: 3 } }));
+  const bad = runFeed(dir);
+  assert.equal(bad.ok, true);
+  assert.equal(bad.team.settings, null);
+  assert.match(bad.team.error, /models/);
   if (process.platform === 'win32' || process.getuid() === 0) return; // 읽기 권한을 막을 수 없는 환경
   fixture(dir, 'results.jsonl', '');
   for (const name of ['team.json', 'results.jsonl']) chmodSync(join(dir, '.hc', name), 0);
   const feed = runFeed(dir);
   assert.equal(feed.ok, true);
-  assert.equal(feed.team_models.codex, null);
+  assert.equal(feed.team.settings, null);
 });
 
 const SECRET = '비밀대화본문';
@@ -333,4 +338,22 @@ test('Codex·Antigravity는 프로세스 그룹이 열어 둔 기록 하나로 �
   assert.equal(observe(dir, 'codex', await hold(one, two)), null);
   const agy = observe(dir, 'antigravity', await hold(log));
   assert.deepEqual([agy.model, agy.source, agy.usage], ['Gemini (Medium)', 'log', null]);
+});
+
+test('커밋하지 않은 운영 설정 변경을 알린다', (t) => {
+  if (spawnSync('git', ['--version']).error) { t.skip('git을 실행할 수 없음'); return; }
+  const dir = project(t);
+  const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, stdio: 'ignore' }).status, 0);
+  fixture(dir, 'team.json', '{}');
+  git('init', '-q');
+  assert.equal(runFeed(dir).team.uncommitted, true);
+  git('add', '.hc/team.json'); git('commit', '-qm', 'x');
+  assert.equal(runFeed(dir).team.uncommitted, false);
+  fixture(dir, 'team.json', '{"mode":"solo"}', base + 5000);
+  assert.equal(runFeed(dir).team.uncommitted, true);
+});
+
+test('관제실의 team.mjs는 .hc/team.mjs와 같은 내용이다', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  assert.equal(read('../mods/agent-hq/team.mjs'), read('../../.hc/team.mjs'), 'cp .hc/team.mjs herdr-hq/mods/agent-hq/team.mjs 로 맞추세요');
 });

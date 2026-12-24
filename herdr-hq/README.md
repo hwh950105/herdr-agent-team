@@ -13,7 +13,7 @@ Pixel HQ(bnhan2710/pixel-hq, MIT)의 그림 코드(`duck.js`, `scene.js`)를 가
 | 상단 | 팀 상태 칩(상태별 인원), 알림 1개, 사무실·개발 화면·Git 히스토리 전환 버튼 |
 | 좌측 | 프로젝트·Workspace 목록(Herdr 기본 `spaces` mod) |
 | 중앙 | 픽셀 사무실(PM실·Git 작업실·서버실·개발실(백엔드·프론트·QA 좌석 6개)·휴게실) ↔ 개발 화면(탭·pane) ↔ Git 히스토리(커밋 목록·상세 diff, 작업 중 변경 파일 클릭 시 인라인 diff) |
-| 우측 | 확인 필요 알림(승인 → 오류 → 10분 무활동 → 30분 이상 실행), 선택한 에이전트 상세(실제 모델·설정 모델·최근 사용량), 작업 현황(검증 배지), 최근 메시지, Git 변경, 미지원 항목 |
+| 우측 | 확인 필요 알림(승인 → 오류 → 10분 무활동 → 30분 이상 실행), 선택한 에이전트 상세(실제 모델·설정 모델·최근 사용량), 운영 설정(보기·변경), 작업 현황(검증 배지), 최근 메시지, Git 변경, 미지원 항목 |
 
 - 캐릭터 한 번 클릭: 선택(오른쪽 상세가 그 에이전트로 바뀜). 더블 클릭 또는 오른쪽 "터미널 열기": 실제 터미널을 팝업(`terminal.peek`)으로 띄운다.
 - 명령 팔레트: `Agent HQ: 사무실 ↔ 개발 화면 전환`, `Agent HQ: 작업 현황 새로 읽기`, `Agent HQ 레이아웃으로 전환`.
@@ -67,7 +67,8 @@ macOS·Linux는 `herdr-hq/install.sh --switch`(제거 `--uninstall`). 경로는 
 - `.hc/` 읽기: 폴더 감시(`watchFolder`) 신호가 올 때와 30초마다 한 번, 동시에 하나만. 내용이 같으면 공유 상태를 바꾸지 않는다.
 - 움직임은 Herdr 네이티브 `.loop()`라 스크립트 타이머를 쓰지 않는다. 애니메이션을 끄면 모두 정지 그림.
 - Herdr Core 연결이 끊기면 안내 문구를 보이고, 복구되면 자동으로 다시 그린다. 터미널·에이전트 세션은 건드리지 않는다
-  (`hc send`·`kill` 등 쓰기 명령을 쓰지 않음. 읽기: `terminals()`, `node feed.mjs`, `git status`).
+  (`hc send`·`kill` 등 쓰기 명령을 쓰지 않음. 읽기: `terminals()`, `hc get`, `node feed.mjs`, `git status`).
+- 프로젝트에 쓰는 것은 사용자가 "운영 설정"에서 값을 바꿀 때의 `.hc/team.json` 하나뿐이다. 바꾼 뒤 커밋해야 기동 스크립트가 터미널을 띄운다.
 
 ## 원본 Pixel HQ
 
@@ -77,5 +78,5 @@ GitHub 자동 업데이트를 하고, music mod는 외부 텔레메트리를 보
 
 ## 파일
 
-`CONTRACT.md`(데이터 계약), `layouts/agent-hq.json`, `mods/agent-hq/`(main·model·feed·session·office·panel·top·git-view·duck·scene·roles),
+`CONTRACT.md`(데이터 계약), `layouts/agent-hq.json`, `mods/agent-hq/`(main·model·feed·session·team·office·panel·top·git-view·duck·scene·roles),
 `test/`(feed·model 테스트), `fixtures/model.sample.json`(화면 개발용 예시), `install.ps1`, `vendor/pixel-hq/`.

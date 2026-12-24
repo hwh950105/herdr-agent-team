@@ -13,6 +13,7 @@ herdr-hq/
     mod.json, main.js    진입점·데이터 적재·공유 상태 (Claude)
     roles.json           역할 설정 (Claude) — 역할 추가·제거는 이 파일만 고친다
     feed.mjs             Node CLI: .hc·git 읽기 (Codex)
+    team.mjs             .hc/team.mjs의 사본: 운영 설정 검증·저장
     session.mjs          feed.mjs가 쓰는 세션 기록 읽기: 실제 모델·최근 사용량·활동 시각
     model.js             순수 함수: 상태 판정 (Codex)
     office.js            픽셀 사무실 화면 (Antigravity)
@@ -63,7 +64,11 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
       "limits": [{ "window_minutes": 300, "used_percent": 24, "resets_ms": 0 }]          // codex만
     }
   },
-  "team_models": { "codex": null, "agy": null, "qa": null }, // .hc/team.json의 models. .hc가 없으면 null
+  "team": {                           // .hc/team.json. .hc가 없으면 null
+    "settings": { "mode", "workers", "verification", "review", "models" } | null, // 검증을 통과한 값. 파일이 없거나 잘못되면 null
+    "error": null,                    // 잘못됐을 때 이유
+    "uncommitted": false              // 커밋하지 않은 변경이 있으면 true(기동 스크립트가 멈춘다). git이 없으면 null
+  },
   "tasks": [                          // 최근 활동(아래 last_ms) 내림차순, limit개
     {
       "id": "rv1124-a1",
@@ -172,6 +177,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
   "project": { "name": "herdr-agent-team", "dir": "C:\\…" } | null,   // 리더 cwd(foreground.cwd 우선) 기준, 이름은 마지막 폴더명
   "space": { "id": "...", "name": "..." } | null,
   "git": <feed.git> | null,
+  "team": <feed.team> | null,
   "members": [{
     "id": "t3g" | "seat:qa",            // 주소, 빈 자리면 "seat:<role.key>"
     "address": "t3g" | null,
@@ -184,7 +190,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
     "uptime_ms": 0 | null,              // now - created_ms
     "app": "codex" | null,
     "program": "Codex" | null,          // program.name
-    "model": { "name", "source", "configured", "mismatch" }, // source: session|log|launch(실행 인자)|null. configured는 역할의 suffix로 team_models에서 찾는다.
+    "model": { "name", "source", "configured", "mismatch" }, // source: session|log|launch(실행 인자)|null. configured는 역할의 suffix로 team.settings.models에서 찾는다.
                                         // mismatch: log가 아니고, 같거나 "<설정>-"로 시작하거나 '-' 조각에 설정값(별칭)이 있지 않을 때
     "activity_ms": 0 | null, "usage": {…} | null, "limits": [],   // feed.agents 그대로
     "msg": "…" | null,                  // report.msg (에이전트가 스스로 알린 현재 활동)
@@ -225,6 +231,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 
 - `shared("agent-hq.feed")`: 1절 feed JSON + `dir`. main.js의 loader 복사본만 쓴다.
   각 화면 복사본은 render마다 `buildModel`을 직접 불러 Model을 만든다(터미널 상태는 Herdr 실시간 데이터).
+- 운영 설정 저장: 사용자가 패널에서 누를 때만 main.js가 설치된 `team.mjs set <항목> <값> --root <프로젝트>`를 실행한다. 이 파일은 `.hc/team.mjs`의 사본이며(테스트가 같은지 확인), 프로젝트 폴더의 스크립트는 실행하지 않는다. feed.mjs는 계속 읽기 전용이다.
 - `shared("agent-hq.roles")`: roles.json 내용. loader가 시작할 때 한 번 쓴다.
 - `shared("agent-hq.selected")`: 선택한 member id 또는 null. 화면들이 쓴다.
 - `layoutOptions().animate` (switch, 기본 true): false면 `.loop()`·`.frames()` 같은 움직임을 쓰지 않는다.
@@ -240,7 +247,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 // office.js
 export function officeView(model, { width, height, selected, animate, theme, onSelect, onOpen }) → Element
 // panel.js
-export function panelView(model, { width, height, selected, theme, onSelect, onOpen }) → Element
+export function panelView(model, { width, height, selected, theme, onSelect, onOpen, teamEdit, onSetTeam, onEditModel, onSaveModel, onCancelModel }) → Element
 // top.js
 export function topView(model, { width, theme, view, onSelectView, onToggleView, onSelect }) → Element
 // git-view.js

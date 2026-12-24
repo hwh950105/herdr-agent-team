@@ -66,7 +66,7 @@ pi: 사용자 개인용 (개발 분담 제외)
 | `.hc/tasks/` | 보낸 지시 원문과 대기 기록(git 제외) |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Node 18+ 공통 소유 범위 예약·변경 검사·수정 지시 한도·verified 기록과 모의 테스트(외부 패키지 없음) |
 | `.hc/harness.mjs`, `.hc/harness.example.json` | 프로젝트 검사 명령 실행과 증거 판정. 예시를 `.hc/harness.json`으로 복사해 명령을 적으면 `verify`가 검사 증거를 요구한다 |
-| `.hc/team.json`, `.hc/team.mjs` | 팀 운영 설정: 작업 방식(단독·자동·병렬), 동시 위임 수, 검증 수준, 독립 검토, 역할별 모델. `task.sh team`으로 확인 |
+| `.hc/team.json`, `.hc/team.mjs` | 팀 운영 설정: 작업 방식(단독·자동·병렬), 동시 위임 수, 검증 수준, 독립 검토, 역할별 모델. `task.sh team`으로 확인, Agent HQ 화면이나 `task.sh team set`으로 변경 |
 | `.hc/task.test.mjs` | macOS `task.sh`의 전송·대기·보고 검사·agy 로그 요약 회귀 테스트(모의 `hc`) |
 | `.hc/local.env` | 이 작업 환경 전용 설정(git 제외). `CODEX_MODE=bypass`가 있으면 Codex를 권한 우회 모드로 띄운다 |
 | `.hc/reports/` | 에이전트 보고서(git 제외) |

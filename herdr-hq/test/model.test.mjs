@@ -261,7 +261,7 @@ test('알림은 승인 대기, 오류, 무활동, 장시간, 보고 누락, 모�
       terminal('a-qa', { name: 'p-qa' }), terminal('b-late'), terminal('c-long', { status: 'working', status_ms: now - 30 * MIN }),
       terminal('d-quiet', { status: 'working', status_ms: now - 30 * MIN }), terminal('e-error', { state: 'exited', exit_code: 1 }), terminal('f-blocked', { status: 'blocked' }),
     ],
-    feed: { ok: true, events: [], tasks: [task({ target: 'b-late', sent_ms: now - 6 * MIN })], team_models: { qa: 'opus' },
+    feed: { ok: true, events: [], tasks: [task({ target: 'b-late', sent_ms: now - 6 * MIN })], team: { settings: { models: { qa: 'opus' } } },
       agents: { 'a-qa': session(), 'c-long': session(), 'd-quiet': session({ activity_ms: now - 30 * MIN }) } },
   });
   assert.deepEqual(result.alerts.map(({ member }) => member), ['f-blocked', 'e-error', 'd-quiet', 'c-long', 'b-late', 'a-qa']);
@@ -271,7 +271,7 @@ test('알림은 승인 대기, 오류, 무활동, 장시간, 보고 누락, 모�
 test('모델은 세션 기록, 실행 인자, 미확인 순으로 쓰고 설정과 다를 때만 표시한다', () => {
   const see = (session, configured, argv) => model({
     terminals: [terminal('worker', { name: 'p-codex', foreground: { argv } })],
-    feed: { ok: true, tasks: [], events: [], agents: { worker: session && { activity_ms: null, usage: null, limits: [], ...session } }, team_models: { codex: configured } },
+    feed: { ok: true, tasks: [], events: [], agents: { worker: session && { activity_ms: null, usage: null, limits: [], ...session } }, team: { settings: { models: { codex: configured } } } },
   }).members.find(({ id }) => id === 'worker').model;
   assert.deepEqual(see(null, null, ['codex']), { name: null, source: null, configured: null, mismatch: false });
   assert.deepEqual(see(null, 'm-1', ['codex', '--model', 'm-1']), { name: 'm-1', source: 'launch', configured: 'm-1', mismatch: false });
