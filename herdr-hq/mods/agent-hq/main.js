@@ -14,7 +14,7 @@ import { gitView } from "./git-view.js";
 
 const K = { feed: "agent-hq.feed", roles: "agent-hq.roles", sel: "agent-hq.selected", totoName: "agent-hq.totoName" };
 const FALLBACK_ROLES = {
-  roles: [{ key: "pm", label: "PM · 총괄", agent: "Claude Code", color: "#F59E0B", species: "crab", zone: "pm", seat: true, match: { lead: true } }],
+  roles: [{ key: "pm", label: "PM · 총괄", agent: "Claude Code", color: "#F59E0B", species: "crab", prompt: ".hc/prompts/pm.md", zone: "pm", seat: true, match: { lead: true } }],
   fallback: { key: "guest", label: "게스트", agent: "기타", color: "#94A3B8", species: "sheep", zone: "lounge", seat: false },
 };
 const POLL_MS = 30000; // git 변경처럼 감시로 잡히지 않는 것만 이 간격으로 다시 읽는다.
@@ -103,6 +103,10 @@ export default class AgentHq extends View {
     this.ticks = 0;
     this.totoEditing = false;
     this.totoInput = null;
+    this.promptOpen = false;
+    this.promptCache = {};
+    this.loadingPrompt = null;
+    this.promptDir = null;
     try {
       const saved = cx?.window?.localStorage?.getItem(K.totoName);
       if (saved && typeof saved === "string" && saved.trim()) setShared(K.totoName, saved.trim());
@@ -379,6 +383,36 @@ export default class AgentHq extends View {
     cx.notify();
   }
 
+  loadPromptText(relPath, projectDir, cx, force = false) {
+    if (!relPath || !projectDir) return;
+    if (norm(this.promptDir) !== norm(projectDir)) {
+      this.promptDir = projectDir;
+      this.promptCache = {};
+      this.loadingPrompt = null;
+    }
+    if (!force && (this.promptCache[relPath] || this.loadingPrompt === relPath)) return;
+    this.loadingPrompt = relPath;
+    const reqDir = norm(projectDir);
+    const cleanRel = String(relPath).replace(/^\/+/, "");
+    const sep = projectDir.includes("\\") ? "\\" : "/";
+    const fullPath = projectDir.replace(/[/\\]+$/, "") + sep + cleanRel.replace(/\//g, sep);
+    cx.spawn(async (cx) => {
+      let entry;
+      try {
+        const raw = await readTextFile(fullPath);
+        const text = String(raw ?? "").replace(/^\uFEFF/, "").trim();
+        const lines = text ? text.split(/\r?\n/) : [];
+        entry = { ok: true, lines, lineCount: lines.length, charCount: text.length };
+      } catch (e) {
+        entry = { ok: false, error: `프롬프트 파일을 읽지 못했습니다 (${relPath}): ${String(e?.message ?? e).slice(0, 100)}` };
+      }
+      if (norm(this.promptDir) !== reqDir) return;
+      this.promptCache[relPath] = entry;
+      if (this.loadingPrompt === relPath) this.loadingPrompt = null;
+      cx.notify();
+    });
+  }
+
   render(cx) {
     const t = theme();
     let model;
@@ -401,7 +435,45 @@ export default class AgentHq extends View {
           onToggleView: () => this.toggleView(),
         });
       } else if (this.view === "panel") {
-        body = panelView(model, { width: size.width, height: size.height, selected, theme: t, onSelect, onOpen });
+        const projectDir = model.project?.dir ?? null;
+        if (norm(projectDir) !== norm(this.promptDir)) {
+          this.promptDir = projectDir;
+          this.promptCache = {};
+          this.loadingPrompt = null;
+        }
+        const activeMember =
+          (selected ? model.members.find((m) => m.id === selected || m.address === selected) : null) ??
+          model.members.find((m) => m.lead) ??
+          model.members[0] ??
+          null;
+        const promptPath = activeMember?.role?.prompt ?? null;
+        if (!checking() && this.promptOpen && promptPath && projectDir && !this.promptCache[promptPath] && this.loadingPrompt !== promptPath) {
+          this.loadPromptText(promptPath, projectDir, cx);
+        }
+        body = panelView(model, {
+          width: size.width,
+          height: size.height,
+          selected,
+          theme: t,
+          onSelect,
+          onOpen,
+          promptOpen: this.promptOpen,
+          promptDetail: promptPath ? this.promptCache[promptPath] ?? null : null,
+          loadingPrompt: Boolean(promptPath && this.loadingPrompt === promptPath),
+          onTogglePrompt: (relPath, clickCx) => {
+            this.promptOpen = !this.promptOpen;
+            if (this.promptOpen && relPath && model.project?.dir) {
+              this.loadPromptText(relPath, model.project.dir, clickCx);
+            }
+            clickCx.notify();
+          },
+          onReloadPrompt: (relPath, clickCx) => {
+            if (relPath && model.project?.dir) {
+              this.loadPromptText(relPath, model.project.dir, clickCx, true);
+            }
+            clickCx.notify();
+          },
+        });
       } else if (this.view === "git") {
         const projectDir = model.project?.dir ?? null;
         if (norm(projectDir) !== norm(this.gitDir)) {

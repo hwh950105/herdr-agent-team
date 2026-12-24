@@ -1,11 +1,11 @@
 {
   "roles": [
-    { "key": "pm", "name": "PM노예", "label": "PM · 총괄", "agent": "Claude Code", "color": "#F59E0B", "species": "crab", "zone": "pm", "seat": true, "match": { "lead": true } },
-    { "key": "art-codex", "name": "ART코덱스", "label": "이미지 생성(Codex)", "agent": "art", "color": "#EC4899", "species": "bot", "zone": "art", "seat": false, "match": { "suffix": "-art-codex" } },
-    { "key": "art-agy", "name": "ART안티", "label": "이미지 생성(Antigravity)", "agent": "art", "color": "#F472B6", "species": "arch", "zone": "art", "seat": false, "match": { "suffix": "-art-agy" } },
-    { "key": "backend", "name": "BE노예", "label": "백엔드·로직", "agent": "Codex", "color": "#22C55E", "species": "bot", "zone": "backend", "seat": true, "match": { "suffix": "-codex" } },
-    { "key": "frontend", "name": "FE노예", "label": "프론트·브라우저 검증", "agent": "Antigravity", "color": "#3B82F6", "species": "arch", "zone": "frontend", "seat": true, "match": { "suffix": "-agy" } },
-    { "key": "qa", "name": "QA노예", "label": "QA · 코드 리뷰", "agent": "Claude Code QA", "color": "#A855F7", "species": "crab", "zone": "qa", "seat": true, "match": { "suffix": "-qa" } },
+    { "key": "pm", "name": "PM노예", "label": "PM · 총괄", "agent": "Claude Code", "color": "#F59E0B", "species": "crab", "prompt": ".hc/prompts/pm.md", "zone": "pm", "seat": true, "match": { "lead": true } },
+    { "key": "art-codex", "name": "ART코덱스", "label": "이미지 생성(Codex)", "agent": "art", "color": "#EC4899", "species": "bot", "prompt": ".hc/prompts/art-codex.md", "zone": "art", "seat": false, "match": { "suffix": "-art-codex" } },
+    { "key": "art-agy", "name": "ART안티", "label": "이미지 생성(Antigravity)", "agent": "art", "color": "#F472B6", "species": "arch", "prompt": ".hc/prompts/art-agy.md", "zone": "art", "seat": false, "match": { "suffix": "-art-agy" } },
+    { "key": "backend", "name": "BE노예", "label": "백엔드·로직", "agent": "Codex", "color": "#22C55E", "species": "bot", "prompt": ".hc/prompts/codex.md", "zone": "backend", "seat": true, "match": { "suffix": "-codex" } },
+    { "key": "frontend", "name": "FE노예", "label": "프론트·브라우저 검증", "agent": "Antigravity", "color": "#3B82F6", "species": "arch", "prompt": ".hc/prompts/agy.md", "zone": "frontend", "seat": true, "match": { "suffix": "-agy" } },
+    { "key": "qa", "name": "QA노예", "label": "QA · 코드 리뷰", "agent": "Claude Code QA", "color": "#A855F7", "species": "crab", "prompt": ".hc/prompts/qa.md", "zone": "qa", "seat": true, "match": { "suffix": "-qa" } },
     { "key": "server", "label": "서버 · 상주 프로세스", "agent": "서버", "color": "#22D3EE", "zone": "server", "seat": false, "match": { "suffix": "-dev", "agent": false } }
   ],
   "fallback": { "key": "guest", "label": "게스트", "agent": "기타", "color": "#94A3B8", "species": "sheep", "zone": "lounge", "seat": false }

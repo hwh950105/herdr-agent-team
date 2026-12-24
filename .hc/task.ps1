@@ -9,8 +9,20 @@
 #                      6 보내지 않음(담당 파일 범위 겹침, --fix-of 수정 한도 3회 초과 등)
 #   task.ps1 send ... --fix-of <이전ID>   같은 문제의 수정 재지시. 계열별 최대 3회(scope.mjs)
 #   task.ps1 check|verify|release|claim|status ...   범위 검사·verified 기록 (.hc\scope.mjs, lead.md 3절)
+#   task.ps1 prompts [list|validate|show <역할>]     에이전트별 프롬프트 목록·검증·미리보기 (.hc\prompts.mjs)
+#   task.ps1 doctor [--json]                         에이전트 팀 종합 헬스체크 (.hc\doctor.mjs)
 # 보고 메시지(hc send)는 빠질 수 있으므로 완료 판단은 보고 파일(.hc\reports\<작업ID>.md)로 한다.
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$A)
+
+# Herdr 앱 밖(일반 PowerShell·CI)에서도 prompts / doctor 는 바로 실행할 수 있게 한다.
+$EarlyCmd = if ($A -and $A.Count -ge 1) { $A[0] } else { '' }
+if ($EarlyCmd -in 'prompts', 'doctor') {
+  if (-not (Get-Command node -ErrorAction SilentlyContinue)) { [Console]::Error.WriteLine('경고: node 가 필요합니다'); exit 1 }
+  $ScriptFile = Join-Path $PSScriptRoot "$EarlyCmd.mjs"
+  $RestArgs = if ($A.Count -gt 1) { $A[1..($A.Count - 1)] } else { @() }
+  & node $ScriptFile @RestArgs
+  exit $LASTEXITCODE
+}
 
 . (Join-Path $PSScriptRoot 'hc.ps1')
 $Me = $Script:Me; $Root = $Script:Root
@@ -180,13 +192,29 @@ switch ($Cmd) {
       if ($Head) { $Body = "$(@($Head) -join "`n")`n$Body" }
     } elseif ($FixOf) { Fail 'node 가 없어 --fix-of 수정 횟수 검사를 할 수 없습니다' }
     else { [Console]::Error.WriteLine('경고: node 없음. 쓰기 범위 검사 미적용으로 보냅니다.') }
-    # art 터미널은 Codex·agy 어느 쪽이든 이미지 전용 역할임을 알린다. 주소(tN)로 받아도 이름으로 판정한다.
+    # 에이전트별 프롬프트(.hc\prompts\<역할>.md + project.md)를 먼저 읽게 한다. prompts.mjs가 없으면 정적 경로로 폴백한다.
     $TName = "$(Get-Field (Get-Terminal $T) 'name')"
-    if ($T -match '-art(-.*)?$' -or $TName -match '-art(-.*)?$') { $Body = "[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.`n$Body" }
-    # 봇별 지침(.hc/roles/<봇>.md)이 있으면 먼저 읽게 한다. art 를 codex·agy 보다 먼저 판정한다.
-    $RoleKey = $null
-    foreach ($K in 'art-codex', 'art-agy', 'codex', 'agy', 'qa') { if ($T -like "*-$K" -or $TName -like "*-$K") { $RoleKey = $K; break } }
-    if ($RoleKey -and (Test-Path -LiteralPath (Join-Path $Root ".hc\roles\$RoleKey.md"))) { $Body = "[봇 지침] 시작 전에 $(Join-Path $Root ".hc\roles\$RoleKey.md") 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).`n$Body" }
+    $PromptsScript = Join-Path $PSScriptRoot 'prompts.mjs'
+    $PHead = $null
+    if ((Test-Path -LiteralPath $PromptsScript) -and (Get-Command node -ErrorAction SilentlyContinue)) {
+      $POut = Invoke-Node @($PromptsScript, 'header', "$T $TName")
+      if ($LASTEXITCODE -eq 0 -and $POut) { $PHead = (@($POut) -join "`n").Trim() }
+    }
+    if ($PHead) {
+      $Body = "$PHead`n$Body"
+    } else {
+      if ($T -match '-art(-.*)?$' -or $TName -match '-art(-.*)?$') { $Body = "[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.`n$Body" }
+      $CleanT = $T -replace '-t\d+(-\d+)?$', ''
+      $CleanName = $TName -replace '-t\d+(-\d+)?$', ''
+      $RoleKey = $null
+      foreach ($K in 'art-codex', 'art-agy', 'codex', 'agy', 'qa') { if ($CleanT -like "*-$K" -or $CleanName -like "*-$K") { $RoleKey = $K; break } }
+      if ($RoleKey) {
+        $PromptFile = Join-Path $Root ".hc\prompts\$RoleKey.md"
+        $LegacyFile = Join-Path $Root ".hc\roles\$RoleKey.md"
+        if (Test-Path -LiteralPath $PromptFile) { $Body = "[봇 지침] 시작 전에 $PromptFile 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).`n$Body" }
+        elseif (Test-Path -LiteralPath $LegacyFile) { $Body = "[봇 지침] 시작 전에 $LegacyFile 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).`n$Body" }
+      }
+    }
     # 브라우저 지시는 규칙 문서를 먼저 읽게 한다(AGENTS.md에는 요약만 있다).
     if ($Body -match '(?m)^\s*브라우저:\s*필요') { $Body = "[브라우저 검증] 시작 전에 $(Join-Path $Root '.hc\docs\browser-qa.md') 를 끝까지 읽고 그 규칙을 따른다.`n$Body" }
     $Msg = "[hc-task] id=$Id from=$Me`n$Body`n$(Get-Footer $Id)"
@@ -295,5 +323,5 @@ switch ($Cmd) {
     if ($Out) { $Out | ForEach-Object { Write-Output $_ } }
     exit $Code
   }
-  default { Fail '사용법: task.ps1 send <대상> <작업ID> <지시문파일> [--fix-of <이전ID>] | wait <작업ID> [초] | nudge <작업ID> | check|verify|release|claim|status ...' }
+  default { Fail '사용법: task.ps1 send <대상> <작업ID> <지시문파일> [--fix-of <이전ID>] | wait <작업ID> [초] | nudge <작업ID> | check|verify|release|claim|status ... | prompts [list|validate|show <역할>] | doctor [--json]' }
 }

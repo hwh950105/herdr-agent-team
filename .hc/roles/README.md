@@ -1,17 +1,14 @@
-# 봇별 지침 (`.hc/roles/`)
+# 봇별 지침 호환 폴더 (`.hc/roles/`)
 
-작업 스크립트(`.hc/task.ps1`·`.hc/task.sh`)가 지시를 보낼 때 대상 터미널 이름의 끝으로 봇을 알아내고,
-아래 파일이 있으면 지시문 맨 앞에 "먼저 이 파일을 읽는다"를 붙인다. 파일이 없으면 아무것도 붙이지 않는다.
+> **단일 진실 공급원(SSOT) 이전 안내:** 모든 에이전트(PM `pm.md` 포함)의 프롬프트는 이제 **`.hc/prompts/`** 디렉터리와 `.hc/prompts/manifest.json`에서 통합 관리됩니다. 자세한 구조와 검증 명령은 `.hc/prompts/README.md`를 보세요.
 
-| 대상 이름 끝 | 파일 |
-|---|---|
-| `-art-codex` | `art-codex.md` |
-| `-art-agy` | `art-agy.md` |
-| `-codex` | `codex.md` |
-| `-agy` | `agy.md` |
-| `-qa` | `qa.md` (QA 세션의 기본 지침은 `.claude/agents/hc-qa.md`. 이 파일은 지시마다 덧붙는 보충) |
+이 폴더의 파일들은 기존 경로(`.hc/roles/<역할>.md`)를 참조하는 스크립트·문서와의 하위 호환을 위해 유지되며, 각각 대응하는 `.hc/prompts/<역할>.md`로 위임합니다.
 
-- 공동 규칙은 `AGENTS.md`에 둔다. 여기에는 그 봇에만 해당하는 것(담당 기술, 코딩 스타일, 자주 하는 실수, 검증 명령)만 적는다.
-- 우선순위: 지시문 > `AGENTS.md` > 이 폴더의 봇 지침. 서로 다르면 앞쪽을 따른다.
-- 이 폴더는 Claude와 사용자만 고친다. 다른 에이전트가 바꾸면 범위 검사(`task check`)에 범위 밖 변경으로 잡힌다.
-- 파일을 고치면 다음 지시부터 바로 적용된다(에이전트를 다시 띄우지 않아도 된다).
+| 대상 이름 끝 | 정본 프롬프트 파일 | 호환 브리지 파일 |
+|---|---|---|
+| (리더 Claude) | `.hc/prompts/pm.md` | - |
+| `-art-codex` | `.hc/prompts/art-codex.md` | `.hc/roles/art-codex.md` |
+| `-art-agy` | `.hc/prompts/art-agy.md` | `.hc/roles/art-agy.md` |
+| `-codex` | `.hc/prompts/codex.md` | `.hc/roles/codex.md` |
+| `-agy` | `.hc/prompts/agy.md` | `.hc/roles/agy.md` |
+| `-qa` | `.hc/prompts/qa.md` | `.hc/roles/qa.md` |

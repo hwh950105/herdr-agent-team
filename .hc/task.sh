@@ -9,6 +9,8 @@
 #                      6 보내지 않음(담당 파일 범위 겹침, --fix-of 수정 한도 3회 초과 등)
 #   task.sh send <대상> <작업ID> --fix-of <이전ID> < 본문   같은 문제의 수정 재지시. 계열별 최대 3회(scope.mjs)
 #   task.sh check|verify|release|claim|status ...           범위 검사·verified 기록 (.hc/scope.mjs, lead.md 3절)
+#   task.sh prompts [list|validate|show <역할>]             에이전트별 프롬프트 목록·검증·미리보기 (.hc/prompts.mjs)
+#   task.sh doctor [--json]                                 에이전트 팀 종합 헬스체크 (.hc/doctor.mjs)
 # 보고 메시지(hc send)는 빠질 수 있으므로 완료 판단은 보고 파일(.hc/reports/<작업ID>.md)로 한다.
 set -euo pipefail
 
@@ -19,6 +21,18 @@ REPORTS="$ROOT/.hc/reports"
 die() { echo "경고: $*" >&2; exit 1; }
 check_id() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]] || die "작업ID는 영문·숫자·._- 만 쓸 수 있습니다: $1"; }
 get_var() { sed -n "s/^$1=//p" "$2" | head -1; }
+
+# Herdr 앱 밖(일반 셸·CI)에서도 프롬프트 검증과 팀 진단은 바로 실행할 수 있게 한다.
+case "${1:-}" in
+  prompts)
+    shift
+    command -v node >/dev/null || die "node 가 필요합니다"
+    exec node "$ROOT/.hc/prompts.mjs" "$@" ;;
+  doctor)
+    shift
+    command -v node >/dev/null || die "node 가 필요합니다"
+    exec node "$ROOT/.hc/doctor.mjs" "$@" ;;
+esac
 
 for CMD in hc jq; do command -v "$CMD" >/dev/null || die "필요한 명령 없음: $CMD"; done
 : "${HC_TERMINAL_ID:?Herdr.app 밖에서 실행 중입니다 (HC_TERMINAL_ID 없음)}"
@@ -132,19 +146,32 @@ cmd_send() {
 %s' "$head" "$body")
   elif [ -n "$fixof" ]; then die "node 가 없어 --fix-of 수정 횟수 검사를 할 수 없습니다"
   else echo "경고: node 없음. 쓰기 범위 검사 미적용으로 보냅니다." >&2; fi
-  # art 터미널은 Codex·agy 어느 쪽이든 이미지 전용 역할임을 알린다. 주소(tN)로 받아도 이름으로 판정한다.
+  # 에이전트별 프롬프트(.hc/prompts/<역할>.md + project.md)를 먼저 읽게 한다. prompts.mjs가 없으면 정적 경로로 폴백한다.
   name=$(hc get "$t" 2>/dev/null | jq -r '.name // empty' || true)
-  case "$t $name" in
-    *-art|*-art" "*|*-art-*) body=$(printf '[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.\n%s' "$body") ;;
-  esac
-  # 봇별 지침(.hc/roles/<봇>.md)이 있으면 먼저 읽게 한다. art 를 codex·agy 보다 먼저 판정한다.
-  role=""
-  for k in art-codex art-agy codex agy qa; do
-    case "$t" in *-"$k") role=$k; break ;; esac
-    case "$name" in *-"$k") role=$k; break ;; esac
-  done
-  if [ -n "$role" ] && [ -f "$ROOT/.hc/roles/$role.md" ]; then
-    body=$(printf '[봇 지침] 시작 전에 %s 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).\n%s' "$ROOT/.hc/roles/$role.md" "$body")
+  local phead="" clean_t clean_n
+  if [ -f "$ROOT/.hc/prompts.mjs" ] && command -v node >/dev/null; then
+    phead=$(node "$ROOT/.hc/prompts.mjs" header "$t $name" 2>/dev/null || true)
+  fi
+  if [ -n "$phead" ]; then
+    body=$(printf '%s\n%s' "$phead" "$body")
+  else
+    case "$t $name" in
+      *-art|*-art" "*|*-art-*) body=$(printf '[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.\n%s' "$body") ;;
+    esac
+    clean_t=$(printf '%s' "$t" | sed -E 's/-t[0-9]+(-[0-9]+)?$//')
+    clean_n=$(printf '%s' "$name" | sed -E 's/-t[0-9]+(-[0-9]+)?$//')
+    role=""
+    for k in art-codex art-agy codex agy qa; do
+      case "$clean_t" in *-"$k") role=$k; break ;; esac
+      case "$clean_n" in *-"$k") role=$k; break ;; esac
+    done
+    if [ -n "$role" ]; then
+      if [ -f "$ROOT/.hc/prompts/$role.md" ]; then
+        body=$(printf '[봇 지침] 시작 전에 %s 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).\n%s' "$ROOT/.hc/prompts/$role.md" "$body")
+      elif [ -f "$ROOT/.hc/roles/$role.md" ]; then
+        body=$(printf '[봇 지침] 시작 전에 %s 를 읽고 따른다(이 지시·AGENTS.md 와 다르면 그쪽이 우선).\n%s' "$ROOT/.hc/roles/$role.md" "$body")
+      fi
+    fi
   fi
   # 브라우저 지시는 규칙 문서를 먼저 읽게 한다(AGENTS.md에는 요약만 있다).
   if grep -q -E '^[[:space:]]*브라우저:[[:space:]]*필요' <<<"$body"; then
@@ -289,5 +316,5 @@ case "${1:-}" in
     # 범위 검사·검증 기록은 scope.mjs 하나가 맡는다(Windows task.ps1 과 같은 구현).
     command -v node >/dev/null || die "node 가 필요합니다"
     exec node "$ROOT/.hc/scope.mjs" "$@" ;;
-  *) die "사용법: task.sh send <대상> <작업ID> [--fix-of <이전ID>] < 본문 | wait <작업ID> [초] | nudge <작업ID> | check|verify|release|claim|status ..." ;;
+  *) die "사용법: task.sh send <대상> <작업ID> [--fix-of <이전ID>] < 본문 | wait <작업ID> [초] | nudge <작업ID> | check|verify|release|claim|status ... | prompts [list|validate|show <역할>] | doctor [--json]" ;;
 esac

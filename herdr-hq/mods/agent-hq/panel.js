@@ -74,7 +74,128 @@ function memberDisplayName(id, memberMap) {
   return m.name || m.role?.label || m.id;
 }
 
-function renderMemberDetail(member, model, { theme, onOpen }) {
+function renderPromptPreview(promptPath, { theme, promptOpen, promptDetail, loadingPrompt, onTogglePrompt, onReloadPrompt }) {
+  const fg = tc(theme, "foreground", "#E2E8F0");
+  const muted = tc(theme, "muted", "#94A3B8");
+  const raised = tc(theme, "raised", "#1D2338");
+  const border = tc(theme, "border", "#28304A");
+  const accent = tc(theme, "accent", "#60A5FA");
+
+  const topRow = h_flex()
+    .w_full()
+    .items_center()
+    .justify_between()
+    .gap(6)
+    .flex_wrap()
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(100)
+        .gap(1)
+        .child(div().text_size(10).text_color(muted).child("전용 프롬프트 파일"))
+        .child(div().text_size(11).font_semibold().text_color(accent).truncate().child(promptPath)),
+    )
+    .child(
+      h_flex()
+        .flex_none()
+        .items_center()
+        .gap(4)
+        .when(Boolean(promptOpen), (el) =>
+          el.child(
+            div()
+              .id(safeId("panel-prompt-reload-", promptPath))
+              .px(6)
+              .py(2)
+              .rounded(4)
+              .bg("#334155")
+              .text_size(10)
+              .font_semibold()
+              .text_color("#E2E8F0")
+              .hover((s) => s.opacity(0.9))
+              .on_click((_e, cx) => onReloadPrompt?.(promptPath, cx))
+              .child("새로고침"),
+          ),
+        )
+        .child(
+          div()
+            .id(safeId("panel-prompt-toggle-", promptPath))
+            .px(7)
+            .py(2)
+            .rounded(4)
+            .bg(promptOpen ? "#1E3A8A" : "#334155")
+            .border(1)
+            .border_color(promptOpen ? accent : border)
+            .text_size(10)
+            .font_semibold()
+            .text_color("#F8FAFC")
+            .hover((s) => s.opacity(0.9))
+            .on_click((_e, cx) => onTogglePrompt?.(promptPath, cx))
+            .child(promptOpen ? "접기" : "열람"),
+        ),
+    );
+
+  const box = v_flex()
+    .w_full()
+    .p(8)
+    .gap(6)
+    .rounded(6)
+    .bg(raised)
+    .border(1)
+    .border_color(promptOpen ? withAlpha(accent, "88") : border)
+    .child(topRow);
+
+  if (!promptOpen) return box;
+
+  if (loadingPrompt && !promptDetail) {
+    return box.child(div().text_size(10).text_color(muted).child("프롬프트 파일을 읽는 중…"));
+  }
+  if (!promptDetail) {
+    return box.child(div().text_size(10).text_color(muted).child("프로젝트 경로가 연결되면 프롬프트 본문을 표시합니다."));
+  }
+  if (!promptDetail.ok) {
+    return box.child(div().text_size(10).text_color("#F87171").child(promptDetail.error || "읽기 실패"));
+  }
+
+  const lines = Array.isArray(promptDetail.lines) ? promptDetail.lines.slice(0, 80) : [];
+  const truncated = (promptDetail.lineCount ?? 0) > lines.length;
+
+  return box
+    .child(
+      div()
+        .text_size(10)
+        .text_color(muted)
+        .child(`${promptDetail.lineCount}줄 · ${promptDetail.charCount}자${truncated ? " (앞 80줄 미리보기)" : ""}`),
+    )
+    .child(
+      v_flex()
+        .w_full()
+        .p(6)
+        .gap(2)
+        .rounded(4)
+        .bg("#0E1220")
+        .border(1)
+        .border_color("#1E293B")
+        .children(
+          lines.map((line) => {
+            const trimmed = line.trim();
+            if (!trimmed) return div().h(4);
+            const isH1 = /^#\s+/.test(trimmed);
+            const isH2 = /^##\s+/.test(trimmed);
+            return div()
+              .text_size(isH1 || isH2 ? 11 : 10)
+              .when(isH1 || isH2, (el) => el.font_semibold())
+              .text_color(isH1 ? "#F8FAFC" : isH2 ? "#38BDF8" : fg)
+              .child(clip(line, 140));
+          }),
+        ),
+    );
+}
+
+function renderMemberDetail(
+  member,
+  model,
+  { theme, onOpen, promptOpen, promptDetail, loadingPrompt, onTogglePrompt, onReloadPrompt },
+) {
   const fg = tc(theme, "foreground", "#E2E8F0");
   const muted = tc(theme, "muted", "#94A3B8");
   const raised = tc(theme, "raised", "#1D2338");
@@ -160,6 +281,20 @@ function renderMemberDetail(member, model, { theme, onOpen }) {
     .child(kvRow("상태 유지 시간", sinceDur, theme));
 
   const children = [header, metaBox];
+
+  // 에이전트 전용 프롬프트 파일 카드
+  if (member.role?.prompt) {
+    children.push(
+      renderPromptPreview(member.role.prompt, {
+        theme,
+        promptOpen,
+        promptDetail,
+        loadingPrompt,
+        onTogglePrompt,
+        onReloadPrompt,
+      }),
+    );
+  }
 
   // 현재 작업
   if (member.task) {
@@ -569,7 +704,19 @@ function renderUnsupportedSection(model, theme) {
 
 export function panelView(
   model,
-  { width, height, selected, theme, onSelect, onOpen } = {},
+  {
+    width,
+    height,
+    selected,
+    theme,
+    onSelect,
+    onOpen,
+    promptOpen = false,
+    promptDetail = null,
+    loadingPrompt = false,
+    onTogglePrompt,
+    onReloadPrompt,
+  } = {},
 ) {
   const bg = tc(theme, "chrome", "#111524");
   const fg = tc(theme, "foreground", "#E2E8F0");
@@ -623,7 +770,17 @@ export function panelView(
     .p(10)
     .gap(10)
     .overflow_y_scrollbar()
-    .child(renderMemberDetail(activeMember, model, { theme, onOpen }))
+    .child(
+      renderMemberDetail(activeMember, model, {
+        theme,
+        onOpen,
+        promptOpen,
+        promptDetail,
+        loadingPrompt,
+        onTogglePrompt,
+        onReloadPrompt,
+      }),
+    )
     .child(renderTasksSection(model, memberMap, { theme, onSelect }))
     .child(renderEventsSection(model, memberMap, { theme, onSelect }))
     .child(renderGitSection(model, theme))

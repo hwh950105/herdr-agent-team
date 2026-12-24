@@ -150,6 +150,6 @@ console.log(`- ${giNote}`);
 for (const item of result.refused) console.error(`  거부: ${item}`);
 if (result.refused.length) process.exitCode = 1;
 console.log(`다음 단계:
-  1. ${posix(relative(process.cwd(), join(DST, 'AGENTS.md'))) || 'AGENTS.md'} 의 5절(기술 스택·담당·테스트 명령)을 채운다.
-  2. Herdr 앱에서 이 폴더를 열고, 앱 안 터미널에서 claude 를 실행한다.
-  3. Claude에게 "에이전트 팀 띄워 줘" (Windows: .hc\\up.ps1 --qa, macOS: .hc/up.sh --qa). 첫 실행의 신뢰·권한 창은 직접 고른다.`);
+  1. ${posix(relative(process.cwd(), join(DST, 'AGENTS.md'))) || 'AGENTS.md'} 의 5절(기술 스택·담당·테스트 명령)과 .hc/prompts/project.md 를 채운다.
+  2. node ${posix(relative(process.cwd(), join(DST, '.hc/doctor.mjs'))) || '.hc/doctor.mjs'} 로 프롬프트·설정 상태를 점검한다.
+  3. Herdr 앱에서 이 폴더를 열고, 앱 안 터미널에서 claude 를 실행한 뒤 "에이전트 팀 띄워 줘" (Windows: .hc\\up.ps1, macOS: .hc/up.sh)를 요청한다.`);
