@@ -11,6 +11,7 @@ import { officeView } from "./office.js";
 import { panelView } from "./panel.js";
 import { topView } from "./top.js";
 import { gitView } from "./git-view.js";
+import { settingsView } from "./settings.js";
 
 const K = { feed: "agent-hq.feed", roles: "agent-hq.roles", sel: "agent-hq.selected", totoName: "agent-hq.totoName" };
 const FALLBACK_ROLES = {
@@ -118,7 +119,8 @@ export default class AgentHq extends View {
     this.promptCache = {};
     this.loadingPrompt = null;
     this.promptDir = null;
-    this.team = { open: false, saving: false, error: null, dir: null, editing: null, input: null }; // 운영 설정 편집 상태
+    this.catalog = null; // 고를 수 있는 AI·모델(catalog.mjs)
+    this.team = { saving: false, error: null, dir: null, editing: null, input: null }; // 운영 설정 편집 상태
     try {
       const saved = cx?.window?.localStorage?.getItem(K.totoName);
       if (saved && typeof saved === "string" && saved.trim()) setShared(K.totoName, saved.trim());
@@ -416,8 +418,22 @@ export default class AgentHq extends View {
       this.team.saving = false;
       this.team.error = error;
       if (!error) {
-        if (key.startsWith("models.")) this.closeModelEditor();
+        if (/\.(model|ai)$/.test(key)) this.closeModelEditor();
         run("agent-hq.refresh");
+      }
+      cx.notify();
+    });
+  }
+
+  loadCatalog(cx) {
+    this.catalog = {};
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("node", [`${appHome()}/mods/agent-hq/catalog.mjs`], { timeout: 20000 });
+        if (r.code !== 0) throw new Error(String(r.stderr ?? "").trim().slice(0, 200) || `종료 코드 ${r.code}`);
+        this.catalog = JSON.parse(r.stdout);
+      } catch (e) {
+        this.catalog = { error: `AI·모델 목록을 읽지 못했습니다: ${String(e?.message ?? e).slice(0, 200)}` };
       }
       cx.notify();
     });
@@ -434,7 +450,7 @@ export default class AgentHq extends View {
 
   saveModel(dir, cx) {
     const { editing, input } = this.team;
-    if (editing && input) this.setTeam(`models.${editing}`, String(input.value() ?? "").trim() || "default", dir, cx);
+    if (editing && input) this.setTeam(`roles.${editing}.model`, String(input.value() ?? "").trim() || "default", dir, cx);
   }
 
   closeModelEditor() {
@@ -501,11 +517,6 @@ export default class AgentHq extends View {
           this.promptCache = {};
           this.loadingPrompt = null;
         }
-        // 다른 프로젝트로 옮기면 편집을 닫는다: 앞 프로젝트에 쓰려던 값이 새 프로젝트에 저장되지 않게.
-        if (this.team.dir && norm(this.team.dir) !== norm(projectDir)) {
-          this.closeModelEditor();
-          this.team.dir = null;
-        }
         const activeMember =
           (selected ? model.members.find((m) => m.id === selected || m.address === selected) : null) ??
           model.members.find((m) => m.lead) ??
@@ -522,12 +533,6 @@ export default class AgentHq extends View {
           theme: t,
           onSelect,
           onOpen,
-          teamEdit: this.team,
-          onSetTeam: (key, value, clickCx) => this.setTeam(key, value, projectDir, clickCx),
-          onEditModel: (role, current, clickCx) => this.openModelEditor(role, current, projectDir, clickCx),
-          onSaveModel: (clickCx) => this.saveModel(projectDir, clickCx),
-          onToggleTeam: (clickCx) => { this.closeModelEditor(); this.team.open = !this.team.open; clickCx.notify(); },
-          onCancelModel: (clickCx) => { this.closeModelEditor(); clickCx.notify(); },
           promptOpen: this.promptOpen,
           promptDetail: promptPath ? this.promptCache[promptPath] ?? null : null,
           loadingPrompt: Boolean(promptPath && this.loadingPrompt === promptPath),
@@ -544,6 +549,24 @@ export default class AgentHq extends View {
             }
             clickCx.notify();
           },
+        });
+      } else if (this.view === "settings") {
+        const projectDir = model.project?.dir ?? null;
+        // 다른 프로젝트로 옮기면 편집을 닫는다: 앞 프로젝트에 쓰려던 값이 새 프로젝트에 저장되지 않게.
+        if (this.team.dir && norm(this.team.dir) !== norm(projectDir)) {
+          this.closeModelEditor();
+          this.team.dir = null;
+        }
+        if (!checking() && !this.catalog && this.currentView() === "settings") this.loadCatalog(cx);
+        body = settingsView(model, {
+          theme: t,
+          catalog: this.catalog,
+          edit: this.team,
+          onSet: (key, value, clickCx) => this.setTeam(key, value, projectDir, clickCx),
+          onEditModel: (role, current, clickCx) => this.openModelEditor(role, current, projectDir, clickCx),
+          onSaveModel: (clickCx) => this.saveModel(projectDir, clickCx),
+          onCancelModel: (clickCx) => { this.closeModelEditor(); clickCx.notify(); },
+          onRetry: (clickCx) => this.loadCatalog(clickCx),
         });
       } else if (this.view === "git") {
         const projectDir = model.project?.dir ?? null;

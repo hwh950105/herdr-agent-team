@@ -90,7 +90,7 @@ export function setTeam(root, key, text) {
   let next = { ...team, [key]: value };
   const [, role, field] = key.match(/^roles\.([^.]+)\.([^.]+)$/) ?? [];
   if (role) {
-    if (field === 'model' || field === 'effort') value = text === 'default' ? null : text;
+    if (field === 'model' || field === 'effort') value = ['default', 'null'].includes(text) ? null : text;
     const own = { ...team.roles[role], [field]: value };
     // 모델 ID와 생각 깊이는 AI마다 다르므로 AI가 바뀌면 이어 쓰지 않는다.
     if (field === 'ai' && value !== team.roles[role]?.ai) own.model = own.effort = null;

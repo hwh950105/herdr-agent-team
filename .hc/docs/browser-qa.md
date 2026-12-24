@@ -5,7 +5,7 @@
 | | macOS | Windows |
 |---|---|---|
 | 도구 | ego lite (`ego-browser`) — 사용자가 로그인한 실제 브라우저 | Playwright — 로그인 정보가 없는 깨끗한 브라우저 |
-| 시작 | `ego-browser skill` 출력을 `.hc/qa/<작업ID>/skill.txt`에 저장해 끝까지 읽고(`[ego-browser:skill] end of guide` 줄 확인) 그 사용법을 따른다 | 검증 스크립트를 `.hc/qa/<작업ID>/` 안에 만들어 **`node <스크립트> [인자...]` 단독 명령**으로 실행한다. 환경 변수 대입(`$env:X='...'; node ...`)이나 `;`·`&&` 결합은 허용 규칙에 맞지 않으므로 쓰지 않고, URL 같은 설정은 인자로 넘긴다(예: `node e2e/todo.e2e.mjs http://localhost:3456`). 스크립트도 증거로 남긴다 |
+| 시작 | `ego-browser skill` 출력을 `.hc/qa/<작업ID>/skill.txt`에 저장해 끝까지 읽고(`[ego-browser:skill] end of guide` 줄 확인) 그 사용법을 따른다 | 검증 스크립트를 `.hc/qa/<작업ID>/` 안에 만들어 **`node <스크립트> [인자...]` 단독 명령**으로 실행한다. 환경 변수 대입(`$env:X='...'; node ...`)이나 `;`·`&&` 결합은 허용 규칙에 맞지 않으므로 쓰지 않고, URL 같은 설정은 인자로 넘긴다(예: `node e2e/todo.e2e.mjs http://localhost:3456`). 스크립트도 증거로 남긴다. Claude QA는 권한 설정이 증거 폴더의 스크립트 실행을 막으므로, 스크립트는 풀스택 담당이 만들어 실행하고 QA는 남은 증거로 판정한다 |
 | 공간 | `taskSpace("<작업ID>")` 하나만 만들고 그 안에서만 작업한다. 사용자 탭(`openedBy: "unknown"`)은 건드리지 않는다. 끝나면 `task.finish({ keep: [] })`를 한 번 실행한다 | 스크립트가 띄운 브라우저는 스크립트 끝에서 `browser.close()`로 닫는다 |
 | 중단·재개 | 로그인·2FA·CAPTCHA 등 사용자 조작이 필요하면 `finish()`하지 않고 `await task.handOff()`로 넘긴 뒤 `blocked`로 보고(공간 ID, 현재 URL, 필요한 조치). 나중에 지시문의 `이어받을 공간:`에 그 공간 ID가 오면 새 공간을 만들지 않고 그 공간에서 이어서 한다 | 로그인이 필요하면 지시문의 테스트 계정만 쓴다. 없으면 `blocked` |
 

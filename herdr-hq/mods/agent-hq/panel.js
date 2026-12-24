@@ -1,6 +1,6 @@
 // Agent HQ 우측 상세 패널 화면 (gpui-kit 네이티브)
 import { div } from "gpui-kit";
-import { Input, h_flex, v_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import {
   checkBadge,
   clip,
@@ -11,6 +11,7 @@ import {
   linkColor,
   modelText,
   safeId,
+  sectionCard,
   stateColor,
   stateLabel,
   taskStateColor,
@@ -18,28 +19,6 @@ import {
   tc,
   withAlpha,
 } from "./ui-common.js";
-
-function sectionCard(title, bodyChildren, theme) {
-  const surface = tc(theme, "surface", "#15192A");
-  const border = tc(theme, "border", "#28304A");
-  const muted = tc(theme, "muted", "#94A3B8");
-  return v_flex()
-    .w_full()
-    .bg(surface)
-    .rounded(8)
-    .border(1)
-    .border_color(border)
-    .p(10)
-    .gap(8)
-    .child(
-      div()
-        .text_size(11)
-        .font_semibold()
-        .text_color(muted)
-        .child(title),
-    )
-    .children(bodyChildren);
-}
 
 function kvRow(label, value, theme, valueColor) {
   const muted = tc(theme, "muted", "#94A3B8");
@@ -473,79 +452,6 @@ function renderMemberDetail(
   return sectionCard("선택한 팀원 상세", children, theme);
 }
 
-const TEAM_CHOICES = [
-  ["mode", "작업 방식", [["solo", "단독"], ["auto", "자동"], ["parallel", "병렬"]]],
-  ["workers", "동시 위임", [[0, "0"], [1, "1"], [2, "2"]]],
-  ["verification", "검증 수준", [["adaptive", "작업별"], ["quick", "빠른"], ["full", "전체"]]],
-  ["review", "독립 검토", [[false, "선택"], [true, "필수"]]],
-];
-function smallButton(id, text, { theme, active = false, disabled = false, onClick }) {
-  const accent = tc(theme, "accent", "#60A5FA");
-  return div()
-    .id(id)
-    .flex_none()
-    .px(7)
-    .py(2)
-    .rounded(4)
-    .bg(active ? withAlpha(accent, "2E") : tc(theme, "raised", "#1D2338"))
-    .border(1)
-    .border_color(active ? accent : tc(theme, "border", "#28304A"))
-    .text_size(10)
-    .font_semibold()
-    .text_color(active ? tc(theme, "foreground", "#E2E8F0") : tc(theme, "muted", "#94A3B8"))
-    .when(disabled, (el) => el.opacity(0.5))
-    .when(!disabled && !active, (el) => el.hover((s) => s.opacity(0.85)).on_click((_e, cx) => onClick?.(cx)))
-    .child(text);
-}
-
-function renderTeamSection(model, { theme, teamEdit, onSetTeam, onToggleTeam }) {
-  const { team } = model;
-  if (!team) return null; // .hc가 없는 프로젝트이거나 아직 읽는 중
-  const muted = tc(theme, "muted", "#94A3B8");
-  const note = (text, color = muted) => div().text_size(10).text_color(color).child(text);
-  if (team.error) return sectionCard("운영 설정", [note(team.error, "#EF4444"), note(".hc/team.json 을 직접 고치면 다시 표시됩니다.")], theme);
-
-  const { settings } = team;
-  const saving = Boolean(teamEdit?.saving);
-  const row = (label, controls) => h_flex()
-    .w_full()
-    .items_center()
-    .justify_between()
-    .gap(6)
-    .flex_wrap()
-    .child(div().flex_none().text_size(11).text_color(muted).child(label))
-    .child(h_flex().gap(4).items_center().children(controls));
-
-  const summary = settings
-    ? TEAM_CHOICES.map(([key, label, choices]) => `${label} ${choices.find(([value]) => value === settings[key])[1]}`).join(" · ")
-    : "설정 파일 없음 · 위임 제한 없음";
-  const commitNote = team.uncommitted
-    ? [note("커밋 필요: .hc/team.json 을 커밋하기 전에는 기동 스크립트가 터미널을 띄우지 않습니다.", "#F59E0B")]
-    : [];
-  const head = h_flex()
-    .w_full()
-    .items_center()
-    .justify_between()
-    .gap(6)
-    .child(div().flex_1().min_w(0).text_size(11).text_color(tc(theme, "foreground", "#E2E8F0")).child(summary))
-    .child(smallButton("team-toggle", teamEdit?.open ? "접기" : "변경", { theme, onClick: (cx) => onToggleTeam?.(cx) }));
-  if (!teamEdit?.open) return sectionCard("운영 설정", [head, ...commitNote], theme);
-
-  const choiceRow = (key, label, choices, current) => row(label, choices.map(([value, text]) =>
-    smallButton(`team-${key}-${value}`, text, {
-      theme,
-      active: current === value,
-      disabled: saving,
-      onClick: (cx) => onSetTeam?.(key, value, cx),
-    })));
-  const rows = TEAM_CHOICES.map(([key, label, choices]) => choiceRow(key, label, choices, settings?.[key]));
-  if (teamEdit?.error) rows.push(note(teamEdit.error, "#EF4444"));
-  if (!settings) rows.push(note("설정 파일이 없어 위임을 제한하지 않습니다. 하나를 고르면 나머지는 기본값으로 .hc/team.json 을 만듭니다."));
-  rows.push(...commitNote);
-  rows.push(note("다음 지시부터 적용됩니다. 병렬과 독립 검토는 지침이며 도구가 강제하지 않습니다."));
-  return sectionCard("운영 설정", [head, ...rows], theme);
-}
-
 function renderTasksSection(model, memberMap, { theme, onSelect }) {
   const fg = tc(theme, "foreground", "#E2E8F0");
   const muted = tc(theme, "muted", "#94A3B8");
@@ -854,12 +760,6 @@ export function panelView(
     loadingPrompt = false,
     onTogglePrompt,
     onReloadPrompt,
-    teamEdit = null,
-    onSetTeam,
-    onEditModel,
-    onSaveModel,
-    onCancelModel,
-    onToggleTeam,
   } = {},
 ) {
   const bg = tc(theme, "chrome", "#111524");
@@ -915,7 +815,6 @@ export function panelView(
     .gap(10)
     .overflow_y_scrollbar()
     .children([renderAlertsSection(model, { theme, onSelect })].filter(Boolean))
-    .children([renderTeamSection(model, { theme, teamEdit, onSetTeam, onToggleTeam })].filter(Boolean))
     .child(
       renderMemberDetail(activeMember, model, {
         theme,

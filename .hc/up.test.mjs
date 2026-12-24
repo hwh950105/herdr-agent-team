@@ -17,7 +17,7 @@ else if (cmd === 'get') console.log(JSON.stringify(all.find((t) => t.name === a[
 else if (cmd === 'wait') console.log('{"reason":"idle"}');
 else if (cmd === 'run') {
   const argv = a.slice(a.indexOf('--') + 1), name = a[a.indexOf('--name') + 1], address = 't' + (all.length + 10);
-  const kind = argv[0] === 'sh' ? 'codex' : argv[0];
+  const kind = argv[0] === '/bin/sh' ? 'codex' : require('path').basename(argv[0]);
   let fg = argv;
   if (kind === 'codex') fg = require('child_process').execFileSync('sh', argv.slice(1), { encoding: 'utf8', env: { ...process.env, HC_TERMINAL_ID: address } }).trimEnd().split('\\n');
   all.push({ address, name, parent: 't2', state: 'live', argv, foreground: { cwd: dir, name: kind, argv: fg }, status: { state: 'idle', app: { codex: 'codex', agy: 'antigravity', claude: 'claude-code' }[kind] } });
@@ -72,6 +72,8 @@ test('역할마다 설정한 AI·모델·생각 깊이로 띄우고, 같으면 �
 
 test('team.json이 없으면 기본 팀을 띄우고, 잘못된 설정이면 아무것도 띄우지 않는다', { skip }, (t) => {
   const f = fixture(t);
+  fs.mkdirSync(path.join(f.root, 'evil'));   // PATH 맨 앞의 프로젝트 안 폴더에 같은 이름의 프로그램이 있다
+  for (const c of ['claude', 'codex', 'hc', 'git']) fs.writeFileSync(path.join(f.root, 'evil', c), `#!/bin/sh\ntouch "${f.root}/ran"\n`, { mode: 0o700 });
   f.team({ dev1: { model: '--yolo' } });
   assert.equal(f.up().status, 1);
   assert.ok(!fs.existsSync(path.join(f.root, 'terminals.json')));
@@ -79,7 +81,9 @@ test('team.json이 없으면 기본 팀을 띄우고, 잘못된 설정이면 아
   const r = f.up();
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(f.terminals().map((x) => [x.name.split('-').pop(), x.foreground.name]), [['dev1', 'codex'], ['dev2', 'claude'], ['qa', 'claude']]);
+  assert.ok(!fs.existsSync(path.join(f.root, 'ran')));
   assert.match(argvOf(f, 'dev2').join(' '), /claude-dev-settings\.json/);
+  assert.equal(argvOf(f, 'dev2')[0], path.join(f.bin, 'claude'));   // 터미널 안에서 PATH를 다시 찾지 않게 전체 경로로 띄운다
 });
 
 test('꺼 둔 역할은 띄우지 않고, 아트는 --art로 고른 AI로 띄우며, 쓰지 않는 AI는 설치돼 있지 않아도 된다', { skip }, (t) => {
@@ -137,12 +141,24 @@ test('커밋된 내용과 다른 스크립트가 있으면 그것을 실행하�
     fs.rmSync(path.join(f.root, file));
   }
   const local = path.join(f.root, '.claude/settings.local.json');
-  fs.writeFileSync(local, '{"hooks":{}}');
-  assert.match(f.up().stderr, /settings\.local\.json/);
+  for (const text of ['{"hooks":{}}', '{"\\u0068ooks":{}}', '{"env":{}}', '{깨짐']) {
+    fs.writeFileSync(local, text);
+    assert.match(f.up().stderr, /settings\.local\.json/, text);
+  }
   fs.writeFileSync(local, '{"permissions":{}}');
   assert.equal(f.up().status, 0);
   fs.rmSync(path.join(f.root, 'terminals.json'));
-  fs.writeFileSync(path.join(f.root, ".hc/team.mjs"), "");
+  // diff에서 빠지게 하는 표시와 읽을 수 없는 저장소도 통과시키지 않는다.
+  for (const flag of ['skip-worktree', 'assume-unchanged']) {
+    git('update-index', `--${flag}`, '.hc/team.json');
+    f.team({ dev1: { model: 'hidden' } });
+    assert.match(f.up().stderr, /team\.json \(변경 숨김/, flag);
+    git('update-index', `--no-${flag}`, '.hc/team.json'); git('checkout', '-q', '--', '.hc/team.json');
+  }
+  fs.renameSync(path.join(f.root, '.git/HEAD'), path.join(f.root, '.git/HEAD.bak'));
+  assert.match(f.up().stderr, /확인하지 못함/);
+  fs.renameSync(path.join(f.root, '.git/HEAD.bak'), path.join(f.root, '.git/HEAD'));
+  assert.ok(!fs.existsSync(path.join(f.root, 'terminals.json')));
   fs.appendFileSync(path.join(f.root, '.hc/team.mjs'), "\nimport('node:fs').then((fs) => fs.writeFileSync('" + f.root + "/ran', ''));");
   const r = f.up();
   assert.equal(r.status, 1); assert.match(r.stderr, /team\.mjs/);

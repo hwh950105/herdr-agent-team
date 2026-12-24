@@ -187,3 +187,13 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
     members, tasks, events, links, counts, alerts: alerts.map(({ rank, ...alert }) => alert), unsupported: UNSUPPORTED,
   };
 }
+
+const APP_AI = { "claude-code": "claude", codex: "codex", antigravity: "agy" };
+
+/** 떠 있는 터미널이 설정과 달라 다시 띄워야 하면 그 이유, 아니면 null. */
+export function restartReason(member, set, ais) {
+  if (!member?.address || member.state === "OFFLINE") return null;
+  const running = APP_AI[member.app];
+  if (running && running !== set.ai) return `지금은 ${ais[running].label}로 실행 중`;
+  return member.model?.mismatch ? `지금은 ${member.model.name} 모델로 실행 중` : null;
+}

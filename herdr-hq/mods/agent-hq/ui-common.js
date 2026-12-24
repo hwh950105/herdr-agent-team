@@ -1,3 +1,5 @@
+import { div } from "gpui-kit";
+import { v_flex } from "gpui-base";
 // Agent HQ 화면 공통 상수 및 유틸리티 (gpui-kit 전용, 부수 효과 없음)
 
 export const STATE_ORDER = [
@@ -224,4 +226,26 @@ export function memberShortName(member) {
   const label = member.role?.label;
   if (label && member.name) return `${label} (${member.name})`;
   return member.name || label || member.id || "-";
+}
+
+export function sectionCard(title, bodyChildren, theme) {
+  const surface = tc(theme, "surface", "#15192A");
+  const border = tc(theme, "border", "#28304A");
+  const muted = tc(theme, "muted", "#94A3B8");
+  return v_flex()
+    .w_full()
+    .bg(surface)
+    .rounded(8)
+    .border(1)
+    .border_color(border)
+    .p(10)
+    .gap(8)
+    .child(
+      div()
+        .text_size(11)
+        .font_semibold()
+        .text_color(muted)
+        .child(title),
+    )
+    .children(bodyChildren);
 }

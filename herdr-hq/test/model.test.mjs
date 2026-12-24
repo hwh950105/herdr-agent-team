@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { buildModel, STATES, UNSUPPORTED } from '../mods/agent-hq/model.js';
+import { agyModels, codexModels } from '../mods/agent-hq/catalog.mjs';
+import { buildModel, restartReason, STATES, UNSUPPORTED } from '../mods/agent-hq/model.js';
+import { AIS } from '../mods/agent-hq/team.mjs';
 
 const roles = JSON.parse(readFileSync(new URL('../mods/agent-hq/roles.json', import.meta.url), 'utf8'));
 const now = 1_796_950_000_000;
@@ -281,4 +283,21 @@ test('모델은 세션 기록, 실행 인자, 미확인 순으로 쓰고 설정�
   }
   assert.equal(see({ model: 'claude-opus-5-55', source: 'session' }, 'claude-opus-5-5').mismatch, true);
   assert.equal(see({ model: 'Gemini (High)', source: 'log' }, 'gemini-high').mismatch, false); // 표시 이름은 비교하지 않는다
+});
+
+test('실행 중인 AI나 모델이 설정과 다르면 다시 띄우라고 알린다', () => {
+  const live = { address: 't1', state: 'WAITING', app: 'codex', model: { name: 'm-1', mismatch: false } };
+  assert.equal(restartReason(live, { ai: 'codex' }, AIS), null);
+  assert.match(restartReason(live, { ai: 'claude' }, AIS), /Codex/);
+  assert.match(restartReason({ ...live, model: { name: 'm-1', mismatch: true } }, { ai: 'codex' }, AIS), /m-1/);
+  assert.equal(restartReason({ ...live, state: 'OFFLINE' }, { ai: 'claude' }, AIS), null);
+  assert.equal(restartReason(undefined, { ai: 'claude' }, AIS), null);
+});
+
+test('CLI가 알려 준 목록에서 고를 수 있는 모델만 뽑고, 읽지 못하면 빈 목록이다', () => {
+  const cache = { models: [{ slug: 'a', visibility: 'list', supported_reasoning_levels: [{ effort: 'high' }, { effort: 'unknown' }] }, { slug: 'b', visibility: 'hide' }] };
+  assert.deepEqual(codexModels(JSON.stringify(cache)), [{ id: 'a', efforts: ['high'] }]);
+  assert.deepEqual(codexModels('깨짐'), []);
+  assert.deepEqual(agyModels('Fetching available models...\ngemini-4-x\tGemini X\nError: no login\n'), [{ id: 'gemini-4-x' }]);
+  assert.deepEqual(agyModels(undefined), []);
 });

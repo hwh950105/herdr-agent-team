@@ -8,27 +8,41 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const inProject = (dir) => { try { dir = realpathSync.native(dir); } catch { return false; } const rel = relative(realpathSync.native(join(HERE, '..')), dir); return !isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`); };
+// 상대 경로와 프로젝트 안의 폴더(node_modules/.bin 등)는 에이전트가 고칠 수 있으므로 거기 있는 git·hc·CLI를 실행하지 않는다.
+process.env.PATH = (process.env.PATH ?? '').split(delimiter).filter((d) => isAbsolute(d) && !inProject(d)).join(delimiter);
 // 다음 기동에 적용되는 권한·규칙·스크립트. 커밋된 내용과 다르면 띄우지 않는다: 샌드박스 에이전트도 프로젝트 안 파일은 고칠 수 있어서,
 // 몰래 넓힌 허용 목록이나 hook이 샌드박스 밖에서 실행되는 것을 막는다. git 저장소가 아니거나 첫 커밋 전이면 검사하지 않는다.
 // 이 검사를 통과하기 전에는 다른 .hc 스크립트를 불러오지 않는다(아래의 동적 import).
-const GUARDED = ['AGENTS.md', 'claude-qa-settings.json', 'claude-dev-settings.json', 'agy-settings.mac.json', 'agy-settings.win.json', 'harness.json', 'team.json', 'prompts',
+const GUARDED = ['AGENTS.md', 'claude-qa-settings.json', 'claude-dev-settings.json', 'agy-settings.mac.json', 'agy-settings.win.json', 'harness.json', 'team.json', 'prompts', 'docs',
   'hc.mjs', 'up.mjs', 'task.mjs', 'harness.mjs', 'scope.mjs', 'team.mjs', 'prompts.mjs', 'doctor.mjs', 'up.sh', 'up.ps1', 'task.sh', 'task.ps1']
-  .map((f) => `.hc/${f}`).concat('AGENTS.md', 'CLAUDE.md', '.mcp.json', ...['settings.json', 'agents', 'skills', 'commands', 'hooks'].map((f) => `.claude/${f}`));
+  .map((f) => `.hc/${f}`).concat('AGENTS.md', 'CLAUDE.md', '.mcp.json', '.codex', '.agents', ...['settings.json', 'rules', 'agents', 'skills', 'commands', 'hooks'].map((f) => `.claude/${f}`));
 // Windows는 PATH보다 작업 폴더의 git.exe 를 먼저 실행하므로 프로젝트 폴더에서 부르지 않고 -C 로 지정한다.
-const git = (...args) => spawnSync('git', ['-C', join(HERE, '..'), '-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', ...args], { cwd: dirname(process.execPath), encoding: 'utf8', windowsHide: true });
+const git = (...args) => spawnSync('git', ['-C', join(HERE, '..'), '-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', ...args], { cwd: dirname(process.execPath), env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8', windowsHide: true });
+// settings.local.json 에 있어도 되는 항목. 나머지는 명령을 실행하거나(hooks·statusLine 등) 환경을 바꿀 수 있어 사람이 확인한다.
+const LOCAL_KEYS = ['$schema', 'permissions', 'model', 'effortLevel', 'outputStyle', 'language', 'alwaysThinkingEnabled', 'attribution', 'includeCoAuthoredBy', 'spinnerTipsEnabled', 'enabledMcpjsonServers', 'disabledMcpjsonServers'];
 function changedGuarded() {
-  if (git('rev-parse', '--verify', '-q', 'HEAD').status !== 0) return [];
+  const head = git('rev-parse', '--verify', '-q', 'HEAD');
+  const noRepo = /not a git repository/.test(head.stderr ?? '') && !existsSync(join(HERE, '..', '.git'));
+  if (head.status === 1 || noRepo) return [];
   // 무시 규칙(.gitignore 등)도 에이전트가 고칠 수 있으므로 적용하지 않는다.
+  // ls-files -v: 'H'가 아닌 표시(skip-worktree·assume-unchanged)는 바뀐 내용을 diff에서 숨긴다.
+  const flags = git('ls-files', '-v', '--', ...GUARDED);
   const results = [git('diff', '--name-only', 'HEAD', '--', ...GUARDED), git('ls-files', '--others', '--', ...GUARDED)];
-  if (results.some((r) => r.status !== 0)) return ['(git 으로 확인하지 못함)'];
-  const changed = results.flatMap((r) => r.stdout.split('\n').filter((f) => f && basename(f) !== '.DS_Store'));
+  if (head.status !== 0 || [flags, ...results].some((r) => r.status !== 0)) return ['(git 으로 확인하지 못함)'];
+  const changed = results.flatMap((r) => r.stdout.split('\n').filter((f) => f && basename(f) !== '.DS_Store'))
+    .concat(flags.stdout.split('\n').filter((l) => l && !l.startsWith('H ')).map((l) => `${l.slice(2)} (변경 숨김 표시가 있음: git update-index --no-skip-worktree --no-assume-unchanged)`));
   // 개인 설정이라 커밋하지 않는 파일. 명령을 실행하는 항목이 있으면 사람이 확인해야 한다.
   const local = join(HERE, '..', '.claude', 'settings.local.json');
-  if (existsSync(local) && /"(hooks|statusLine|apiKeyHelper|awsAuthRefresh|awsCredentialExport|otelHeadersHelper)"/.test(readFileSync(local, 'utf8'))) changed.push('.claude/settings.local.json (명령을 실행하는 항목이 있음. 사용자 설정 ~/.claude/settings.json 으로 옮기세요)');
+  if (existsSync(local)) {
+    let extra;
+    try { extra = Object.keys(JSON.parse(readFileSync(local, 'utf8').replace(/^\uFEFF/, ''))).filter((k) => !LOCAL_KEYS.includes(k)); } catch { extra = ['해석할 수 없음']; }
+    if (extra.length) changed.push(`.claude/settings.local.json (확인이 필요한 항목: ${extra.join(', ')}. 직접 넣은 것이면 사용자 설정 ~/.claude/settings.json 으로 옮기세요)`);
+  }
   return changed;
 }
 
@@ -115,7 +129,7 @@ const effortArgs = (ai, effort) => ai === 'codex' ? ['-c', `model_reasoning_effo
 
 /** 에이전트 실행 명령. 권한은 기본이 샌드박스이고, 사용자가 승인한 프로젝트에서만 우회한다. PM Codex는 샌드박스가 막는 일(커밋 등)을 사용자에게 묻는다. */
 function commandOf({ role, ai, model, effort }) {
-  const program = WIN ? which(ai) : ai;
+  const program = which(ai);   // 터미널 안에서 PATH를 다시 찾지 않게 찾은 경로를 그대로 넘긴다
   const pick = [...(model ? ['--model', model] : []), ...(effort ? effortArgs(ai, effort) : [])];
   if (ai === 'claude') {
     if (role === 'pm') return [program, ...pick];
@@ -134,9 +148,9 @@ function commandOf({ role, ai, model, effort }) {
   if (modes.codex !== 'bypass') args.push('-c', `sandbox_workspace_write.writable_roots=[${JSON.stringify(join(homedir(), '.local', 'state', 'herdr-core'))}]`);
   // Codex의 셸은 환경 변수를 물려받지 않으므로 자식 터미널 안에서 그 터미널의 주소를 설정으로 넣는다.
   // --no-daemon 은 hc 터미널 안에서 Codex를 유지하기 위해 필요하다.
-  return ['sh', '-c', `exec codex --no-daemon "$@" \\
+  return ['/bin/sh', '-c', `exec "$0" --no-daemon "$@" \\
     -c "shell_environment_policy.set.HC_TERMINAL_ID=\\"$HC_TERMINAL_ID\\"" \\
-    -c "shell_environment_policy.set.HC_TERMINAL_SOCKET=\\"$HC_TERMINAL_SOCKET\\""`, 'sh', ...args, ...pick];
+    -c "shell_environment_policy.set.HC_TERMINAL_SOCKET=\\"$HC_TERMINAL_SOCKET\\""`, program, ...args, ...pick];
 }
 
 /** 띄울 때의 실행 인자(hc가 기록한 argv)가 지금 설정과 같은지 본다. 다르면 이유, 같으면 null. */
@@ -154,7 +168,7 @@ function launchProblem(data, slot) {
     if (!bypass && !args.includes('workspace-write')) return 'sandbox 설정인데 샌드박스 인자(-s workspace-write)로 떠 있지 않음';
   } else if (slot.ai === 'agy') {
     if (args.includes('--dangerously-skip-permissions') !== (modes.agy === 'bypass')) return `승인된 권한 모드(${modes.agy})와 실행 인자의 우회 여부가 다름`;
-    if (!args.includes('--settings')) return '허용 목록(--settings) 없이 떠 있음';
+    if (!samePath(valueOf('--settings'), agySettings())) return '지금 쓰는 허용 목록(--settings)과 다른 파일로 떠 있음';
   } else {
     if (!samePath(valueOf('--settings'), claudeSettings(slot.role)) || !args.includes('--append-system-prompt')) return '이 역할의 권한 파일(--settings)·역할 안내(--append-system-prompt)로 떠 있지 않음';
     if (args.includes('--dangerously-skip-permissions') || args.includes('--permission-mode')) return '권한 우회·모드 변경 인자로 떠 있음';

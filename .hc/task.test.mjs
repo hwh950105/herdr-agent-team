@@ -11,7 +11,8 @@ function fixture(state = 'idle') {
   fs.mkdirSync(path.join(dir, 'reports'), { recursive: true });
   for (const f of ['task.sh', 'task.mjs', 'hc.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(dir, f));
   for (const f of ['scope.mjs', 'prompts.mjs']) fs.writeFileSync(path.join(dir, f), '');
-  fs.writeFileSync(path.join(root, 'hc'), `#!/bin/bash
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-task-bin-'));   // 프로젝트 안의 hc는 실행하지 않는다
+  fs.writeFileSync(path.join(bin, 'hc'), `#!/bin/bash
 case "$1" in
   read) [ "$MOCK_READ_FAIL" = yes ] && exit 1; exit 0 ;;
   get)
@@ -31,7 +32,7 @@ esac
   function run(args, extra = {}) {
     return spawnSync('/bin/bash', [path.join(dir, 'task.sh'), ...args], {
       input: '담당 파일: 없음\n', encoding: 'utf8',
-      env: { ...process.env, PATH: root + ':' + process.env.PATH, HC_TERMINAL_ID: 't2',
+      env: { ...process.env, PATH: bin + ':' + process.env.PATH, HC_TERMINAL_ID: 't2',
         MOCK_CALLS: calls, MOCK_STATE: state, MOCK_TURN: '7', ...extra },
     });
   }
