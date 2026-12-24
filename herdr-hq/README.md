@@ -11,19 +11,20 @@ Pixel HQ(bnhan2710/pixel-hq, MIT)의 그림 코드(`duck.js`)를 가져와 고�
 | 위치 | 내용 |
 |---|---|
 | 상단 | 팀 상태 칩(상태별 인원), 알림 1개, 사무실·개발 화면·Git 히스토리·에이전트 설정 전환 버튼 |
-| 좌측 | 프로젝트·Workspace 목록(Herdr 기본 `spaces` mod) |
+| 좌측 | Herdr 기본 레이아웃의 왼쪽 구성 그대로(공간·에이전트 목록, 하단의 컴퓨터 선택·Herdr 설정 버튼, `sheet-side` mod). 그 위에 AI별 사용 한도(쓴 비율, `5h` 5시간·`wk` 주간)를 더했다. 누르면 에이전트 설정이 열린다 |
 | 중앙 | 픽셀 사무실(PM실·Git 작업실·서버실·개발실(풀스택 1·풀스택 2·QA 좌석 6개)·휴게실) ↔ 개발 화면(탭·pane) ↔ Git 히스토리(커밋 목록·상세 diff, 작업 중 변경 파일 클릭 시 인라인 diff) ↔ 에이전트 설정 |
 | 우측 | 확인 필요 알림(승인 → 오류 → 10분 무활동 → 30분 이상 실행), 선택한 에이전트 상세(실제 모델·설정 모델·최근 사용량), 작업 현황(검증 배지), 최근 메시지, Git 변경, 미지원 항목 |
 
 - 캐릭터 한 번 클릭: 선택(오른쪽 상세가 그 에이전트로 바뀜). 더블 클릭 또는 오른쪽 "터미널 열기": 실제 터미널을 팝업(`terminal.peek`)으로 띄운다.
-- 명령 팔레트: `Agent HQ: 사무실 ↔ 개발 화면 전환`, `Agent HQ: 작업 현황 새로 읽기`, `Agent HQ 레이아웃으로 전환`.
+- 명령 팔레트: `Agent HQ: 사무실 ↔ 개발 화면 전환`, `Agent HQ: 작업 현황 새로 읽기`, `Agent HQ: AI별 남은 한도 새로 읽기`, `Agent HQ 레이아웃으로 전환`.
 - 설정 > Look의 레이아웃 옵션: 캐릭터 애니메이션, 우측 작업 현황.
 
 ## 에이전트 설정
 
-역할마다 사용 여부·AI·모델·생각 깊이를, 아래쪽 "운영 방식"에서 작업 방식·동시 위임·검증 수준·독립 검토를 고른다. 누르면 바로 `.hc/team.json`에 저장된다.
+맨 위에 AI별 남은 한도와 초기화 시각이 나온다. 그 아래 표에서 역할마다 AI·모델·생각 깊이를 선택 상자로 고르고 사용 여부를 켜고 끈다. 아래쪽 "운영 방식"에서 작업 방식·동시 위임·검증 수준·독립 검토를 고른다. 누르면 바로 `.hc/team.json`에 저장된다.
 
 - 모델은 `agy models`와 Codex CLI가 저장한 목록(`~/.codex/models_cache.json`)에서 고르거나 직접 입력한다. Claude Code는 목록 명령이 없어 별칭(`opus`·`sonnet` 등)만 보여 준다. AI를 바꾸면 모델과 생각 깊이는 기본값으로 돌아간다.
+- 한도는 각 CLI의 조회 명령(`claude -p "/usage"`, `codex app-server`의 `account/rateLimits/read`, `agy usage --json`)으로 5분마다 읽는다. 모델을 부르지 않아 토큰을 쓰지 않는다. CLI가 없거나 로그인하지 않았으면 그 AI에만 이유를 표시한다. Claude 출력은 사람이 읽는 글이라 CLI가 바뀌면 읽지 못할 수 있다.
 - 저장한 뒤 **커밋하고, 그 터미널을 닫았다가 다시 띄워야** 적용된다. 실행 중인 AI나 모델이 설정과 다르면 그 역할에 표시한다.
 - PM은 사용자가 여는 터미널이라 `.hc/up.sh pm`(Windows `.hc\up.ps1 pm`)으로 시작할 때 적용된다.
 
@@ -75,7 +76,7 @@ macOS·Linux는 `herdr-hq/install.sh --switch`(제거 `--uninstall`). 경로는 
 - `.hc/` 읽기: 폴더 감시(`watchFolder`) 신호가 올 때와 30초마다 한 번, 동시에 하나만. 내용이 같으면 공유 상태를 바꾸지 않는다.
 - 움직임은 Herdr 네이티브 `.loop()`·`.transition()`이라 스크립트 타이머를 쓰지 않는다. 애니메이션을 끄면 모두 정지 그림.
 - Herdr Core 연결이 끊기면 안내 문구를 보이고, 복구되면 자동으로 다시 그린다. 터미널·에이전트 세션은 건드리지 않는다
-  (`hc send`·`kill` 등 쓰기 명령을 쓰지 않음. 읽기: `terminals()`, `hc get`, `node feed.mjs`, `git status`).
+  (`hc send`·`kill` 등 쓰기 명령을 쓰지 않음. 읽기: `terminals()`, `hc get`, `node feed.mjs`, `git status`, 5분마다 한도 조회).
 - 프로젝트에 쓰는 것은 사용자가 "에이전트 설정"에서 값을 바꿀 때의 `.hc/team.json` 하나뿐이다. 바꾼 뒤 커밋해야 기동 스크립트가 터미널을 띄운다.
 
 ## 원본 Pixel HQ
@@ -86,5 +87,5 @@ GitHub 자동 업데이트를 하고, music mod는 외부 텔레메트리를 보
 
 ## 파일
 
-`CONTRACT.md`(데이터 계약), `layouts/agent-hq.json`, `mods/agent-hq/`(main·model·feed·session·team·catalog·office·panel·top·git-view·settings·duck·scene·roles),
+`CONTRACT.md`(데이터 계약), `layouts/agent-hq.json`, `mods/agent-hq/`(main·model·feed·session·team·catalog·limits·limits-view·office·panel·top·git-view·settings·duck·scene·roles),
 `test/`(feed·model 테스트), `fixtures/model.sample.json`(화면 개발용 예시), `install.ps1`, `vendor/pixel-hq/`.

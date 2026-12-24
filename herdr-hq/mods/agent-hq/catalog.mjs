@@ -12,18 +12,18 @@ import { AIS, DEFAULT_TEAM, ROLES } from './team.mjs';
 export function codexModels(text) {
   try {
     return JSON.parse(text).models.filter((m) => m.visibility === 'list' && typeof m.slug === 'string')
-      .map((m) => ({ id: m.slug, efforts: (m.supported_reasoning_levels ?? []).map((l) => l.effort).filter((e) => AIS.codex.efforts.includes(e)) }));
+      .map((m) => ({ id: m.slug, label: m.display_name ?? m.slug, efforts: (m.supported_reasoning_levels ?? []).map((l) => l.effort).filter((e) => AIS.codex.efforts.includes(e)) }));
   } catch { return []; }
 }
 /** `agy models` 출력: 한 줄에 '<ID> <표시 이름>'. */
-export const agyModels = (text) => String(text ?? '').split(/\r?\n/).map((l) => l.match(/^([a-z0-9][\w.-]*)(?:\t|\s{2,})\S/)?.[1]).filter(Boolean).map((id) => ({ id }));
+export const agyModels = (text) => String(text ?? '').split(/\r?\n/).map((l) => l.match(/^([a-z0-9][\w.-]*)(?:\t|\s{2,})(\S.*)/)).filter(Boolean).map(([, id, label]) => ({ id, label: label.trim() }));
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let cache = '';
   try { cache = readFileSync(join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'models_cache.json'), 'utf8'); } catch { /* Codex를 쓴 적이 없음 */ }
   const agy = spawnSync('agy', ['models'], { cwd: dirname(process.execPath), encoding: 'utf8', timeout: 15000, windowsHide: true });
   const models = {
-    claude: ['opus', 'sonnet', 'haiku', 'fable'].map((id) => ({ id })),   // Claude Code는 목록 명령이 없다. 늘 최신 버전을 가리키는 별칭만 둔다
+    claude: ['Opus', 'Sonnet', 'Haiku', 'Fable'].map((label) => ({ id: label.toLowerCase(), label: `${label} (최신)` })),   // Claude Code는 목록 명령이 없다. 늘 최신 버전을 가리키는 별칭만 둔다
     codex: codexModels(cache),
     agy: agyModels(agy.stdout),
   };

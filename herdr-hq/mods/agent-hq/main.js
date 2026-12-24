@@ -4,20 +4,22 @@ import { View, div } from "gpui-kit";
 import { InputState } from "gpui-base";
 import {
   terminals, agents, spaces, theme, shared, setShared, run, exec, appHome, readTextFile,
-  watchFolder, window, checking, layoutOptions, nextCommand, layout, setAgentOrder, props, machines, panes, hc, setBadge,
+  watchFolder, window, checking, layoutOptions, nextCommand, layout, props, machines, panes, hc, setBadge,
 } from "herdr";
 import { buildModel, deliveriesOf } from "./model.js";
 import { officeView } from "./office.js";
 import { panelView } from "./panel.js";
 import { topView } from "./top.js";
 import { gitView } from "./git-view.js";
+import { footerView } from "./limits-view.js";
 import { settingsView } from "./settings.js";
 
-const K = { feed: "agent-hq.feed", roles: "agent-hq.roles", sel: "agent-hq.selected", totoName: "agent-hq.totoName" };
+const K = { feed: "agent-hq.feed", roles: "agent-hq.roles", sel: "agent-hq.selected", totoName: "agent-hq.totoName", limits: "agent-hq.limits" };
 const FALLBACK_ROLES = {
   roles: [{ key: "pm", label: "PM · 총괄", agent: "Claude Code", color: "#F59E0B", species: "crab", prompt: ".hc/prompts/pm.md", zone: "pm", seat: true, match: { lead: true } }],
   fallback: { key: "guest", label: "게스트", agent: "기타", color: "#94A3B8", species: "sheep", zone: "lounge", seat: false },
 };
+const LIMITS_MS = 300000; // 한도는 CLI를 띄워 묻기 때문에 5분마다만 읽는다.
 const POLL_MS = 30000; // git 변경처럼 감시로 잡히지 않는 것만 이 간격으로 다시 읽는다.
 const norm = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
@@ -122,14 +124,14 @@ export default class AgentHq extends View {
     this.loadingPrompt = null;
     this.promptDir = null;
     this.catalog = null; // 고를 수 있는 AI·모델(catalog.mjs)
-    this.team = { saving: false, error: null, dir: null, editing: null, input: null }; // 운영 설정 편집 상태
+    this.team = { saving: false, error: null, dir: null, editing: null, input: null, menu: null }; // 운영 설정 편집 상태
     try {
       const saved = cx?.window?.localStorage?.getItem(K.totoName);
       if (saved && typeof saved === "string" && saved.trim()) setShared(K.totoName, saved.trim());
     } catch {}
     this.resetGitState(null);
     if (p.loader) {
-      cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "toggle") this.toggleView(); if (c === "refresh") this.dirty = true; cx.notify(); } });
+      cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "toggle") this.toggleView(); if (c === "refresh") this.dirty = true; if (c === "limits") this.loadLimits(cx); cx.notify(); } });
       if (!checking()) this.startLoader(cx);
     }
     // 시간이 지나면 바뀌는 상태(소통 중 20초, 연결선 60초, 완료 10분)만 다시 그린다. 움직임은 .loop()가 맡는다.
@@ -164,6 +166,7 @@ export default class AgentHq extends View {
     const waiting = (terminals() ?? []).filter((t) => t.state === "live" && t.status === "blocked").length;
     if (waiting !== this.badge) { this.badge = waiting; setBadge(waiting ? String(waiting) : null); }
     if (window()?.visible === false) return; // 숨긴 창: 감시 신호는 dirty로 남겨 두고 돌아오면 한 번 읽는다.
+    if (Date.now() - (shared(K.limits)?.at ?? 0) > LIMITS_MS) this.loadLimits(cx);
     let dir = null;
     try { dir = activeProjectDir(); } catch { dir = null; }
     const now = Date.now();
@@ -428,6 +431,23 @@ export default class AgentHq extends View {
     });
   }
 
+  // loader 복사본만 부른다. 결과는 왼쪽 하단 줄과 설정 화면이 함께 쓴다.
+  loadLimits(cx) {
+    const old = shared(K.limits) ?? {};
+    if (old.loading) return;
+    setShared(K.limits, { ...old, at: Date.now(), loading: true });
+    cx.spawn(async () => {
+      let next;
+      try {
+        const r = await exec("node", [`${appHome()}/mods/agent-hq/limits.mjs`], { timeout: 25000 });
+        next = { data: JSON.parse(r.stdout), error: null };
+      } catch (e) {
+        next = { data: old.data ?? null, error: `한도를 읽지 못했습니다: ${String(e?.message ?? e).slice(0, 120)}` };
+      }
+      setShared(K.limits, { ...next, at: Date.now(), loading: false });
+    });
+  }
+
   loadCatalog(cx) {
     this.catalog = {};
     cx.spawn(async (cx) => {
@@ -553,6 +573,8 @@ export default class AgentHq extends View {
             clickCx.notify();
           },
         });
+      } else if (this.view === "footer") {
+        body = footerView(shared(K.limits), { theme: t, onOpen: () => this.selectView("settings") });
       } else if (this.view === "settings") {
         const projectDir = model.project?.dir ?? null;
         // 다른 프로젝트로 옮기면 편집을 닫는다: 앞 프로젝트에 쓰려던 값이 새 프로젝트에 저장되지 않게.
@@ -565,6 +587,9 @@ export default class AgentHq extends View {
           theme: t,
           catalog: this.catalog,
           edit: this.team,
+          limits: shared(K.limits),
+          onMenu: (id, clickCx) => { this.team.menu = id; clickCx.notify(); },
+          onRefreshLimits: () => run("agent-hq.limits"),
           onSet: (key, value, clickCx) => this.setTeam(key, value, projectDir, clickCx),
           onEditModel: (role, current, clickCx) => this.openModelEditor(role, current, projectDir, clickCx),
           onSaveModel: (clickCx) => this.saveModel(projectDir, clickCx),
@@ -616,12 +641,11 @@ export default class AgentHq extends View {
           },
         });
       } else {
-        setAgentOrder(model.members.filter((m) => m.address).map((m) => m.address));
         // 크기를 알기 전에 그리면 출발 자리가 틀리므로 그때는 서류를 뺀다.
         const deliveries = this.size ? deliveriesOf(model.links) : [];
         if (animate && !this.launching && deliveries.some((d) => !this.landed.has(d.key))) {
-          this.launching = true; // 보낸 자리에 한 번 그린 뒤 받는 자리로 옮긴다.
-          cx.timer.after(80, (cx) => { this.launching = false; this.landed = new Set(deliveries.map((d) => d.key)); cx.notify(); });
+          cx.timer.after(80, (cx) => { this.launching = false; for (const d of deliveries) this.landed.add(d.key); cx.notify(); }); // 보낸 자리에 한 번 그린 뒤 받는 자리로 옮긴다.
+          this.launching = true;
         }
         body = officeView(model, {
           deliveries,

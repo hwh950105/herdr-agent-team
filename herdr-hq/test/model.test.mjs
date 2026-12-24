@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { agyModels, codexModels } from '../mods/agent-hq/catalog.mjs';
+import { agyLimits, claudeLimits, codexLimits } from '../mods/agent-hq/limits.mjs';
 import { buildModel, deliveriesOf, restartReason, STATES, UNSUPPORTED } from '../mods/agent-hq/model.js';
 import { AIS } from '../mods/agent-hq/team.mjs';
 
@@ -306,8 +307,28 @@ test('실행 중인 AI나 모델이 설정과 다르면 다시 띄우라고 알�
 
 test('CLI가 알려 준 목록에서 고를 수 있는 모델만 뽑고, 읽지 못하면 빈 목록이다', () => {
   const cache = { models: [{ slug: 'a', visibility: 'list', supported_reasoning_levels: [{ effort: 'high' }, { effort: 'unknown' }] }, { slug: 'b', visibility: 'hide' }] };
-  assert.deepEqual(codexModels(JSON.stringify(cache)), [{ id: 'a', efforts: ['high'] }]);
+  assert.deepEqual(codexModels(JSON.stringify(cache)), [{ id: 'a', label: 'a', efforts: ['high'] }]);
   assert.deepEqual(codexModels('깨짐'), []);
-  assert.deepEqual(agyModels('Fetching available models...\ngemini-4-x\tGemini X\nError: no login\n'), [{ id: 'gemini-4-x' }]);
+  assert.deepEqual(agyModels('Fetching available models...\ngemini-4-x\tGemini X\nError: no login\n'), [{ id: 'gemini-4-x', label: 'Gemini X' }]);
   assert.deepEqual(agyModels(undefined), []);
+});
+
+test('CLI마다 다른 한도 표시를 남은 비율과 초기화 시각으로 맞춘다', () => {
+  const at = new Date(2026, 11, 31, 22, 0).getTime();
+  const text = 'You are…\n\nCurrent session: 70% used · 2h 16m of 5h · resets 12:40am (X/Y)\nCurrent week (all models): 15% used · resets Jan 2 at 12pm (X/Y)\nCurrent week (Sonnet only): 100% used · resets Jan 2, 1pm (X/Y)\n  70%  Start fresh';
+  assert.deepEqual(claudeLimits(text, at), [
+    { group: null, label: '5시간', left: 30, resets_ms: new Date(2027, 0, 1, 0, 40).getTime() },
+    { group: null, label: '주간', left: 85, resets_ms: new Date(2027, 0, 2, 12, 0).getTime() },
+    { group: 'Sonnet only', label: '주간', left: 0, resets_ms: new Date(2027, 0, 2, 13, 0).getTime() },
+  ]);
+  assert.deepEqual(claudeLimits('Not logged in', at), []);
+  assert.deepEqual(codexLimits({ rateLimits: { primary: { usedPercent: 3, windowDurationMins: 300, resetsAt: 10 }, secondary: { usedPercent: 88, windowDurationMins: 10080, resetsAt: null } } }), [
+    { group: null, label: '5시간', left: 97, resets_ms: 10_000 }, { group: null, label: '주간', left: 12, resets_ms: null },
+  ]);
+  assert.deepEqual(codexLimits({}), []);
+  const buckets = [{ window: 'weekly', remaining_fraction: 0.989, reset_time: '1970-01-01T00:00:01Z' }, { window: '5h', remaining_fraction: 1 }];
+  assert.deepEqual(agyLimits({ command: { data: { groups: [{ name: 'Gemini Models', buckets }] } } }), [
+    { group: 'Gemini', label: '5시간', left: 100, resets_ms: null }, { group: 'Gemini', label: '주간', left: 98, resets_ms: 1000 },
+  ]);
+  assert.deepEqual(agyLimits({}), []);
 });

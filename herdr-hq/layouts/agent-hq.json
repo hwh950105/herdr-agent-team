@@ -25,8 +25,19 @@
       "content": { "mod": "agent-hq", "props": { "view": "top", "loader": true } } },
     { "id": "body", "type": "row", "divider": { "width": 1, "color": "border" },
       "children": [
-        { "id": "sidebar", "type": "block", "size": { "px": 220 }, "min": 40, "max": 420, "background": "chrome",
-          "content": { "mod": "spaces" } },
+        { "id": "sidebar", "type": "column", "size": { "px": 268 }, "min": 44, "max": 480, "background": "chrome",
+          "divider": { "width": 1, "color": "border" }, "resizable": false,
+          "children": [
+            { "id": "sidebar-gap", "type": "row", "size": { "px": 8 }, "children": [] },
+            { "id": "sidebar-lists", "type": "column",
+              "divider": { "width": 1, "color": "border", "hover": "accent", "active": "accent" },
+              "children": [
+                { "id": "spaces", "type": "block", "size": { "weight": 1 }, "min": 90, "content": { "mod": "sheet-side", "props": { "part": "spaces" } } },
+                { "id": "agents", "type": "block", "size": { "weight": 1 }, "min": 90, "content": { "mod": "sheet-side", "props": { "part": "agents" } } }
+              ] },
+            { "id": "limits", "type": "block", "size": { "px": 72 }, "content": { "mod": "agent-hq", "props": { "view": "footer" } } },
+            { "id": "sidebar-footer", "type": "block", "size": { "px": 32 }, "content": { "mod": "sheet-side", "props": { "part": "foot" } } }
+          ] },
         { "id": "work", "type": "column", "divider": { "width": 1, "color": "border" },
           "children": [
             { "id": "center", "type": "stack", "active": "office",

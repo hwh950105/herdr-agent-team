@@ -197,7 +197,7 @@ export function deliveriesOf(links) {
     const slot = stacked.get(link.to) ?? 0;
     if (slot > 3) continue;
     stacked.set(link.to, slot + 1);
-    out.push({ ...link, slot, key: `${link.id}|${link.type}|${link.ms}` });
+    out.push({ ...link, slot, key: `${link.id}|${link.type}` }); // 시각은 넣지 않는다: 보고 파일을 다시 저장해도 또 날아가지 않게
   }
   return out;
 }

@@ -623,9 +623,9 @@ function talkBubble(model, memberId) {
   if (!hit) return { text: "소통 중", color: "#F59E0B" };
   const label = (id) => {
     const m = (model?.members ?? []).find((x) => x.id === id);
-    return m?.lead ? "PM" : m?.role?.label ?? m?.name ?? "?";
+    return m?.lead ? "PM" : (m?.role?.label ?? m?.name ?? "").split(" · ")[0];
   };
-  return { head: `${label(hit.from)} → ${label(hit.to)}`, text: clip(hit.text || "소통 중", 20), color: linkColor(hit.type, resolveLinkStatus(hit, model)) };
+  return { head: [hit.from, hit.to].map(label).filter(Boolean).join(" → "), text: clip(hit.text || "소통 중", 20), color: linkColor(hit.type, resolveLinkStatus(hit, model)) };
 }
 
 // "...!!!"를 잘라 보이는 폭만 왕복시켜 ". → .. → ... → ...!!!"로 보이게 한다(네이티브 loop, 다시 그리기 없음).
@@ -674,7 +674,7 @@ function drawDelivery(doc, fromPt, toPt, color, { landed, animate }) {
   const at = landed ? toPt : fromPt;
   const line = (y, w) => r(4, y, w, 2, "#64748B");
   const el = div().id(safeId("office-doc-", doc.key)).absolute()
-    .left(at.x + 26 + doc.slot * 8).top(at.y - 6 - doc.slot * 4)
+    .left(at.x + 34 + doc.slot * 8).top(at.y - 6 - doc.slot * 4)
     .w(20).h(24).rounded(2).bg("#F8FAFC").border(1).border_color(color)
     .children([r(0, 0, 18, 6, color), line(10, 10), line(14, 10), line(18, 6)]);
   return animate

@@ -15,6 +15,8 @@ herdr-hq/
     feed.mjs             Node CLI: .hc·git 읽기 (Codex)
     team.mjs             .hc/team.mjs의 사본: 운영 설정 검증·저장
     catalog.mjs          고를 수 있는 역할·AI·모델·생각 깊이(JSON 한 줄). 읽기 전용
+    limits.mjs           AI별 남은 한도(JSON 한 줄). 각 CLI의 조회 명령만 쓰고 읽기 전용
+    limits-view.js       왼쪽 하단 한도 줄과 설정 화면의 한도 카드
     settings.js          에이전트 설정 화면
     session.mjs          feed.mjs가 쓰는 세션 기록 읽기: 실제 모델·최근 사용량·활동 시각
     model.js             순수 함수: 상태 판정 (Codex)
@@ -251,7 +253,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 export function officeView(model, { width, height, selected, animate, theme, onSelect, onOpen }) → Element
 // panel.js
 export function panelView(model, { width, height, selected, theme, onSelect, onOpen }) → Element
-export function settingsView(model, { theme, catalog, edit, onSet, onEditModel, onSaveModel, onCancelModel, onRetry }) → Element
+export function settingsView(model, { theme, catalog, limits, edit, onSet, onMenu, onEditModel, onSaveModel, onCancelModel, onRetry, onRefreshLimits }) → Element
 // top.js
 export function topView(model, { width, theme, view, onSelectView, onToggleView, onSelect }) → Element
 // git-view.js
