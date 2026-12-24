@@ -170,8 +170,8 @@ UI와 문서는 이 표보다 강하게 말하지 않는다.
 
 1·2단계에서 함께 고칠 곳:
 
-- `up.*`의 권한 파일 검사 목록에 `harness.json`과 `harness.mjs`를 넣는다. QA가 승인 없이 실행할 명령이 여기 적히므로, 다른 에이전트가 몰래 바꾸면 임의 코드가 실행된다.
-- `.hc/claude-qa-settings.json`: `node .hc/harness.mjs` 실행 허용, 위 두 파일과 `results.jsonl` 직접 수정 금지.
+- `up.*`의 권한 파일 검사 목록에 `harness.json`과 `harness.mjs`를 넣는다. 실행할 명령이 여기 적히므로, 다른 에이전트가 몰래 바꾸면 임의 코드가 실행된다.
+- `.hc/claude-qa-settings.json`: 검사 실행은 자동 허용하지 않는다(기동 뒤 바뀐 명령이 샌드박스 밖에서 실행될 수 있음). 위 두 파일과 `results.jsonl` 직접 수정 금지.
 - `.hc/results.jsonl`: `.gitignore`, `init.mjs`의 제외 목록, `scope.mjs`의 스냅샷 제외에 추가. 빠뜨리면 검사 한 번마다 "범위 밖 변경"이 된다.
 - 문서: `lead.md`, `scope.md`, `README.md`, `README.ko.md`.
 
