@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 export const WIN = process.platform === 'win32';
 /** 외부 프로그램을 부를 때의 작업 폴더. Windows는 PATH보다 작업 폴더의 실행 파일을 먼저 찾으므로 프로젝트 폴더에서 부르지 않는다. */
 export const SAFE_CWD = dirname(process.execPath);
-export const ROOT = realpathSync.native(join(dirname(fileURLToPath(import.meta.url)), '..'));
+export const ROOT = realpathSync.native(process.env.HC_SCOPE_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..'));
 
 /** 사용자에게 보여 주고 끝낼 오류. */
 export class Stop extends Error { constructor(message, code = 1) { super(message); this.code = code; } }

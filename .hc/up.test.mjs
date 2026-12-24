@@ -14,6 +14,7 @@ const fs = require('fs'), dir = process.env.MOCK_DIR, [cmd, ...a] = process.argv
 const db = dir + '/terminals.json', all = fs.existsSync(db) ? JSON.parse(fs.readFileSync(db)) : [];
 if (cmd === 'ls') console.log(JSON.stringify({ terminals: all }));
 else if (cmd === 'get') console.log(JSON.stringify(all.find((t) => t.name === a[0] || t.address === a[0]) ?? { address: a[0] }));
+else if (['kill', 'run'].includes(cmd) && fs.existsSync(dir + '/fail-' + cmd) && fs.readFileSync(dir + '/fail-' + cmd, 'utf8') === (cmd === 'kill' ? a[0] : a[a.indexOf('--name') + 1].split('-').pop())) { console.error('고장'); process.exit(1); }
 else if (cmd === 'kill') fs.writeFileSync(db, JSON.stringify(all.filter((t) => t.address !== a[0])));
 else if (cmd === 'wait') console.log('{"reason":"idle"}');
 else if (cmd === 'run') {
@@ -102,6 +103,24 @@ test('--apply는 설정이 바뀐 팀원만 새로 띄우고, 작업 중이거�
   assert.deepEqual(names(f), ['dev1']);
 });
 
+test('--apply는 하나를 닫거나 띄우지 못해도 나머지를 계속하고 실패로 알리며, 다른 폴더의 터미널은 닫지 않는다', { skip }, (t) => {
+  const f = fixture(t), db = path.join(f.root, 'terminals.json');
+  const fail = (cmd, value) => fs.writeFileSync(path.join(f.root, `fail-${cmd}`), value);
+  f.team({}); assert.equal(f.up().status, 0);
+  f.team({ dev1: { model: 'n' }, dev2: { model: 'n' }, qa: { model: 'n' } });
+  fail('kill', f.terminals().find((x) => x.name.endsWith('-dev1')).address); fail('run', 'dev2');
+  const r = f.up('--apply');
+  assert.equal(r.status, 1); assert.match(r.stderr, /풀스택 1 터미널.*닫지 못해/); assert.match(r.stderr, /풀스택 2.*up\.sh/);
+  assert.deepEqual(names(f), ['dev1', 'qa']); assert.equal(f.model('-qa'), 'n');
+  for (const cmd of ['kill', 'run']) fs.rmSync(path.join(f.root, `fail-${cmd}`));
+  // 예약 기록 폴더가 어긋나도 보낸 기록만 있으면 남겨 둔다.
+  const dev1 = f.terminals().find((x) => x.name.endsWith('-dev1')).address, env = path.join(f.root, '.hc/tasks/t-1.env');
+  fs.mkdirSync(path.dirname(env), { recursive: true }); fs.writeFileSync(env, `TARGET=${dev1}\nTURN=1\n`);
+  assert.match(f.up('--apply').stdout, /작업 t-1 의 보고 전/); fs.rmSync(env);
+  fs.writeFileSync(db, JSON.stringify(f.terminals().map((x) => ({ ...x, foreground: { ...x.foreground, cwd: os.tmpdir() } }))));
+  assert.match(f.up('--apply').stdout, /이 프로젝트 폴더에서 도는 터미널이 아니라/); assert.deepEqual(names(f), ['dev1', 'qa']);
+});
+
 test('team.json이 없으면 기본 팀을 띄우고, 잘못된 설정이면 아무것도 띄우지 않는다', { skip }, (t) => {
   const f = fixture(t);
   fs.mkdirSync(path.join(f.root, 'evil'));   // PATH 맨 앞의 프로젝트 안 폴더에 같은 이름의 프로그램이 있다
@@ -184,9 +203,17 @@ test('커밋된 내용과 다른 스크립트가 있으면 그것을 실행하�
   for (const flag of ['skip-worktree', 'assume-unchanged']) {
     git('update-index', `--${flag}`, '.hc/team.json');
     f.team({ dev1: { model: 'hidden' } });
-    assert.match(f.up().stderr, /team\.json \(변경 숨김/, flag);
+    assert.match(f.up().stderr, /권한 파일.*team\.json/, flag);
     git('update-index', `--no-${flag}`, '.hc/team.json'); git('checkout', '-q', '--', '.hc/team.json');
   }
+  // git diff가 같다고 보게 만드는 변환(인코딩·ident)도 통과시키지 않는다.
+  const attributes = path.join(f.root, '.gitattributes'), agents = path.join(f.root, '.hc/team.mjs'), original = fs.readFileSync(agents, 'utf8');
+  fs.writeFileSync(attributes, '.hc/team.mjs text working-tree-encoding=UTF-7\n');
+  fs.writeFileSync(agents, original.replace('\n', '+AAo-'));
+  assert.match(f.up().stderr, /team\.mjs/);
+  fs.rmSync(attributes); fs.writeFileSync(agents, original.replaceAll('\n', '\r\n'));   // 줄바꿈만 다른 것은 허용한다
+  assert.equal(f.up().status, 0);
+  fs.rmSync(path.join(f.root, 'terminals.json')); fs.writeFileSync(agents, original);
   fs.renameSync(path.join(f.root, '.git/HEAD'), path.join(f.root, '.git/HEAD.bak'));
   assert.match(f.up().stderr, /확인하지 못함/);
   fs.writeFileSync(path.join(f.root, '.git/HEAD'), 'ref: refs/heads/none\n');

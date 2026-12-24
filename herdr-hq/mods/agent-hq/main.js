@@ -439,7 +439,7 @@ export default class AgentHq extends View {
     cx.spawn(async (cx) => {
       let applied;
       try {
-        const r = await exec("node", [`${appHome()}/mods/agent-hq/apply.mjs`, "--root", dir, ...(pm ? ["--pm", pm] : [])], { timeout: 240000 });
+        const r = await exec("node", [`${appHome()}/mods/agent-hq/apply.mjs`, "--root", dir, ...(pm ? ["--pm", pm] : [])], { timeout: 360000 });
         const lines = (text) => String(text ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
         applied = { dir, ok: r.code === 0, lines: [...lines(r.stdout), ...(r.code === 0 ? [] : lines(r.stderr))].slice(0, 12) };
       } catch (e) {

@@ -7,13 +7,15 @@
 // 기존 자식은 작업 폴더·역할·상태·실행 인자를 확인해 재사용하고, 하나라도 이상하면 아무것도 새로 띄우지 않는다.
 // 전제: hc run 은 자식 터미널에 그 터미널 자신의 HC_TERMINAL_ID/HC_TERMINAL_SOCKET 을 넣어 준다.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const inProject = (dir) => { try { dir = realpathSync.native(dir); } catch { return false; } const rel = relative(realpathSync.native(join(HERE, '..')), dir); return !isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`); };
+// 관제실의 적용 버튼은 커밋에서 꺼낸 사본을 프로젝트 밖에서 실행하며 프로젝트 폴더를 HC_SCOPE_ROOT 로 알려 준다.
+const PROJECT = realpathSync.native(process.env.HC_SCOPE_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..'));
+const inProject = (dir) => { try { dir = realpathSync.native(dir); } catch { return false; } const rel = relative(PROJECT, dir); return !isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`); };
 // 상대 경로와 프로젝트 안의 폴더(node_modules/.bin 등)는 에이전트가 고칠 수 있으므로 거기 있는 git·hc·CLI를 실행하지 않는다.
 process.env.PATH = (process.env.PATH ?? '').split(delimiter).filter((d) => isAbsolute(d) && !inProject(d)).join(delimiter);
 // 다음 기동에 적용되는 권한·규칙·스크립트. 커밋된 내용과 다르면 띄우지 않는다: 샌드박스 에이전트도 프로젝트 안 파일은 고칠 수 있어서,
@@ -23,24 +25,36 @@ const GUARDED = ['AGENTS.md', 'claude-qa-settings.json', 'claude-dev-settings.js
   'hc.mjs', 'up.mjs', 'task.mjs', 'harness.mjs', 'scope.mjs', 'team.mjs', 'prompts.mjs', 'doctor.mjs', 'up.sh', 'up.ps1', 'task.sh', 'task.ps1']
   .map((f) => `.hc/${f}`).concat('AGENTS.md', 'CLAUDE.md', '.mcp.json', '.codex', ...['settings.json', 'rules', 'agents', 'skills', 'commands', 'hooks'].map((f) => `.claude/${f}`));
 // Windows는 PATH보다 작업 폴더의 git.exe 를 먼저 실행하므로 프로젝트 폴더에서 부르지 않고 -C 로 지정한다.
-const git = (...args) => spawnSync('git', ['-C', join(HERE, '..'), '-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', ...args], { cwd: dirname(process.execPath), env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8', windowsHide: true });
+const git = (...args) => spawnSync('git', ['-C', PROJECT, '-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', ...args], { cwd: dirname(process.execPath), env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8', windowsHide: true });
 // settings.local.json 에 있어도 되는 항목. 나머지는 명령을 실행하거나(hooks·statusLine 등) 환경을 바꿀 수 있어 사람이 확인한다.
 const LOCAL_KEYS = ['$schema', 'permissions', 'model', 'effortLevel', 'outputStyle', 'language', 'alwaysThinkingEnabled', 'attribution', 'includeCoAuthoredBy', 'spinnerTipsEnabled', 'enabledMcpjsonServers', 'disabledMcpjsonServers'];
 function changedGuarded() {
   const head = git('rev-parse', '--verify', '-q', 'HEAD');
-  const noRepo = /not a git repository/.test(head.stderr ?? '') && !existsSync(join(HERE, '..', '.git'));
+  const noRepo = /not a git repository/.test(head.stderr ?? '') && !existsSync(join(PROJECT, '.git'));
   // HEAD가 없는 브랜치를 가리켜도 1이므로, 커밋이 하나도 없는지까지 본다.
   const all = git('rev-list', '--all', '--max-count=1');
   if (noRepo || (head.status === 1 && all.status === 0 && !all.stdout.trim())) return [];
-  // 무시 규칙(.gitignore 등)도 에이전트가 고칠 수 있으므로 적용하지 않는다.
-  // ls-files -v: 'H'가 아닌 표시(skip-worktree·assume-unchanged)는 바뀐 내용을 diff에서 숨긴다.
-  const flags = git('ls-files', '-v', '--', ...GUARDED);
-  const results = [git('diff', '--name-only', 'HEAD', '--', ...GUARDED), git('ls-files', '--others', '--', ...GUARDED)];
-  if (head.status !== 0 || [flags, ...results].some((r) => r.status !== 0)) return ['(git 으로 확인하지 못함)'];
-  const changed = results.flatMap((r) => r.stdout.split('\n').filter((f) => f && basename(f) !== '.DS_Store'))
-    .concat(flags.stdout.split('\n').filter((l) => l && !l.startsWith('H ')).map((l) => `${l.slice(2)} (변경 숨김 표시가 있음: git update-index --no-skip-worktree --no-assume-unchanged)`));
+  // 커밋된 내용의 해시와 파일의 원래 바이트를 직접 비교한다. git diff는 .gitattributes(인코딩·필터·ident)로 바꾼 뒤 비교하므로 고친 파일도 같다고 할 수 있다.
+  const tree = git('--no-replace-objects', 'ls-tree', '-r', '-z', 'HEAD', '--', ...GUARDED);
+  if (head.status !== 0 || tree.status !== 0) return ['(git 으로 확인하지 못함)'];
+  const committed = new Map(tree.stdout.split('\0').filter(Boolean).map((l) => { const [, mode, id, file] = l.match(/^(\d+) \w+ (\w+)\t([^]*)$/); return [file.normalize('NFC'), { link: mode === '120000', id }]; }));
+  const changed = [];
+  const visit = (file) => {
+    const full = join(PROJECT, file), info = lstatSync(full, { throwIfNoEntry: false });
+    if (!info || basename(file) === '.DS_Store') return;
+    if (info.isDirectory()) { for (const name of readdirSync(full)) visit(`${file}/${name}`); return; }
+    const key = file.normalize('NFC'), saved = committed.get(key), link = info.isSymbolicLink();
+    committed.delete(key);
+    if (!saved || saved.link !== link || !(link || info.isFile())) { changed.push(file); return; }
+    const raw = link ? Buffer.from(readlinkSync(full)) : readFileSync(full);
+    const same = (data) => createHash(saved.id.length === 64 ? 'sha256' : 'sha1').update(`blob ${data.length}\0`).update(data).digest('hex') === saved.id;
+    // 줄바꿈(CRLF) 차이만 허용한다: Windows의 autocrlf.
+    if (!same(raw) && (link || !same(Buffer.from(raw.toString('latin1').replaceAll('\r\n', '\n'), 'latin1')))) changed.push(file);
+  };
+  GUARDED.forEach(visit);
+  changed.push(...[...committed.keys()].map((file) => `${file} (없어짐)`));
   // 개인 설정이라 커밋하지 않는 파일. 명령을 실행하는 항목이 있으면 사람이 확인해야 한다.
-  const local = join(HERE, '..', '.claude', 'settings.local.json');
+  const local = join(PROJECT, '.claude', 'settings.local.json');
   if (existsSync(local)) {
     let extra;
     try { extra = Object.keys(JSON.parse(readFileSync(local, 'utf8').replace(/^\uFEFF/, ''))).filter((k) => !LOCAL_KEYS.includes(k)); } catch { extra = ['해석할 수 없음']; }
@@ -54,7 +68,7 @@ const prefixOf = (root) => basename(root).toLowerCase().replace(/[^a-z0-9_-]/g, 
 
 const argv = process.argv.slice(2);
 if (argv.length === 1 && argv[0] === '--prefix') {
-  console.log(prefixOf(realpathSync.native(join(HERE, '..'))));
+  console.log(prefixOf(PROJECT));
   process.exit(0);
 }
 const changed = changedGuarded();
@@ -65,6 +79,7 @@ if (changed.length) {
 const { ROOT, WIN, die, findDialog, hc, requireHerdr, run, statusOf, terminal, warn, which } = await import('./hc.mjs');
 const { AIS, DEFAULT_TEAM, ROLES, loadTeam, stateDir } = await import('./team.mjs');
 const { openTaskOf } = await import('./scope.mjs');
+delete process.env.HC_SCOPE_ROOT;   // 띄우는 터미널에 물려주지 않는다
 
 const PREFIX = prefixOf(ROOT);
 const APPS = { codex: 'codex', agy: 'antigravity', claude: 'claude-code' };
@@ -159,8 +174,8 @@ function commandOf({ role, ai, model, effort }) {
     -c "shell_environment_policy.set.HC_TERMINAL_SOCKET=\\"$HC_TERMINAL_SOCKET\\""`, program, ...args, ...pick];
 }
 
-/** 이 터미널을 띄울 때 고른 AI. Codex는 macOS에서 /bin/sh 를 거쳐 뜬다. */
-const runningAi = ({ argv: a = [] }) => [a[0], a[3]].map((p) => basename(p ?? '').replace(/\.(exe|cmd|bat)$/i, '').toLowerCase()).find((p) => p in AIS) ?? null;
+/** 이 터미널을 띄울 때 고른 AI. Codex는 macOS에서 /bin/sh, npm 설치본은 Windows에서 cmd.exe·node 를 거쳐 뜬다. */
+const runningAi = ({ argv: a = [] }) => a.slice(0, 4).map((p) => basename(p).replace(/\.(exe|cmd|bat|js)$/i, '').toLowerCase()).find((p) => p in AIS) ?? null;
 
 /** 띄울 때의 실행 인자(hc가 기록한 argv)가 지금 설정과 같은지 본다. 다르면 이유, 같으면 null. */
 function launchProblem(data, slot) {
@@ -287,44 +302,57 @@ await run(async () => {
     if (name.length > 32) die(`터미널 이름이 32자를 초과함: ${name}`);
     return name;
   };
-  const changes = [];
-  if (options.apply) for (const slot of slots) {
-    const found = mine(`${PREFIX}-${slot.role}`), { label } = ROLES[slot.role];
-    if (found.length > 1) die(`${label} 터미널이 여러 개입니다 (${found.map((t) => t.address).join(' ')}). 하나만 남기고 다시 실행하세요.`);
-    const data = found.length ? terminal(found[0].address) : null;
-    if (!data || data.state !== 'live' || (slot.role === 'art' && !slot.on)) continue;   // 아트는 꺼 두어도 PM이 필요할 때 띄운 것일 수 있다
-    const why = !slot.on ? '사용 끔' : runningAi(data) !== slot.ai ? `${AIS[slot.ai].label}(으)로 변경` : launchProblem(data, slot);
-    if (!why) continue;
-    const task = openTaskOf(data.address);
-    if (task || !['idle', 'done'].includes(statusOf(data))) {
-      console.log(`${label}: ${task ? `작업 ${task} 의 보고 전이라` : statusOf(data) === 'working' ? '작업 중이라' : '화면에 확인할 창이 있을 수 있어'} 그대로 두었습니다. 끝난 뒤 다시 적용하세요.`);
-      continue;
+  const where = terminal(ME)?.labels?.where;
+  const started = [], lost = [];
+  const start = (slot) => {
+    const name = freeName(`${PREFIX}-${slot.role}`);
+    const r = hc('run', '--bg', '--name', name, '--cwd', ROOT, ...(where ? ['--label', `where=${where}`] : []), '--', ...commandOf(slot));
+    if (r.ok) started.push({ name, slot });
+    return r;
+  };
+  let closed = 0, kept = 0;
+  if (options.apply) {
+    const found = slots.map((slot) => ({ slot, label: ROLES[slot.role].label, list: mine(`${PREFIX}-${slot.role}`) }));
+    for (const { label, list } of found) if (list.length > 1) die(`${label} 터미널이 여러 개입니다 (${list.map((t) => t.address).join(' ')}). 하나만 남기고 다시 실행하세요.`);
+    // 한 명씩 닫고 바로 띄운다. 하나가 실패해도 나머지는 계속한다.
+    for (const { slot, label, list } of found) {
+      const data = list.length ? terminal(list[0].address) : null;
+      if (!data || data.state !== 'live' || (slot.role === 'art' && !slot.on)) continue;   // 아트는 꺼 두어도 PM이 필요할 때 띄운 것일 수 있다
+      const why = !slot.on ? '사용 끔' : runningAi(data) !== slot.ai ? '다른 AI' : launchProblem(data, slot);
+      if (!why) continue;
+      const task = openTaskOf(data.address), here = samePath(data.foreground?.cwd ?? data.cwd, ROOT);
+      if (!here || task || !['idle', 'done'].includes(statusOf(data))) {
+        console.log(`${label}: ${!here ? '이 프로젝트 폴더에서 도는 터미널이 아니라' : task ? `작업 ${task} 의 보고 전이라` : statusOf(data) === 'working' ? '작업 중이라' : '화면에 확인할 창이 있을 수 있어'} 그대로 두었습니다. ${here ? '끝난 뒤 다시 적용하세요.' : ''}`);
+        kept++;
+        continue;
+      }
+      const kill = hc('kill', data.address);
+      if (!kill.ok) { lost.push(`${label} 터미널(${data.address})을 닫지 못해 예전 설정으로 남아 있습니다: ${kill.err}`); continue; }
+      closed++;
+      terminals = terminals.filter((t) => t.address !== data.address);   // 닫은 터미널의 이름을 다시 쓴다
+      if (!slot.on) { console.log(`${label}: 사용을 꺼서 닫았습니다.`); continue; }
+      const r = start(slot);
+      if (r.ok) console.log(`${label}: ${AIS[slot.ai].label} ${slot.model ?? '기본 모델'}(으)로 새로 띄웠습니다.`);
+      else lost.push(`${label}을(를) 닫은 뒤 다시 띄우지 못했습니다: ${r.err}. 적용을 다시 눌러도 열리지 않으니 PM 터미널에서 .hc/up.sh(Windows .hc\\up.ps1)를 실행하세요.`);
     }
-    changes.push({ slot, address: data.address, label });
   }
-  for (const { slot, address, label } of changes) {
-    const r = hc('kill', address);
-    if (!r.ok) die(`${label} 터미널(${address})을 닫지 못했습니다: ${r.err}`);
-    console.log(slot.on ? `${label}: ${AIS[slot.ai].label} ${slot.model ?? '기본 모델'}(으)로 새로 띄웁니다.` : `${label}: 사용을 꺼서 닫았습니다.`);
-  }
-  if (changes.length) ({ terminals } = hc('ls').json ?? listed.json);   // 닫은 터미널의 이름을 다시 쓴다
-  const missing = options.apply ? changes.filter((c) => c.slot.on).map((c) => c.slot) : slots.filter((slot) => {
+  const missing = options.apply ? [] : slots.filter((slot) => {
     const found = mine(`${PREFIX}-${slot.role}`);
     if (found.length > 1) die(`${slot.role} 하위 터미널이 여러 개입니다 (${found.map((t) => t.address).join(' ')}). 하나만 남기고 다시 실행하세요.`);
     if (found.length && !usable(found[0].address, slot, '재사용')) die('기존 터미널에 문제가 있어 아무것도 새로 띄우지 않았습니다.');
     return !found.length;
   });
 
-  const where = terminal(ME)?.labels?.where;
-  const started = [];
   for (const slot of missing) {
-    const name = freeName(`${PREFIX}-${slot.role}`);
-    const r = hc('run', '--bg', '--name', name, '--cwd', ROOT, ...(where ? ['--label', `where=${where}`] : []), '--', ...commandOf(slot));
+    const r = start(slot);
     if (!r.ok) die(`${slot.role} 기동 실패: ${r.err}. 이번 실행에서 이미 띄운 터미널: ${started.map((s) => s.name).join(' ') || '없음'}`);
-    started.push({ name, slot });
   }
   const failed = started.filter(({ name, slot }) => !usable(name, slot, settle(name)));
-  if (options.apply) { if (!changes.length) console.log('새로 띄울 봇이 없습니다.'); return failed.length ? 1 : 0; }
+  if (options.apply) {
+    lost.forEach(warn);
+    if (!closed && !kept && !lost.length) console.log('새로 띄울 봇이 없습니다. 봇 안에서 직접 바꾼 모델은 그 봇을 닫고 다시 띄워야 돌아옵니다.');
+    return failed.length || lost.length ? 1 : 0;
+  }
   for (const t of hc('ls').json?.terminals ?? []) if (t.parent === ME) console.log(`${t.address} ${t.name} ${t.agent} ${t.status?.state ?? t.status ?? '-'}`);
   return failed.length ? 1 : 0;
 });

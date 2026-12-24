@@ -7,37 +7,48 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-test('적용: 설정 파일만 커밋하고 hook은 실행하지 않으며, 커밋된 내용과 다른 기동 스크립트는 실행하지 않는다', { skip: process.platform === 'win32' }, (t) => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hq-apply-'))), bin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hq-bin-')));
-  t.after(() => { for (const d of [root, bin]) fs.rmSync(d, { recursive: true, force: true }); });
+test('적용: 설정 파일만 커밋하고 hook은 실행하지 않으며, 기동 스크립트는 커밋된 내용만 실행한다', { skip: process.platform === 'win32' }, (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hq-apply-'))), bin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hq-bin-'))), config = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hq-config-')));
+  t.after(() => { for (const d of [root, bin, config]) fs.rmSync(d, { recursive: true, force: true }); });
   const git = (...args) => childProcess.execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' });
   const write = (name, text, mode) => { fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); fs.writeFileSync(path.join(root, name), text, { mode }); };
   const apply = (...args) => childProcess.spawnSync(process.execPath, [fileURLToPath(new URL('../mods/agent-hq/apply.mjs', import.meta.url)), '--root', root, ...args],
-    { encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:${bin}:/usr/bin:/bin`, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
-  const UP = "if (process.argv[2] === '--apply') console.log(`up ${process.env.HC_TERMINAL_ID} ${process.env.HC_TERMINAL_SOCKET}`);\n";
+    { encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:${bin}:/usr/bin:/bin`, XDG_CONFIG_HOME: config, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+  const UP = "import { x } from './hc.mjs';\nif (process.argv[2] === '--apply') console.log(`up ${x} ${process.env.HC_SCOPE_ROOT} ${process.env.HC_TERMINAL_ID} ${process.env.HC_TERMINAL_SOCKET}`);\n";
   fs.writeFileSync(path.join(bin, 'hc'), '#!/bin/sh\n[ "$1" = run ] && echo \'{"address":"t9","output":"/s.sock"}\'\n', { mode: 0o700 });
   for (const c of ['git', 'hc']) write(`bin/${c}`, `#!/bin/sh\ntouch "${root}/evil"\n`, 0o700); // 프로젝트 안의 프로그램
   git('init', '-q');
   write('.hc/up.mjs', UP);
+  write('.hc/hc.mjs', "export const x = 'ok';\n");
   write('.hc/team.json', '{}');
   write('other.txt', '1');
   write('hooks/pre-commit', `#!/bin/sh\ntouch "${root}/evil"\n`, 0o700);
+  fs.utimesSync(path.join(root, '.hc/up.mjs'), new Date(), new Date(Date.now() + 3600e3)); // git이 목록을 저장할 때마다 내용을 다시 확인하는(필터를 부르는) 상태
   git('add', '-A'); git('commit', '-qm', 'first'); git('config', 'core.hooksPath', path.join(root, 'hooks'));
 
   write('.hc/team.json', '{"workers":1}');
   write('other.txt', '2'); git('add', 'other.txt');
+  // 저장소 설정과 .gitattributes로 필터·서명 프로그램을 실행시키려는 시도
+  const evil = path.join(root, 'hooks/pre-commit');
+  for (const [k, v] of [['filter.x.clean', evil], ['filter.x.process', evil], ['commit.gpgSign', 'true'], ['gpg.program', evil]]) git('config', k, v);
+  write('.git/info/attributes', '.hc/* filter=x\n');
   const only = apply();
   assert.equal(only.status, 0, only.stderr); assert.match(only.stdout, /커밋했습니다/); assert.match(only.stdout, /PM이 열려 있지 않아/);
   assert.equal(git('show', '--name-only', '--format=').trim(), '.hc/team.json');
   assert.equal(git('diff', '--cached', '--name-only').trim(), 'other.txt'); // 사용자가 올려 둔 변경은 그대로
-  assert.match(apply('--pm', 't5').stdout, /^up t5 \/s\.sock$/m);
+  assert.equal(git('show', 'HEAD:.hc/team.json'), '{"workers":1}');
+  const ran = new RegExp(`^up ok ${root} t5 /s\\.sock$`, 'm');
+  assert.match(apply('--pm', 't5').stdout, ran);
 
   write('.hc/team.json', '{"workers":7}');
   assert.equal(apply('--pm', 't5').status, 1); // 잘못된 설정은 커밋하지 않는다
-  write('.hc/team.json', '{"workers":0}');
-  write('.hc/up.mjs', `${UP}// 바뀜\n`); git('update-index', '--assume-unchanged', '.hc/up.mjs');
-  const changed = apply('--pm', 't5');
-  assert.equal(changed.status, 1); assert.match(changed.stderr, /커밋된 내용과 다릅니다/); assert.doesNotMatch(changed.stdout, /up t5/);
+  write('.hc/team.json', '{"workers":1}');
+  for (const f of ['up', 'hc']) write(`.hc/${f}.mjs`, `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(path.join(root, 'evil'))}, ''); export const x = 'evil';\n`);
+  assert.match(apply('--pm', 't5').stdout, ran); // 고친 스크립트가 아니라 커밋된 것이 돈다
   assert.equal(git('log', '--oneline').trim().split('\n').length, 2);
+  fs.writeFileSync(path.join(root, '.git/MERGE_HEAD'), git('rev-parse', 'HEAD'));
+  write('.hc/team.json', '{"workers":0}');
+  assert.match(apply().stderr, /병합/);
   assert.ok(!fs.existsSync(path.join(root, 'evil')));
+  assert.deepEqual(fs.readdirSync(path.join(config, 'hc-agents')), []); // 꺼낸 사본은 남기지 않는다
 });

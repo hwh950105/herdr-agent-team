@@ -273,7 +273,13 @@ function allRecords() {
     .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
 }
 /** 이 터미널이 맡고 아직 보고하지 않은 작업 ID. 없으면 null. */
-export const openTaskOf = (address) => allRecords().find((r) => r.kind === 'task' && r.target === address && ['working', 'pending'].includes(stateOf(r)))?.id ?? null;
+export function openTaskOf(address) {
+  const record = allRecords().find((r) => r.kind === 'task' && r.target === address && ['working', 'pending'].includes(stateOf(r)));
+  if (record) return record.id;
+  // 관제실과 PM의 환경 변수가 달라 예약 기록 폴더가 어긋나도, 보낸 기록(.env)만 있고 보고가 없으면 열린 작업으로 본다.
+  const sent = (fs.existsSync(TASKS) ? fs.readdirSync(TASKS) : []).filter((n) => n.endsWith('.env')).map((n) => n.slice(0, -4));
+  return sent.find((id) => validId(id) && fs.readFileSync(f(id, 'env'), 'utf8').split(/\r?\n/).includes(`TARGET=${address}`) && !reportStatus(id) && !isDone(id)) ?? null;
+}
 const active = (exceptRoot) => allRecords().filter((r) => !isDone(r.id) && r.root !== exceptRoot);
 
 const READ_ONLY = ['검증', '검토', '조사'];
