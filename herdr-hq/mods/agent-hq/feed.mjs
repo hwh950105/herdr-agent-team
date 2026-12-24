@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { APPS, readSession } from './session.mjs';
 import { loadTeam } from './team.mjs';
+
+const SAFE_CWD = dirname(process.execPath); // Windows는 작업 폴더의 git.exe를 먼저 실행하므로 프로젝트 폴더에서 부르지 않는다
 
 function readFile(path) {
   try {
@@ -81,8 +83,8 @@ function readTeam(project) {
   let uncommitted = null;
   try { settings = loadTeam(project); } catch (e) { error = truncate(e.message, 200); }
   try {
-    uncommitted = execFileSync('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', 'status', '--porcelain', '--', '.hc/team.json'], {
-      cwd: project, encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+    uncommitted = execFileSync('git', ['-C', project, '--no-optional-locks', '-c', 'core.fsmonitor=false', 'status', '--porcelain', '--', '.hc/team.json'], {
+      cwd: SAFE_CWD, encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     }) !== '';
   } catch { /* 저장소가 아님 */ }
   return { settings, error, uncommitted };
@@ -169,8 +171,8 @@ function readTasks(hc, limit) {
 
 function readGit(cwd) {
   function git(...args) {
-    return execFileSync('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', ...args], {
-      cwd, encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+    return execFileSync('git', ['-C', cwd, '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', ...args], {
+      cwd: SAFE_CWD, encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     });
   }
 

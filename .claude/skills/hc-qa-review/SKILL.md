@@ -1,6 +1,6 @@
 ---
 name: hc-qa-review
-description: herdr-agent-team QA 에이전트(hc-qa) 전용 검증 절차. [hc-task]로 독립 검증·코드 리뷰 지시를 받았을 때 불러온다. 대상 확인 → 기준선 → 검증 실행 → 리뷰 → 판정 → 보고 순서와 보고 형식을 정한다. 지휘자(리더 Claude)는 쓰지 않는다.
+description: herdr-agent-team QA 역할 전용 검증 절차. [hc-task]로 독립 검증·코드 리뷰 지시를 받았을 때 불러온다. 대상 확인 → 기준선 → 검증 실행 → 리뷰 → 판정 → 보고 순서와 보고 형식을 정한다. PM은 쓰지 않는다.
 ---
 
 # QA 검증 절차

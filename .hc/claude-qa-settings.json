@@ -129,7 +129,11 @@
       "PowerShell(mv:*)",
       "PowerShell(cp:*)",
       "PowerShell(claude plugin:*)",
-      "PowerShell(claude plugins:*)"
+      "PowerShell(claude plugins:*)",
+      "Edit(.mcp.json)",
+      "Edit(~/.config/hc-agents/**)",
+      "Edit(~/AppData/Roaming/hc-agents/**)",
+      "Edit(~/.claude/**)"
     ]
   }
 }

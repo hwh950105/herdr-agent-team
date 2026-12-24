@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_TEAM } from './.hc/team.mjs';
 
 const INIT = fileURLToPath(new URL('./init.mjs', import.meta.url));
 const capture = mkdtempSync(join(tmpdir(), 'hc-init-output-'));
@@ -31,7 +32,7 @@ const block = (name, body = '팀 규칙 .hc/AGENTS.md') => `<!-- herdr-agent-tea
 function makeTemplate(dir, agents = block('agents')) {
   mkdirSync(join(dir, '.hc'), { recursive: true });
   for (const file of ['doctor.mjs', 'harness.mjs', 'prompts.mjs', 'scope.mjs', 'team.mjs']) copyFileSync(new URL(`./.hc/${file}`, import.meta.url), join(dir, '.hc', file));
-  for (const file of ['AGENTS.md', 'CLAUDE.md', '.claude/agents/hc-qa.md', '.claude/skills/hc-qa-review/SKILL.md', '.gitignore']) {
+  for (const file of ['AGENTS.md', 'CLAUDE.md', '.claude/skills/hc-qa-review/SKILL.md', '.gitignore']) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), file === 'AGENTS.md' ? agents : file === 'CLAUDE.md' ? block('claude') : '템플릿');
   }
@@ -45,7 +46,7 @@ test('빈 폴더에 템플릿 파일을 배치하고 실행 기록은 빼며, �
   try {
     const r = run(dir);
     assert.equal(r.status, 0, r.stderr);
-    for (const f of ['AGENTS.md', 'CLAUDE.md', '.hc/up.ps1', '.hc/task.sh', '.hc/scope.mjs', '.hc/harness.mjs', '.hc/harness.example.json', '.hc/team.json', '.hc/prompts/investigator.md', '.hc/docs/lead.md', '.claude/agents/hc-qa.md', '.claude/skills/hc-qa-review/SKILL.md', '.gitignore']) {
+    for (const f of ['AGENTS.md', 'CLAUDE.md', '.hc/up.ps1', '.hc/task.sh', '.hc/scope.mjs', '.hc/harness.mjs', '.hc/harness.example.json', '.hc/team.json', '.hc/prompts/investigator.md', '.hc/docs/lead.md', '.hc/prompts/dev.md', '.hc/claude-dev-settings.json', '.claude/skills/hc-qa-review/SKILL.md', '.gitignore']) {
       assert.ok(existsSync(join(dir, f)), f);
     }
     for (const f of ['.hc/tasks', '.hc/qa', '.hc/local.env', '.hc/harness.json', '.hc/results.jsonl', 'herdr-hq', 'README.md']) assert.ok(!existsSync(join(dir, f)), f);
@@ -86,7 +87,7 @@ test('신규 AGENTS.md의 5절 승인 기록만 기본값으로 바꾸고 기존
   const row = '| Antigravity 권한 우회 승인 기록 | 2026-12-09 사용자 승인 (`AGY_MODE=bypass`) |';
   const original = `${block('agents').replaceAll('\n', '\r\n')}## 1. 역할\r\n\r\n${row}\r\n\r\n## 5. 프로젝트별 설정\r\n\r\n${row}\r\n`;
   const expected = original.slice(0, original.lastIndexOf(row)) +
-    '| Antigravity 권한 우회 승인 기록 | 없음 (승인하면 날짜와 함께 적고 .hc/local.env에 AGY_MODE=bypass) |\r\n';
+    '| Antigravity 권한 우회 승인 기록 | 없음 |\r\n';
   const init = makeTemplate(source, original);
 
   const first = runFrom(init, dst);
@@ -109,9 +110,9 @@ test('이 저장소의 운영 설정은 넘기지 않고 기본값을 배치하�
   const target = mkdtempSync(join(tmpdir(), 'hc-init-'));
   t.after(() => { rmSync(source, { recursive: true, force: true }); rmSync(target, { recursive: true, force: true }); });
   const init = makeTemplate(source);
-  writeFileSync(join(source, '.hc/team.json'), '{"mode":"solo","models":{"codex":"my-model"}}');
+  writeFileSync(join(source, '.hc/team.json'), '{"mode":"solo","roles":{"dev1":{"model":"my-model"}}}');
   assert.equal(runFrom(init, target).status, 0);
-  assert.deepEqual(JSON.parse(readFileSync(join(target, '.hc/team.json'), 'utf8')), { mode: 'auto', workers: 2, verification: 'adaptive', review: false, agents: { codex: 'on', agy: 'on', qa: 'on' }, models: { codex: null, agy: null, qa: null } });
+  assert.deepEqual(JSON.parse(readFileSync(join(target, '.hc/team.json'), 'utf8')), DEFAULT_TEAM);
   const real = mkdtempSync(join(tmpdir(), 'hc-init-'));
   t.after(() => rmSync(real, { recursive: true, force: true }));
   assert.equal(run(real).status, 0);
@@ -134,7 +135,11 @@ test('--update는 고치지 않은 파일만 바꾸고, 고친 파일과 프로�
   const init = makeTemplate(source, '# 옛 지침\n\n## 1. 역할과 소유 경계\n옛 규칙\n\n## 5. 프로젝트별 설정\n(예시)\n');
   put(source, 'CLAUDE.md', '옛 메모\n');
   for (const file of ['a.md', 'b.md', 'gone/x.md', 'gone/y.md', 'roles/codex.md', 'prompts/project.md', 'prompts/manifest.json']) put(source, `.hc/${file}`, `옛 ${file}\n`);
+  put(source, '.claude/agents/hc-qa.md', '옛 QA\n');
   git('init', '-q'); git('add', '-A'); git('commit', '-qm', '1');
+  put(dst, '.claude/agents/hc-qa.md', '옛 QA\n');
+  put(dst, '.claude/agents/mine.md', '내 에이전트\n');
+  rmSync(join(source, '.claude/agents'), { recursive: true });
   cpSync(join(source, '.hc'), join(dst, '.hc'), { recursive: true });
   put(dst, 'AGENTS.md', '# 옛 지침\r\n\r\n## 1. 역할과 소유 경계\r\n옛 규칙\r\n\r\n## 5. 프로젝트별 설정\r\n내 스택\r\n');
   put(dst, 'CLAUDE.md', '옛 메모\n');
@@ -166,7 +171,8 @@ test('--update는 고치지 않은 파일만 바꾸고, 고친 파일과 프로�
   assert.match(r.stdout, /건너뜀: \.hc\/b\.md/);
   assert.match(r.stdout, /확인 필요: \.hc\/roles\/codex\.md .*project\.md/);
   assert.equal(read('.hc/prompts/project.md'), '옛 prompts/project.md\n');
-  assert.ok(!existsSync(at('.hc/gone/x.md')));
+  assert.ok(!existsSync(at('.hc/gone/x.md')) && !existsSync(at('.claude/agents/hc-qa.md')));
+  assert.equal(read('.claude/agents/mine.md'), '내 에이전트\n');
   assert.equal(read('.hc/gone/y.md'), '내가 고침\n');
   assert.equal(read('AGENTS.md'), `# 새 지침\n\n${block('agents')}\n## 5. 프로젝트별 설정\n내 스택\n`.replaceAll('\n', '\r\n'));
   assert.equal(read('CLAUDE.md'), block('claude'));

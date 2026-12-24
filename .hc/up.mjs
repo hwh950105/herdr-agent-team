@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// 하위 에이전트 터미널을 띄우거나 검사한다. Herdr 앱 안의 지휘자 터미널에서 실행한다. macOS·Windows 공통이며 up.sh·up.ps1 은 이 파일을 부르기만 한다.
-//   up [--art codex|agy]... [--qa | --no-qa]   --art: 이미지 생성 전용 터미널도(필요할 때만, 두 번 쓰면 둘 다). --qa 는 예전 호환용(기본과 같음)
+// 역할별 에이전트 터미널을 띄우거나 검사한다. 역할마다 쓸 AI·모델은 .hc/team.json 이 정한다. macOS·Windows 공통이며 up.sh·up.ps1 은 이 파일을 부르기만 한다.
+//   up [--art [codex|agy]] [--no-qa]           PM 터미널에서 실행. --art: 꺼 둔 이미지 담당도 이번에 띄운다(AI를 적으면 설정보다 우선)
+//   up pm                                      지금 터미널에서 설정된 AI로 PM을 시작한다
 //   up --prefix                                터미널 이름 앞에 붙는 프로젝트 이름
 // 기존 자식은 작업 폴더·역할·상태·실행 인자를 확인해 재사용하고, 하나라도 이상하면 아무것도 새로 띄우지 않는다.
 // 전제: hc run 은 자식 터미널에 그 터미널 자신의 HC_TERMINAL_ID/HC_TERMINAL_SOCKET 을 넣어 준다.
@@ -12,17 +13,23 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // 다음 기동에 적용되는 권한·규칙·스크립트. 커밋된 내용과 다르면 띄우지 않는다: 샌드박스 에이전트도 프로젝트 안 파일은 고칠 수 있어서,
-// 몰래 넓힌 허용 목록이 적용되는 것을 막는다. git 저장소가 아니거나 첫 커밋 전이면 검사하지 않는다.
+// 몰래 넓힌 허용 목록이나 hook이 샌드박스 밖에서 실행되는 것을 막는다. git 저장소가 아니거나 첫 커밋 전이면 검사하지 않는다.
 // 이 검사를 통과하기 전에는 다른 .hc 스크립트를 불러오지 않는다(아래의 동적 import).
-const GUARDED = ['AGENTS.md', 'claude-qa-settings.json', 'agy-settings.mac.json', 'agy-settings.win.json', 'harness.json', 'team.json',
+const GUARDED = ['AGENTS.md', 'claude-qa-settings.json', 'claude-dev-settings.json', 'agy-settings.mac.json', 'agy-settings.win.json', 'harness.json', 'team.json', 'prompts',
   'hc.mjs', 'up.mjs', 'task.mjs', 'harness.mjs', 'scope.mjs', 'team.mjs', 'prompts.mjs', 'doctor.mjs', 'up.sh', 'up.ps1', 'task.sh', 'task.ps1']
-  .map((f) => `.hc/${f}`).concat('.claude/agents', '.claude/skills');
-const git = (...args) => spawnSync('git', ['-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', ...args], { cwd: join(HERE, '..'), encoding: 'utf8', windowsHide: true });
+  .map((f) => `.hc/${f}`).concat('AGENTS.md', 'CLAUDE.md', '.mcp.json', ...['settings.json', 'agents', 'skills', 'commands', 'hooks'].map((f) => `.claude/${f}`));
+// Windows는 PATH보다 작업 폴더의 git.exe 를 먼저 실행하므로 프로젝트 폴더에서 부르지 않고 -C 로 지정한다.
+const git = (...args) => spawnSync('git', ['-C', join(HERE, '..'), '-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', ...args], { cwd: dirname(process.execPath), encoding: 'utf8', windowsHide: true });
 function changedGuarded() {
   if (git('rev-parse', '--verify', '-q', 'HEAD').status !== 0) return [];
-  const results = [git('diff', '--name-only', 'HEAD', '--', ...GUARDED), git('ls-files', '--others', '--exclude-standard', '--', ...GUARDED)];
+  // 무시 규칙(.gitignore 등)도 에이전트가 고칠 수 있으므로 적용하지 않는다.
+  const results = [git('diff', '--name-only', 'HEAD', '--', ...GUARDED), git('ls-files', '--others', '--', ...GUARDED)];
   if (results.some((r) => r.status !== 0)) return ['(git 으로 확인하지 못함)'];
-  return results.flatMap((r) => r.stdout.split('\n').filter(Boolean));
+  const changed = results.flatMap((r) => r.stdout.split('\n').filter((f) => f && basename(f) !== '.DS_Store'));
+  // 개인 설정이라 커밋하지 않는 파일. 명령을 실행하는 항목이 있으면 사람이 확인해야 한다.
+  const local = join(HERE, '..', '.claude', 'settings.local.json');
+  if (existsSync(local) && /"(hooks|statusLine|apiKeyHelper|awsAuthRefresh|awsCredentialExport|otelHeadersHelper)"/.test(readFileSync(local, 'utf8'))) changed.push('.claude/settings.local.json (명령을 실행하는 항목이 있음. 사용자 설정 ~/.claude/settings.json 으로 옮기세요)');
+  return changed;
 }
 
 /** 프로젝트 이름: 소문자 a-z0-9_- 18자. 전체 터미널 이름이 hc 제한(32자) 안에 들게 한다. */
@@ -38,51 +45,52 @@ if (changed.length) {
   console.error(`경고: 권한 파일이 커밋된 내용과 다릅니다: ${changed.join(', ')}. 누가 왜 바꿨는지 git diff 로 확인하고, 맞으면 커밋한 뒤 다시 실행하세요.`);
   process.exit(1);
 }
-const { ROOT, WIN, die, findDialog, has, hc, requireHerdr, run, statusOf, terminal, warn, which } = await import('./hc.mjs');
-const { loadTeam, offRoles } = await import('./team.mjs');
+const { ROOT, WIN, die, findDialog, hc, requireHerdr, run, statusOf, terminal, warn, which } = await import('./hc.mjs');
+const { AIS, DEFAULT_TEAM, ROLES, loadTeam } = await import('./team.mjs');
 
 const PREFIX = prefixOf(ROOT);
 const APPS = { codex: 'codex', agy: 'antigravity', claude: 'claude-code' };
-const QA_SETTINGS = join(ROOT, '.hc', 'claude-qa-settings.json');
+const claudeSettings = (role) => join(ROOT, '.hc', `claude-${role === 'qa' ? 'qa' : 'dev'}-settings.json`);
 let modes, ME;
 
 function parseArgs(args) {
-  const usage = '사용법: up [--prefix | [--art codex|agy]... [--qa | --no-qa]]';
-  const art = [];
-  let qa = null;
+  const options = { pm: false, art: null, qa: true };
+  if (args.length === 1 && args[0] === 'pm') return { ...options, pm: true };
   for (let i = 0; i < args.length; i++) {
-    if (['--qa', '--no-qa'].includes(args[i]) && qa === null) qa = args[i] === '--qa';
-    else if (args[i] === '--art' && ['codex', 'agy'].includes(args[i + 1]) && !art.includes(args[i + 1])) art.push(args[++i]);
-    else die(usage);
+    if (args[i] === '--no-qa') options.qa = false;
+    else if (args[i] === '--art' && !options.art) options.art = ROLES.art.ais.includes(args[i + 1]) ? args[++i] : 'default';
+    else die('사용법: up [pm | --prefix | [--art [codex|agy]] [--no-qa]]');
   }
-  return { art, qa: qa ?? true };
+  return options;
 }
 
-/** 사용자가 승인한 권한 모드(.hc/local.env). 이 두 값 말고는 읽지 않는다. */
+/** 사용자 설정 폴더. 에이전트가 고칠 수 있는 프로젝트 안의 파일로는 권한을 넓히지 않는다. */
+const configDir = () => { const base = WIN ? process.env.APPDATA : process.env.XDG_CONFIG_HOME || join(homedir(), '.config'); return base ? join(base, 'hc-agents') : null; };
+
+/** 사용자가 승인한 권한 모드: 사용자 설정 폴더의 <codex|agy>-bypass.txt 에 이 프로젝트의 절대 경로가 한 줄로 있으면 bypass. */
 function readModes() {
-  const modes = { codex: 'sandbox', agy: 'sandbox' };
-  if (!has('.hc/local.env')) return modes;
-  const text = readFileSync(join(ROOT, '.hc', 'local.env'), 'utf8');
-  for (const [engine, key] of [['codex', 'CODEX_MODE'], ['agy', 'AGY_MODE']]) {
-    const values = [...text.matchAll(new RegExp(`^${key}=(.*?)\\r?$`, 'gm'))].map((m) => m[1]);
-    if (values.length > 1) die(`.hc/local.env의 ${key} 중복`);
-    if (values.length && !['sandbox', 'bypass'].includes(values[0])) die(`.hc/local.env의 ${key}는 sandbox 또는 bypass여야 합니다.`);
-    if (values.length) modes[engine] = values[0];
+  const dir = configDir();
+  const approved = (ai) => {
+    const file = dir && join(dir, `${ai}-bypass.txt`);
+    return Boolean(file) && existsSync(file) && readFileSync(file, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).some((line) => line.trim() && samePath(line.trim(), ROOT));
+  };
+  const modes = Object.fromEntries(['codex', 'agy'].map((ai) => [ai, approved(ai) ? 'bypass' : 'sandbox']));
+  const old = join(ROOT, '.hc', 'local.env');
+  for (const [, key] of existsSync(old) ? readFileSync(old, 'utf8').matchAll(/^(CODEX|AGY)_MODE=bypass\r?$/gm) : []) {
+    const ai = key.toLowerCase();
+    if (modes[ai] !== 'bypass') warn(`.hc/local.env 의 ${key}_MODE=bypass 는 더 이상 쓰지 않습니다(에이전트가 고칠 수 있는 위치). 샌드박스로 띄웁니다. 우회를 유지하려면 사용자가 직접 ${dir && join(dir, `${ai}-bypass.txt`)} 에 이 프로젝트 경로를 한 줄로 적으세요: ${ROOT}`);
   }
   return modes;
 }
 
-/** 띄울 자리 { role: 이름 접미사, engine, model } */
-function slotsOf({ art, qa }) {
-  const team = loadTeam(ROOT);
-  let slots = [{ role: 'codex', engine: 'codex' }, { role: 'agy', engine: 'agy' }, ...art.map((engine) => ({ role: `art-${engine}`, engine })), ...(qa ? [{ role: 'qa', engine: 'claude' }] : [])];
-  // 꺼 둔 에이전트는 띄우지도 검사하지도 않는다. 떠 있는 터미널은 그대로 둔다.
-  for (const [role, by] of Object.entries(offRoles(team))) {
-    if (art.includes(role)) die(`${role} 는 운영 설정에서 꺼져 있어 --art ${role} 를 쓸 수 없습니다`);
-    slots = slots.filter((s) => s.engine !== (role === 'qa' ? 'claude' : role));
-    console.error(`참고: ${role} 는 운영 설정에서 꺼져 있어 띄우지 않습니다(대신: ${by}).`);
-  }
-  return slots.map((s) => ({ ...s, model: team?.models[s.role] ?? null }));
+/** 띄울 자리 { role, on, ai, model, effort } */
+function slotsOf({ pm, art, qa }) {
+  const { roles } = loadTeam(ROOT) ?? DEFAULT_TEAM;
+  const slot = (role) => ({ role, ...roles[role] });
+  if (pm) return [slot('pm')];
+  return ['dev1', 'dev2', 'qa', 'art'].map(slot)
+    .map((s) => s.role !== 'art' || !art ? s : { ...s, on: true, ...(art === 'default' || art === s.ai ? {} : { ai: art, model: null, effort: null }) })
+    .filter((s) => s.on && (s.role !== 'qa' || qa));   // 꺼 둔 역할은 띄우지도 검사하지도 않는다. 떠 있는 터미널은 그대로 둔다.
 }
 
 // ---------- 실행 인자 ----------
@@ -90,8 +98,7 @@ function slotsOf({ art, qa }) {
 function agySettings() {
   const name = `agy-settings.${WIN ? 'win' : 'mac'}.json`;
   const fallback = join(ROOT, '.hc', name);
-  const base = WIN ? process.env.APPDATA : process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
-  const mine = base && join(base, 'hc-agents', name);
+  const mine = configDir() && join(configDir(), name);
   if (!mine || !existsSync(mine)) return fallback;
   let problem = null;
   try {
@@ -104,13 +111,20 @@ function agySettings() {
   return mine;
 }
 
-/** 에이전트 실행 명령. 권한은 기본이 샌드박스이고, 승인한 .hc/local.env 값이 bypass일 때만 우회한다. */
-function commandOf({ engine, model }) {
-  const program = WIN ? which(engine) : engine;
-  const pick = model ? ['--model', model] : [];
-  if (engine === 'claude') return [program, '--agent', 'hc-qa', '--settings', QA_SETTINGS, ...pick];   // 세션 전체를 hc-qa 로, 권한은 이 세션에만
-  if (engine === 'agy') return [program, '--settings', agySettings(), ...(modes.agy === 'bypass' ? ['--dangerously-skip-permissions'] : []), ...pick];
-  const args = modes.codex === 'bypass' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['-s', 'workspace-write', '-a', 'never', '-c', 'sandbox_workspace_write.network_access=true'];
+const effortArgs = (ai, effort) => ai === 'codex' ? ['-c', `model_reasoning_effort="${effort}"`] : ['--effort', effort];
+
+/** 에이전트 실행 명령. 권한은 기본이 샌드박스이고, 사용자가 승인한 프로젝트에서만 우회한다. PM Codex는 샌드박스가 막는 일(커밋 등)을 사용자에게 묻는다. */
+function commandOf({ role, ai, model, effort }) {
+  const program = WIN ? which(ai) : ai;
+  const pick = [...(model ? ['--model', model] : []), ...(effort ? effortArgs(ai, effort) : [])];
+  if (ai === 'claude') {
+    if (role === 'pm') return [program, ...pick];
+    // CLAUDE.md 는 모든 Claude 세션에 PM 지침을 불러오므로, 팀원 세션에는 PM이 아님을 시스템 프롬프트로 알린다. 권한은 이 세션에만 적용된다.
+    return [program, '--settings', claudeSettings(role), '--append-system-prompt',
+      `너는 이 프로젝트 에이전트 팀의 ${ROLES[role].label}(${role})이다. PM이 아니다. CLAUDE.md 가 불러온 .hc/prompts/pm.md 는 PM용이므로 따르지 말고 .hc/prompts/${ROLES[role].prompt}.md 를 읽고 따른다. [hc-task] 지시가 없으면 스스로 작업을 시작하지 않는다.`, ...pick];
+  }
+  if (ai === 'agy') return [program, '--settings', agySettings(), ...(modes.agy === 'bypass' ? ['--dangerously-skip-permissions'] : []), ...pick];
+  const args = modes.codex === 'bypass' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['-s', 'workspace-write', '-a', role === 'pm' ? 'on-request' : 'never', '-c', 'sandbox_workspace_write.network_access=true'];
   if (WIN) {
     // 보고(hc send)가 되도록 herdr-core 소켓이 파일이면 그 폴더를 쓰기 허용에 넣는다(보통은 named pipe라 해당 없음).
     const socket = process.env.HC_TERMINAL_SOCKET;
@@ -132,16 +146,18 @@ function launchProblem(data, slot) {
   const valueOf = (flag) => { const i = args.indexOf(flag); return i < 0 ? null : args[i + 1] ?? null; };
   const model = valueOf('--model');
   if (model !== slot.model) return `모델이 .hc/team.json 과 다름: 실행 ${model ?? 'CLI 기본값'}, 설정 ${slot.model ?? 'CLI 기본값'}`;
-  if (slot.engine === 'codex') {
+  const effort = slot.ai === 'codex' ? args.map((a) => a.match(/^model_reasoning_effort="(.*)"$/)?.[1]).find(Boolean) ?? null : valueOf('--effort');
+  if (effort !== slot.effort) return `생각 깊이가 .hc/team.json 과 다름: 실행 ${effort ?? 'CLI 기본값'}, 설정 ${slot.effort ?? 'CLI 기본값'}`;
+  if (slot.ai === 'codex') {
     const bypass = args.includes('--dangerously-bypass-approvals-and-sandbox');
-    if (bypass !== (modes.codex === 'bypass')) return `CODEX_MODE=${modes.codex} 와 실행 인자의 우회 여부가 다름`;
+    if (bypass !== (modes.codex === 'bypass')) return `승인된 권한 모드(${modes.codex})와 실행 인자의 우회 여부가 다름`;
     if (!bypass && !args.includes('workspace-write')) return 'sandbox 설정인데 샌드박스 인자(-s workspace-write)로 떠 있지 않음';
-  } else if (slot.engine === 'agy') {
-    if (args.includes('--dangerously-skip-permissions') !== (modes.agy === 'bypass')) return `AGY_MODE=${modes.agy} 와 실행 인자의 우회 여부가 다름`;
+  } else if (slot.ai === 'agy') {
+    if (args.includes('--dangerously-skip-permissions') !== (modes.agy === 'bypass')) return `승인된 권한 모드(${modes.agy})와 실행 인자의 우회 여부가 다름`;
     if (!args.includes('--settings')) return '허용 목록(--settings) 없이 떠 있음';
   } else {
-    if (valueOf('--agent') !== 'hc-qa' || !samePath(valueOf('--settings'), QA_SETTINGS)) return 'QA 에이전트(--agent hc-qa)·QA 권한 파일(--settings)로 떠 있지 않음';
-    if (args.includes('--dangerously-skip-permissions') || args.includes('--permission-mode')) return 'QA가 권한 우회·모드 변경 인자로 떠 있음';
+    if (!samePath(valueOf('--settings'), claudeSettings(slot.role)) || !args.includes('--append-system-prompt')) return '이 역할의 권한 파일(--settings)·역할 안내(--append-system-prompt)로 떠 있지 않음';
+    if (args.includes('--dangerously-skip-permissions') || args.includes('--permission-mode')) return '권한 우회·모드 변경 인자로 떠 있음';
   }
   return null;
 }
@@ -162,12 +178,13 @@ function usable(target, slot, reason) {
   const look = `${status === '-' ? '신뢰·권한 창일 수 있음. ' : ''}hc read ${target} --lines 60 으로 확인하세요.`;
   // 앱 감지가 늦으면 앞에서 도는 프로그램으로 본다. Windows의 npm 설치 Codex는 node.exe로 보이므로 인자도 본다.
   const program = (fg.name ?? '').replace(/\.(exe|cmd)$/i, '').toLowerCase();
-  const matches = data.status?.app ? data.status.app === APPS[slot.engine]
-    : slot.engine === 'codex' && (program === 'codex' || /@openai[\\/]codex|[\\/]codex(\.js|\.exe)?(\s|$)/.test((fg.argv ?? []).join(' ')));
+  const matches = data.status?.app ? data.status.app === APPS[slot.ai]
+    : slot.ai === 'codex' && (program === 'codex' || /@openai[\\/]codex|[\\/]codex(\.js|\.exe)?(\s|$)/.test((fg.argv ?? []).join(' ')));
+  if (data.state === 'live' && data.status?.app && !matches) return no(`는 ${slot.role} 의 설정(${AIS[slot.ai].label})과 다른 AI입니다 (${reason}; ${summary}). 자기가 띄운 터미널이면 작업이 없을 때 hc kill ${target} 후 다시 실행하세요.`);
   if (data.state !== 'live' || !samePath(cwd, ROOT) || !matches) return no(`재사용·준비 조건 불일치 (${reason}; ${summary}). ${look}`);
   const problem = launchProblem(data, slot);
   if (problem) return no(`실행 인자가 지금 설정과 다릅니다 (${reason}; ${problem}). 자기가 띄운 터미널이면 작업이 없을 때 hc kill ${target} 후 다시 실행하세요.`);
-  if (slot.engine === 'codex') {
+  if (slot.ai === 'codex') {
     // 주입한 주소가 하나 이상 있고 모두 지금 통신 대상과 같아야 한다. 다르면 보고가 엉뚱한 곳으로 간다.
     if (!WIN) for (const [key, value] of [['HC_TERMINAL_ID', data.address], ['HC_TERMINAL_SOCKET', process.env.HC_TERMINAL_SOCKET]]) {
       const start = `shell_environment_policy.set.${key}=`;
@@ -175,7 +192,7 @@ function usable(target, slot, reason) {
       if (!set.length || set.some((a) => a !== `${start}"${value}"`)) return no(`의 ${key} 주입값 불일치 (${reason}). Codex 보고가 엉뚱한 곳으로 갈 수 있습니다.`);
     }
     // 권한 창에서 Full Access가 골라지면 샌드박스 인자와 달리 제한 없이 돈다. 화면 기록의 마지막 선택으로 확인한다.
-    // 기록이 --lines 범위 밖으로 밀려나면 찾지 못한다(lead.md 5절).
+    // 기록이 --lines 범위 밖으로 밀려나면 찾지 못한다(permissions.md).
     if (modes.codex === 'sandbox') {
       const screen = hc('read', target, '--lines', '3000');
       if (!screen.ok) return no(`화면 기록을 읽지 못해 Full Access 여부를 확인할 수 없습니다 (${reason}). ${look}`);
@@ -208,6 +225,17 @@ function settle(name) {
   }
 }
 
+/** 지금 터미널을 PM으로 쓴다. 끝날 때까지 기다린다. */
+function startPm(slot) {
+  if (!process.stdin.isTTY) die('up pm 은 사용자가 Herdr 앱의 터미널에서 직접 실행합니다');
+  process.on('SIGINT', () => {});   // Ctrl+C는 안에서 도는 CLI가 처리한다
+  const [program, ...args] = commandOf(slot);
+  // npm이 만든 .cmd 는 cmd.exe 를 거쳐야 실행된다.
+  const r = /\.(cmd|bat)$/i.test(program) ? spawnSync('cmd.exe', ['/d', '/c', program, ...args], { cwd: ROOT, stdio: 'inherit' }) : spawnSync(program, args, { cwd: ROOT, stdio: 'inherit' });
+  if (r.error) die(`${program} 를 실행하지 못했습니다: ${r.error.message}`);
+  return r.status ?? 1;
+}
+
 await run(async () => {
   const options = parseArgs(argv);
   ME = requireHerdr();
@@ -215,10 +243,11 @@ await run(async () => {
   mkdirSync(join(ROOT, '.hc', 'reports'), { recursive: true });
   modes = readModes();
   const slots = slotsOf(options);
-  for (const { engine, role } of slots) {
-    if (!which(engine)) die(`필요한 명령 없음: ${engine} (쓰지 않는 에이전트면 task team set agents.<역할> <대신 맡을 담당> 으로 끄세요)`);
-    if (role === 'qa') for (const f of ['.claude/agents/hc-qa.md', '.hc/claude-qa-settings.json']) if (!has(f)) die(`QA 설정 파일 없음: ${f}`);
+  for (const { role, ai } of slots) {
+    if (!which(ai)) die(`필요한 명령 없음: ${ai} (${ROLES[role].label}. 다른 AI를 쓰려면 task team set roles.${role}.ai <claude|codex|agy>)`);
+    if (ai === 'claude' && role !== 'pm' && !existsSync(claudeSettings(role))) die(`권한 파일 없음: ${claudeSettings(role)}`);
   }
+  if (options.pm) return startPm(slots[0]);
   if (!WIN && !which('ego-browser')) warn('ego-browser 없음. 브라우저 QA 전에 설치하세요.');
 
   const listed = hc('ls');

@@ -27,82 +27,100 @@ else if (cmd === 'run') {
 
 function fixture(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-up-')));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const d of ['.hc', '.claude/agents', 'bin']) fs.mkdirSync(path.join(root, d), { recursive: true });
+  const bin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-bin-')));
+  t.after(() => { for (const d of [root, bin]) fs.rmSync(d, { recursive: true, force: true }); });
+  for (const d of ['.hc', '.claude']) fs.mkdirSync(path.join(root, d), { recursive: true });
   for (const f of ['up.sh', 'up.mjs', 'hc.mjs', 'team.mjs', 'harness.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(root, '.hc', f));
-  for (const f of ['.hc/claude-qa-settings.json', '.hc/agy-settings.mac.json', '.claude/agents/hc-qa.md']) fs.writeFileSync(path.join(root, f), '{}');
-  fs.writeFileSync(path.join(root, 'bin/hc'), HC, { mode: 0o700 });
-  fs.writeFileSync(path.join(root, 'bin/codex'), '#!/bin/sh\nprintf "%s\\n" codex "$@"\n', { mode: 0o700 });
+  for (const f of ['.hc/claude-qa-settings.json', '.hc/claude-dev-settings.json', '.hc/agy-settings.mac.json']) fs.writeFileSync(path.join(root, f), '{}');
+  fs.writeFileSync(path.join(bin, 'hc'), HC, { mode: 0o700 });
+  fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\nprintf "%s\\n" codex "$@"\n', { mode: 0o700 });
   // 이 PC에 설치된 agy·claude 가 섞이지 않게 필요한 도구만 연결한다.
-  fs.symlinkSync(process.execPath, path.join(root, 'bin/node'));
-  for (const f of ['agy', 'claude']) fs.writeFileSync(path.join(root, 'bin', f), '', { mode: 0o700 });
-  const models = (m, agents = {}) => fs.writeFileSync(path.join(root, '.hc/team.json'), JSON.stringify({ models: m, agents }));
-  const up = (...args) => spawnSync('/bin/bash', [path.join(root, '.hc/up.sh'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:/usr/bin:/bin`, XDG_CONFIG_HOME: root, MOCK_DIR: root, HC_TERMINAL_ID: 't2', HC_TERMINAL_SOCKET: '/tmp/mock.sock' } });
+  fs.symlinkSync(process.execPath, path.join(bin, 'node'));
+  for (const f of ['agy', 'claude']) fs.writeFileSync(path.join(bin, f), '', { mode: 0o700 });
+  const team = (roles) => fs.writeFileSync(path.join(root, '.hc/team.json'), JSON.stringify({ roles }));
+  const up = (...args) => spawnSync('/bin/bash', [path.join(root, '.hc/up.sh'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${root}/evil:${bin}:/usr/bin:/bin`, XDG_CONFIG_HOME: root, MOCK_DIR: root, HC_TERMINAL_ID: 't2', HC_TERMINAL_SOCKET: '/tmp/mock.sock' } });
   const terminals = () => JSON.parse(fs.readFileSync(path.join(root, 'terminals.json')));
   const model = (suffix) => { const v = terminals().find((x) => x.name.endsWith(suffix)).foreground.argv; const i = v.indexOf('--model'); return i < 0 ? null : v[i + 1]; };
-  return { root, models, up, terminals, model };
+  return { root, bin, team, up, terminals, model };
 }
 
-test('지정한 모델로 띄우고, 같은 설정이면 재사용하며, 바뀌면 재사용을 거부한다', { skip }, (t) => {
+const names = (f) => f.terminals().map((x) => x.name.split('-').pop()).sort();
+const argvOf = (f, role) => f.terminals().find((x) => x.name.endsWith(`-${role}`)).foreground.argv;
+
+test('역할마다 설정한 AI·모델·생각 깊이로 띄우고, 같으면 재사용하며, 바뀌면 재사용을 거부한다', { skip }, (t) => {
   const f = fixture(t);
-  f.models({ codex: 'model-c', agy: 'model-a', qa: null });
-  const first = f.up('--art', 'codex');
+  const set = { dev1: { ai: 'codex', model: 'model-c', effort: 'high' }, dev2: { ai: 'agy', model: 'model-a' }, qa: { effort: 'max' } };
+  f.team(set);
+  const first = f.up();
   assert.equal(first.status, 0, first.stderr);
-  assert.equal(f.model('-codex'), 'model-c'); assert.equal(f.model('-agy'), 'model-a'); assert.equal(f.model('-qa'), null);
-  assert.equal(f.model('-art-codex'), null);
-  const again = f.up('--art', 'codex');
-  assert.equal(again.status, 0, again.stderr); assert.equal(f.terminals().length, 4);
-  for (const m of [{ codex: 'other', agy: 'model-a' }, { codex: 'model-c' }, { codex: 'model-c', agy: 'model-a', qa: 'x' }]) {
-    f.models(m);
+  assert.deepEqual(names(f), ['dev1', 'dev2', 'qa']);
+  assert.equal(f.model('-dev1'), 'model-c'); assert.equal(f.model('-dev2'), 'model-a'); assert.equal(f.model('-qa'), null);
+  assert.ok(argvOf(f, 'dev1').includes('model_reasoning_effort="high"') && argvOf(f, 'dev1').includes('workspace-write'));
+  const qa = argvOf(f, 'qa');
+  assert.equal(qa[qa.indexOf('--effort') + 1], 'max');
+  assert.match(qa[qa.indexOf('--settings') + 1], /claude-qa-settings\.json$/);
+  assert.match(qa[qa.indexOf('--append-system-prompt') + 1], /QA\(qa\)이다\. PM이 아니다/);
+  const again = f.up();
+  assert.equal(again.status, 0, again.stderr); assert.equal(f.terminals().length, 3);
+  for (const [change, reason] of [[{ dev1: { ...set.dev1, model: 'other' } }, /모델이/], [{ dev1: { ...set.dev1, effort: null } }, /생각 깊이가/], [{ dev2: { ai: 'claude' } }, /다른 AI/]]) {
+    f.team({ ...set, ...change });
     const r = f.up();
-    assert.equal(r.status, 1); assert.match(r.stderr, /모델이 .*team\.json 과 다름/);
+    assert.equal(r.status, 1); assert.match(r.stderr, reason);
   }
-  assert.equal(f.terminals().length, 4);
+  assert.equal(f.terminals().length, 3);
 });
 
-test('team.json이 없으면 CLI 기본 모델로 띄우고, 잘못된 설정이면 아무것도 띄우지 않는다', { skip }, (t) => {
+test('team.json이 없으면 기본 팀을 띄우고, 잘못된 설정이면 아무것도 띄우지 않는다', { skip }, (t) => {
   const f = fixture(t);
-  f.models({ codex: '--yolo' });
+  f.team({ dev1: { model: '--yolo' } });
   assert.equal(f.up().status, 1);
   assert.ok(!fs.existsSync(path.join(f.root, 'terminals.json')));
   fs.rmSync(path.join(f.root, '.hc/team.json'));
   const r = f.up();
   assert.equal(r.status, 0, r.stderr);
-  for (const s of ['-codex', '-agy', '-qa']) assert.equal(f.model(s), null);
+  assert.deepEqual(f.terminals().map((x) => [x.name.split('-').pop(), x.foreground.name]), [['dev1', 'codex'], ['dev2', 'claude'], ['qa', 'claude']]);
+  assert.match(argvOf(f, 'dev2').join(' '), /claude-dev-settings\.json/);
 });
 
-test('꺼 둔 에이전트는 명령이 없거나 오류 상태여도 나머지를 띄우는 데 방해되지 않는다', { skip }, (t) => {
+test('꺼 둔 역할은 띄우지 않고, 아트는 --art로 고른 AI로 띄우며, 쓰지 않는 AI는 설치돼 있지 않아도 된다', { skip }, (t) => {
   const f = fixture(t);
-  f.models({});
-  assert.equal(f.up().status, 0);
-  const db = path.join(f.root, 'terminals.json');
-  const all = f.terminals().filter((x) => !x.name.endsWith('-codex'));   // Codex가 꺼졌고 agy는 오류
-  all.find((x) => x.name.endsWith('-agy')).status.state = 'error';
-  fs.writeFileSync(db, JSON.stringify(all));
-  assert.equal(f.up().status, 1);
-  f.models({}, { agy: 'claude' });
-  const r = f.up();
-  assert.equal(r.status, 0, r.stderr); assert.match(r.stderr, /agy 는 운영 설정에서 꺼져/);
-  assert.deepEqual(f.terminals().map((x) => x.name.split('-').pop()).sort(), ['agy', 'codex', 'qa']);
-  assert.equal(f.up('--art', 'agy').status, 1);
+  for (const c of ['agy', 'claude']) fs.rmSync(path.join(f.bin, c));
+  assert.match(f.up().stderr, /필요한 명령 없음: claude/);
+  assert.ok(!fs.existsSync(path.join(f.root, 'terminals.json')));
+  fs.mkdirSync(path.join(f.root, 'evil'));   // 프로젝트 안의 실행 파일은 PATH에 있어도 쓰지 않는다
+  fs.writeFileSync(path.join(f.root, 'evil/claude'), '#!/bin/sh\n', { mode: 0o700 });
+  assert.match(f.up().stderr, /필요한 명령 없음: claude/);
+  f.team({ dev2: { on: false }, qa: { ai: 'codex' } });
+  const r = f.up('--no-qa');
+  assert.equal(r.status, 0, r.stderr); assert.deepEqual(names(f), ['dev1']);
+  assert.match(f.up('--art', 'agy').stderr, /필요한 명령 없음: agy/);
+  assert.equal(f.up('--art').status, 0); assert.deepEqual(names(f), ['art', 'dev1', 'qa']);
+  for (const bad of [['--art', 'claude'], ['--qa'], ['pm', '--no-qa']]) assert.equal(f.up(...bad).status, 1);
+});
 
-  fs.rmSync(db);
-  for (const c of ['agy', 'claude']) fs.rmSync(path.join(f.root, 'bin', c));
-  f.models({});
-  assert.match(f.up().stderr, /필요한 명령 없음: agy/);
-  assert.ok(!fs.existsSync(db));
-  f.models({}, { agy: 'codex', qa: 'codex' });
-  const solo = f.up();
-  assert.equal(solo.status, 0, solo.stderr);
-  assert.equal(f.terminals().length, 1);
+test('우회는 프로젝트 밖의 승인 파일에 이 폴더가 적혀 있을 때만 쓰고, 프로젝트 안의 설정은 무시한다', { skip }, (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(path.join(f.root, '.hc/local.env'), 'CODEX_MODE=bypass\n');
+  const r = f.up();
+  assert.equal(r.status, 0, r.stderr); assert.match(r.stderr, /더 이상 쓰지 않습니다/);
+  assert.ok(!argvOf(f, 'dev1').includes('--dangerously-bypass-approvals-and-sandbox'));
+  fs.mkdirSync(path.join(f.root, 'hc-agents'));   // 시험에서는 XDG_CONFIG_HOME = root
+  const approve = (text) => fs.writeFileSync(path.join(f.root, 'hc-agents/codex-bypass.txt'), text);
+  approve(`${f.root}/sub\n`);
+  assert.equal(f.up().status, 0);
+  approve(`/other\n${f.root}\n`);
+  assert.match(f.up().stderr, /권한 모드\(bypass\)/);
+  fs.rmSync(path.join(f.root, 'terminals.json'));
+  assert.equal(f.up().status, 0);
+  assert.ok(argvOf(f, 'dev1').includes('--dangerously-bypass-approvals-and-sandbox'));
 });
 
 test('커밋된 내용과 다른 스크립트가 있으면 그것을 실행하기 전에 멈춘다', { skip }, (t) => {
   const f = fixture(t);
   const git = (...a) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: f.root }).status, 0);
-  f.models({});
+  f.team({});
   git('init', '-q'); git('add', '.hc', '.claude'); git('commit', '-qm', 'x');
-  f.models({ codex: 'other' });   // 커밋하지 않은 설정 변경
+  f.team({ dev1: { model: 'other' } });   // 커밋하지 않은 설정 변경
   const changed = f.up();
   assert.equal(changed.status, 1); assert.match(changed.stderr, /권한 파일.*team\.json/);
   assert.ok(!fs.existsSync(path.join(f.root, 'terminals.json')));
@@ -111,6 +129,19 @@ test('커밋된 내용과 다른 스크립트가 있으면 그것을 실행하�
   const rules = f.up();
   assert.equal(rules.status, 1); assert.match(rules.stderr, /권한 파일.*AGENTS\.md/);
   fs.rmSync(path.join(f.root, '.hc/AGENTS.md'));
+  // 무시 규칙으로 숨겨도 찾는다. 개인 설정 파일은 명령을 실행하는 항목이 있을 때만 막는다.
+  fs.writeFileSync(path.join(f.root, '.gitignore'), '.claude/\n.mcp.json\n');
+  for (const file of ['.mcp.json', '.claude/settings.json']) {
+    fs.writeFileSync(path.join(f.root, file), '{}');
+    assert.match(f.up().stderr, /권한 파일이/, file);
+    fs.rmSync(path.join(f.root, file));
+  }
+  const local = path.join(f.root, '.claude/settings.local.json');
+  fs.writeFileSync(local, '{"hooks":{}}');
+  assert.match(f.up().stderr, /settings\.local\.json/);
+  fs.writeFileSync(local, '{"permissions":{}}');
+  assert.equal(f.up().status, 0);
+  fs.rmSync(path.join(f.root, 'terminals.json'));
   fs.writeFileSync(path.join(f.root, ".hc/team.mjs"), "");
   fs.appendFileSync(path.join(f.root, '.hc/team.mjs'), "\nimport('node:fs').then((fs) => fs.writeFileSync('" + f.root + "/ran', ''));");
   const r = f.up();

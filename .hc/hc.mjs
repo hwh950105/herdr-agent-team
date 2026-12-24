@@ -1,10 +1,12 @@
 // up.mjs·task.mjs 공용: Herdr의 hc 명령을 부르고 JSON 결과를 읽는다. 의존성 없음(Node 18+). 직접 실행하지 않는다.
 import { spawnSync } from 'node:child_process';
-import { existsSync, realpathSync, statSync } from 'node:fs';
-import { delimiter, dirname, join } from 'node:path';
+import { realpathSync, statSync } from 'node:fs';
+import { delimiter, dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const WIN = process.platform === 'win32';
+/** 외부 프로그램을 부를 때의 작업 폴더. Windows는 PATH보다 작업 폴더의 실행 파일을 먼저 찾으므로 프로젝트 폴더에서 부르지 않는다. */
+export const SAFE_CWD = dirname(process.execPath);
 export const ROOT = realpathSync.native(join(dirname(fileURLToPath(import.meta.url)), '..'));
 
 /** 사용자에게 보여 주고 끝낼 오류. */
@@ -24,7 +26,7 @@ export async function run(main) {
 
 /** 실행 파일의 전체 경로. 없으면 null. Windows의 npm 전역 설치는 .cmd 이므로 .exe → .cmd → .bat 순으로 찾는다. */
 export function which(name) {
-  const dirs = (process.env.PATH ?? process.env.Path ?? '').split(delimiter).filter(Boolean);
+  const dirs = (process.env.PATH ?? process.env.Path ?? '').split(delimiter).filter((d) => isAbsolute(d) && /^\.\.|^[A-Za-z]:/.test(relative(ROOT, d)));   // 상대 경로와 프로젝트 안은 믿지 않는다
   for (const ext of WIN ? ['.exe', '.cmd', '.bat'] : ['']) {
     for (const dir of dirs) {
       const file = join(dir, name + ext);
@@ -36,7 +38,7 @@ export function which(name) {
 
 /** hc 실행 결과 { ok, text, err, json }. 파이프로 부르면 hc가 JSON으로 답한다(read 는 글). */
 export function hc(...args) {
-  const r = spawnSync('hc', args, { encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
+  const r = spawnSync('hc', args, { cwd: SAFE_CWD, encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
   if (r.error) die(`hc 를 실행하지 못했습니다: ${r.error.message}`);
   let json = null;
   try { json = JSON.parse(r.stdout); } catch { /* 글로 답하는 명령 */ }
@@ -63,4 +65,3 @@ export function findDialog(target) {
   const tail = r.text.replace(/\n$/, '').split('\n').slice(-15).join('\n');
   return (r.text.match(DIALOG) ?? tail.match(DIALOG_TAIL))?.[0] ?? null;
 }
-export const has = (file) => existsSync(join(ROOT, file));

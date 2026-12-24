@@ -3,12 +3,36 @@
   "workers": 2,
   "verification": "adaptive",
   "review": false,
-  "agents": {
-    "agy": "claude"
-  },
-  "models": {
-    "codex": null,
-    "agy": null,
-    "qa": null
+  "roles": {
+    "pm": {
+      "on": true,
+      "ai": "claude",
+      "model": null,
+      "effort": null
+    },
+    "dev1": {
+      "on": true,
+      "ai": "codex",
+      "model": null,
+      "effort": null
+    },
+    "dev2": {
+      "on": true,
+      "ai": "claude",
+      "model": null,
+      "effort": null
+    },
+    "qa": {
+      "on": true,
+      "ai": "claude",
+      "model": null,
+      "effort": null
+    },
+    "art": {
+      "on": false,
+      "ai": "codex",
+      "model": null,
+      "effort": null
+    }
   }
 }

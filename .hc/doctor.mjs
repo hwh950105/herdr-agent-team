@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planOf } from './harness.mjs';
 import { describeTeam, loadTeam } from './team.mjs';
-import { DEFAULT_ROOT, isProjectContextCustomized, listPrompts, validatePrompts } from './prompts.mjs';
+import { DEFAULT_ROOT, isProjectContextCustomized, validatePrompts } from './prompts.mjs';
 
 const STALE_MS = 30 * 60 * 1000; // 30분 이상 미결이면 장기 작업 경고
 
@@ -40,32 +40,14 @@ function checkConfigs(root) {
   const errors = [];
   const warnings = [];
 
-  // 1) .hc/local.env 문법 확인
-  const localEnvPath = join(root, '.hc', 'local.env');
-  if (existsSync(localEnvPath)) {
-    const lines = readFileSync(localEnvPath, 'utf8').split(/\r?\n/);
-    let codexSeen = 0;
-    let agySeen = 0;
-    for (const raw of lines) {
-      const line = raw.trim();
-      if (!line || line.startsWith('#')) continue;
-      if (line.startsWith('CODEX_MODE=')) {
-        codexSeen++;
-        const v = line.slice('CODEX_MODE='.length);
-        if (v !== 'sandbox' && v !== 'bypass') errors.push(`.hc/local.env: CODEX_MODE 값이 유효하지 않습니다 (${v})`);
-      } else if (line.startsWith('AGY_MODE=')) {
-        agySeen++;
-        const v = line.slice('AGY_MODE='.length);
-        if (v !== 'sandbox' && v !== 'bypass') errors.push(`.hc/local.env: AGY_MODE 값이 유효하지 않습니다 (${v})`);
-      }
-    }
-    if (codexSeen > 1) errors.push('.hc/local.env: CODEX_MODE가 중복 선언되었습니다.');
-    if (agySeen > 1) errors.push('.hc/local.env: AGY_MODE가 중복 선언되었습니다.');
-  }
+  // 1) 우회 승인은 프로젝트 밖에서만 읽는다
+  const localEnv = join(root, '.hc', 'local.env');
+  if (existsSync(localEnv) && /^(CODEX|AGY)_MODE=bypass\r?$/m.test(readFileSync(localEnv, 'utf8'))) warnings.push('.hc/local.env 의 우회 설정은 더 이상 쓰지 않습니다(.hc/docs/permissions.md).');
 
   // 2) JSON 권한 설정 파일 파싱 및 와일드카드 오염 점검
   for (const rel of [
     '.hc/claude-qa-settings.json',
+    '.hc/claude-dev-settings.json',
     '.hc/agy-settings.mac.json',
     '.hc/agy-settings.win.json',
   ]) {
@@ -105,31 +87,6 @@ function checkConfigs(root) {
   try { team = describeTeam(loadTeam(root)); } catch (err) { errors.push(err.message); }
 
   return { ok: errors.length === 0, errors, warnings, team };
-}
-
-function checkProjectSetup(root) {
-  const agentsPath = join(root, 'AGENTS.md');
-  let section5Customized = null; // 5절이 없는 프로젝트(기존 AGENTS.md 유지)
-  if (existsSync(agentsPath)) {
-    const text = readFileSync(agentsPath, 'utf8');
-    const sec5 = text.split(/^##\s+5\.\s+/m)[1];
-    const rows = (sec5 ?? '')
-      .split(/\r?\n/)
-      .filter((l) => l.startsWith('|') && !l.includes('---') && !l.includes('항목 | 값') && !l.includes('권한 우회 승인 기록'));
-    if (sec5 !== undefined) section5Customized = rows.some((r) => !/\|\s*\(예:.*\)\s*\|/.test(r));
-  }
-
-  const projPromptPath = join(root, '.hc', 'prompts', 'project.md');
-  const projPromptCustomized = existsSync(projPromptPath)
-    ? isProjectContextCustomized(readFileSync(projPromptPath, 'utf8'))
-    : false;
-
-  return {
-    agentsMdExists: existsSync(agentsPath),
-    claudeMdExists: existsSync(join(root, 'CLAUDE.md')),
-    section5Customized,
-    projPromptCustomized,
-  };
 }
 
 function checkOpenTasks(root, now = Date.now()) {
@@ -190,15 +147,8 @@ function checkOpenTasks(root, now = Date.now()) {
 
 export function runDoctor(root = DEFAULT_ROOT, now = Date.now()) {
   const promptValidation = validatePrompts(root);
-  let promptSummary = null;
-  try {
-    promptSummary = listPrompts(root);
-  } catch {
-    promptSummary = null;
-  }
   const tools = checkTools();
   const configs = checkConfigs(root);
-  const project = checkProjectSetup(root);
   const tasks = checkOpenTasks(root, now);
 
   const hasToolError = tools.some((t) => t.level === 'error');
@@ -207,15 +157,10 @@ export function runDoctor(root = DEFAULT_ROOT, now = Date.now()) {
   return {
     ok,
     root,
-    prompts: {
-      ...promptValidation,
-      totalTokensEst: promptSummary
-        ? promptSummary.agents.reduce((acc, a) => acc + a.estTokens, 0)
-        : 0,
-    },
+    prompts: promptValidation,
     tools,
     configs,
-    project,
+    projectPrompt: existsSync(join(root, '.hc', 'prompts', 'project.md')) && isProjectContextCustomized(readFileSync(join(root, '.hc', 'prompts', 'project.md'), 'utf8')),
     tasks,
   };
 }
@@ -234,7 +179,7 @@ if (isMain) {
     console.log(`=== 에이전트 팀 진단 (Doctor) ===`);
     console.log(`경로: ${report.root}`);
     console.log(
-      `1) 프롬프트 체계: ${report.prompts.ok ? '정상' : '오류'} (${report.prompts.checked}개 에이전트 · 총 ~${report.prompts.totalTokensEst} tokens)`,
+      `1) 프롬프트 체계: ${report.prompts.ok ? '정상' : '오류'} (${report.prompts.checked}개)`,
     );
     for (const e of report.prompts.errors) console.error(`   [오류] ${e}`);
     for (const w of report.prompts.warnings) console.warn(`   [주의] ${w}`);
@@ -248,9 +193,7 @@ if (isMain) {
     for (const e of report.configs.errors) console.error(`   [오류] ${e}`);
     for (const w of report.configs.warnings) console.warn(`   [주의] ${w}`);
 
-    console.log(
-      `4) 프로젝트 맞춤 설정: AGENTS.md 5절(${{ true: '작성됨', false: '기본 예시', null: '없음, project.md 사용' }[report.project.section5Customized]}) · project.md(${report.project.projPromptCustomized ? '작성됨' : '기본 템플릿'})`,
-    );
+    console.log(`4) 프로젝트 설명(.hc/prompts/project.md): ${report.projectPrompt ? '작성됨' : '예시 그대로'}`);
 
     console.log(
       `5) 작업·예약 현황: 전체 기록 ${report.tasks.total}개 · 진행 중 ${report.tasks.open.length}개 · 미검증 예약 ${report.tasks.unverifiedDone.length}개`,

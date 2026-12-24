@@ -6,7 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { loadTeam } from './team.mjs';
+import { DEFAULT_TEAM, loadTeam, roleOf } from './team.mjs';
+
+const roles = (over = {}) => Object.fromEntries(Object.entries(DEFAULT_TEAM.roles).map(([r, v]) => [r, { ...v, ...over[r] }]));
 
 const SCOPE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'scope.mjs');
 
@@ -95,19 +97,24 @@ test('set으로 바꾼 값은 다음 지시에 바로 적용되고, 잘못된 �
   assert.equal(p.start('A', 'src/a.js').code, 0);
   assert.equal(set('workers', '1').status, 0);
   assert.equal(p.start('B', 'src/b.js').code, 6);
-  assert.equal(set('models.codex', 'm-1').status, 0);
+  assert.equal(set('roles.dev1.model', 'm-1').status, 0);
   assert.equal(set('review', 'true').status, 0);
-  assert.deepEqual(loadTeam(p.root), { mode: 'auto', workers: 1, verification: 'adaptive', review: true, agents: {}, models: { codex: 'm-1' } });
+  assert.deepEqual(loadTeam(p.root), { mode: 'auto', workers: 1, verification: 'adaptive', review: true, roles: roles({ dev1: { model: 'm-1' } }) });
   const before = fs.readFileSync(file, 'utf8');
-  for (const bad of [['mode', 'team'], ['workers', '3'], ['workers', '"1"'], ['nope', '1'], ['models', '{"codex":"x y"}'], ['models.codex', '--yolo'], ['models.codex', ''], ['models.gemini', 'x'], ['mode'], ['mode', 'solo', 'x']]) {
+  for (const bad of [['mode', 'team'], ['workers', '3'], ['workers', '"1"'], ['nope', '1'], ['roles', '{"dev1":{"model":"x y"}}'], ['roles.dev1.model', '--yolo'], ['roles.dev1.model', ''], ['roles.dev3.model', 'x'], ['roles.dev1.name', 'x'], ['roles.dev1.on', 'off'], ['roles.pm.on', 'false'], ['roles.art.ai', 'claude'], ['roles.dev2.effort', 'ultra'], ['roles.__proto__.on', 'true'], ['mode'], ['mode', 'solo', 'x']]) {
     assert.notEqual(set(...bad).status, 0, bad.join(' '));
     assert.equal(fs.readFileSync(file, 'utf8'), before);
   }
   assert.equal(set('workers', '2').status, 0);
   assert.equal(set('workers', '1').status, 0);
   assert.equal(fs.readFileSync(file, 'utf8'), before);   // 값을 되돌리면 파일도 같아져 다시 커밋할 필요가 없다
-  assert.equal(set('models.codex', 'default').status, 0);
-  assert.equal(loadTeam(p.root).models.codex, null);
+  assert.equal(set('roles.dev1.model', 'default').status, 0);
+  assert.equal(loadTeam(p.root).roles.dev1.model, null);
+  // AI를 바꾸면 그 AI의 것이던 모델·생각 깊이는 지운다. 같은 AI로 다시 정하면 그대로 둔다.
+  for (const [key, value] of [['model', 'm-2'], ['effort', 'ultra'], ['ai', 'codex']]) assert.equal(set(`roles.dev1.${key}`, value).status, 0);
+  assert.deepEqual(loadTeam(p.root).roles.dev1, { on: true, ai: 'codex', model: 'm-2', effort: 'ultra' });
+  assert.equal(set('roles.dev1.ai', 'agy').status, 0);
+  assert.deepEqual(loadTeam(p.root).roles.dev1, { on: true, ai: 'agy', model: null, effort: null });
   fs.writeFileSync(file, '{ 손으로 고치던 중');
   assert.notEqual(set('mode', 'solo').status, 0);
   assert.equal(fs.readFileSync(file, 'utf8'), '{ 손으로 고치던 중');
@@ -117,37 +124,34 @@ test('set으로 바꾼 값은 다음 지시에 바로 적용되고, 잘못된 �
 
 test('잘못된 설정은 추측하지 않고 거부한다', (t) => {
   const p = project(t);
-  for (const bad of [{ mode: 'team' }, { workers: '2' }, { workers: 3 }, { worker: 1 }, { review: 'yes' }, { models: { gemini: 'x' } }, { models: { codex: '--yolo' } }, { models: { codex: 'a b' } }, { models: null }, []]) {
+  for (const bad of [{ mode: 'team' }, { workers: '2' }, { workers: 3 }, { worker: 1 }, { review: 'yes' }, { roles: { gemini: {} } }, { roles: { dev1: { model: '--yolo' } } }, { roles: { dev1: { ai: 'gpt' } } }, { roles: { dev1: null } }, { roles: null }, { models: {} }, { agents: { agy: 'on' } }, []]) {
     p.configure(bad);
     assert.throws(() => loadTeam(p.root), undefined, JSON.stringify(bad));
     assert.equal(p.start('A', 'src/a.js').code, 1);
   }
-  p.configure({ models: { qa: 'claude-opus-5-5[1m]', codex: null } });
-  assert.deepEqual(loadTeam(p.root), { mode: 'auto', workers: 2, verification: 'adaptive', review: false, agents: {}, models: { qa: 'claude-opus-5-5[1m]', codex: null } });
+  p.configure({ roles: { qa: { model: 'claude-opus-5-5[1m]' } } });
+  assert.deepEqual(loadTeam(p.root), { mode: 'auto', workers: 2, verification: 'adaptive', review: false, roles: roles({ qa: { model: 'claude-opus-5-5[1m]' } }) });
 });
 
-test('꺼 둔 에이전트에는 지시를 보내지 않고 대신 맡을 담당을 알려 준다', (t) => {
-  const p = project(t, { agents: { agy: 'codex', qa: 'claude' } });
-  for (const [name, by] of [['x-agy', /codex 에게/], ['x-art-agy', /codex 에게/], ['x-agy-t8h-2', /codex 에게/], ['x-qa', /claim/]]) {
+test('꺼 둔 역할에는 지시를 보내지 않는다. 아트는 필요할 때 띄우므로 설정과 관계없이 보낸다', (t) => {
+  const p = project(t, { roles: { dev2: { on: false }, qa: { on: false } } });
+  for (const name of ['x-dev2', 'x-dev2-t8h-2', 'x-qa']) {
     const r = p.start('A', 'src/a.js', '', '--name', name);
-    assert.equal(r.code, 6, name); assert.match(r.err, by);
+    assert.equal(r.code, 6, name); assert.match(r.err, /꺼 둔 역할/);
   }
   assert.ok(!fs.existsSync(path.join(p.root, '.hc/tasks/A.scope.json')));
-  assert.equal(p.start('A', 'src/a.js', '', '--name', 'x-codex').code, 0);
+  assert.equal(p.start('A', 'src/a.js', '', '--name', 'x-art').code, 0);
   assert.equal(p.start('B', 'src/b.js', '', '--name', '').code, 0);
-  const team = (...args) => spawnSync(process.execPath, [path.join(path.dirname(SCOPE), 'team.mjs'), ...args, '--root', p.root], { encoding: 'utf8' });
-  assert.equal(team('off').stdout, 'agy codex\nqa claude\n');
-  assert.match(team().stdout, /꺼짐 agy\(대신 codex\), qa\(대신 claude\)/);
-  // 대신 맡는 담당은 끌 수 없고, 자기 자신·모르는 담당은 거부한다.
-  for (const bad of [['agents.codex', 'claude'], ['agents.agy', 'agy'], ['agents.agy', 'qa'], ['agents.agy', 'off'], ['agents.pi', 'on']]) assert.notEqual(team('set', ...bad).status, 0, bad.join(' '));
-  assert.equal(team('set', 'agents.agy', 'on').status, 0);
-  assert.equal(team('off').stdout, 'qa claude\n');
-  assert.equal(p.run('release', 'B', 'x').code, 0);
-  assert.equal(p.start('C', 'src/c.js', '', '--name', 'x-agy').code, 0);
 });
 
-test('QA 금지 목록은 설정을 바꾸는 모든 호출 형태에 걸리고, 읽기와 test는 막지 않는다', () => {
-  const { deny } = JSON.parse(fs.readFileSync(new URL('./claude-qa-settings.json', import.meta.url), 'utf8')).permissions;
+test('터미널 이름에서 역할을 찾고, 비슷한 이름은 역할로 보지 않는다', () => {
+  for (const [name, role] of [['repo-dev1', 'dev1'], ['repo-dev2-t52', 'dev2'], ['repo-qa-t8h-2', 'qa'], ['repo-art', 'art'], ['pm', 'pm'], ['repo-dev', null], ['repo-dev10', null], ['smart', null], ['repo-codex', null], [undefined, null]]) assert.equal(roleOf(name), role, name);
+});
+
+test('Claude 팀원의 금지 목록은 위험한 명령과 설정을 바꾸는 모든 호출 형태에 걸리고, 읽기와 test는 막지 않는다', () => {
+  for (const file of ['qa', 'dev']) {
+  const { deny } = JSON.parse(fs.readFileSync(new URL(`./claude-${file}-settings.json`, import.meta.url), 'utf8')).permissions;
+  for (const rule of ['Bash(git push:*)', 'Bash(git commit:*)', 'Bash(rm:*)', 'Bash(hc kill:*)', 'Edit(.hc/*.mjs)', 'Edit(.claude/**)', 'Edit(~/.config/hc-agents/**)']) assert.ok(deny.includes(rule), `${file} ${rule}`);
   const rules = deny.filter((r) => /team/.test(r)).map((r) => r.match(/^(\w+)\((.*)\)$/));
   const denied = (tool, command) => rules.some(([, t, glob]) => t === tool &&
     new RegExp(`^${glob.split('*').map((s) => s.replace(/[.\\/]/g, '\\$&')).join('.*')}$`).test(command));
@@ -155,4 +159,5 @@ test('QA 금지 목록은 설정을 바꾸는 모든 호출 형태에 걸리고,
     'node herdr-hq/mods/agent-hq/team.mjs set mode solo --root .', '.hc/task.sh team set mode solo', 'bash .hc/task.sh team --root . set mode solo']) assert.ok(denied('Bash', command), command);
   for (const command of ['node .hc\\team.mjs set mode solo', 'powershell -File .hc\\task.ps1 team set mode solo', '& .hc/task.ps1 team --root . set mode solo']) assert.ok(denied('PowerShell', command), command);
   for (const command of ['node .hc/team.mjs', '.hc/task.sh team', 'node --test .hc/team.test.mjs', '.hc/task.sh test mm1']) assert.ok(!denied('Bash', command), command);
+  }
 });

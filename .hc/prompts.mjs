@@ -1,361 +1,81 @@
 #!/usr/bin/env node
-// 에이전트별 프롬프트 매니페스트 조회·검증·해석·결합 CLI 및 모듈 (Node 18+, 외부 의존성 없음)
-// 사용법:
-//   node .hc/prompts.mjs list [--json]
-//   node .hc/prompts.mjs validate [--json]
-//   node .hc/prompts.mjs resolve <역할또는터미널이름> [--json]
-//   node .hc/prompts.mjs header <역할또는터미널이름>
-//   node .hc/prompts.mjs show <역할또는터미널이름>
-import { existsSync, readFileSync, statSync } from 'node:fs';
+// 역할 프롬프트(.hc/prompts/<역할>.md) 찾기·검사. 의존성 없음(Node 18+). 역할 목록은 team.mjs 의 ROLES.
+//   node .hc/prompts.mjs [list]                   파일과 크기
+//   node .hc/prompts.mjs validate                 필수 항목·크기 검사
+//   node .hc/prompts.mjs header <터미널 이름>      지시문 앞에 붙일 줄. 팀 터미널이 아니면 빈 출력
+//   node .hc/prompts.mjs show <역할|터미널 이름>   실제로 적용되는 프롬프트
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ROLES, roleOf } from './team.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-export const DEFAULT_ROOT = resolve(HERE, '..');
+export const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const SECTIONS = ['역할 정의', '담당 범위', '금지 경계', '작업 및 품질 기준', '보고 및 소통 규칙'];
+const MAX_BYTES = 12000;   // 지시마다 읽으므로 짧게 유지한다
+const PROMPTS = [...new Set(Object.values(ROLES).map((r) => r.prompt)), 'investigator'];
 
-function posixRel(p) {
-  return String(p ?? '').replace(/\\/g, '/');
-}
+const fileOf = (root, name) => join(root, '.hc', 'prompts', `${name}.md`);
+const read = (file) => existsSync(file) ? readFileSync(file, 'utf8').replace(/^\uFEFF/, '') : null;
 
-export function estimateTokens(text) {
-  if (!text) return 0;
-  // 한글·영문 혼합 마크다운 기준 보수적 토큰 추정 (UTF-8 바이트 약 3.2바이트당 1토큰)
-  return Math.max(1, Math.ceil(Buffer.byteLength(text, 'utf8') / 3.2));
-}
-
+/** project.md 에 예시가 아닌 내용이 있는가. */
 export function isProjectContextCustomized(text) {
-  if (!text || typeof text !== 'string') return false;
-  const withoutComments = text.replace(/<!--[\s\S]*?-->/g, '');
-  const lines = withoutComments
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith('#'));
-  if (lines.length === 0) return false;
-  // 모든 항목이 '(예: ...)' 기본 예시 그대로면 아직 작성되지 않은 템플릿으로 본다.
-  return lines.some((l) => !/:\s*\(예:.*\)\s*$/.test(l));
+  return (text ?? '').replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/).map((l) => l.trim())
+    .some((l) => l && !l.startsWith('#') && !/:\s*\(예:.*\)\s*$/.test(l));
 }
-
-export function loadManifest(root = DEFAULT_ROOT) {
-  const manifestPath = join(root, '.hc', 'prompts', 'manifest.json');
-  if (!existsSync(manifestPath)) {
-    throw new Error(`프롬프트 매니페스트가 없습니다: ${manifestPath}`);
-  }
-  const raw = readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, '');
-  const data = JSON.parse(raw);
-  if (!data || typeof data !== 'object' || !Array.isArray(data.agents)) {
-    throw new Error(`매니페스트 형식이 올바르지 않습니다: ${manifestPath}`);
-  }
-  return { manifestPath, data };
-}
-
-// up.sh / up.ps1 의 충돌 회피 접미사(-t52, -t8h, -t52-2 등)를 제거해 원래 터미널 역할 접미사를 복원한다.
-export function stripCollisionSuffix(name) {
-  return String(name ?? '')
-    .trim()
-    .replace(/-t\d[\da-z]*(?:-\d+)?$/i, '');
-}
-
-export function resolveAgentPrompt(root = DEFAULT_ROOT, target = '') {
-  const { data } = loadManifest(root);
-  const rawTokens = String(target ?? '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (rawTokens.length === 0) return null;
-
-  // 1) 정확히 id 또는 roleKey와 일치하는 경우 (예: 'agy', 'frontend', 'pm')
-  for (const tok of rawTokens) {
-    const low = tok.toLowerCase();
-    const direct = data.agents.find(
-      (a) => a.id.toLowerCase() === low || (a.roleKey && a.roleKey.toLowerCase() === low),
-    );
-    if (direct) return enrichResolved(root, data, direct);
-  }
-
-  // 2) 터미널 이름 접미사 매칭 (-art-codex, -art-agy 를 -codex, -agy 보다 먼저 검사하도록 긴 접미사 우선)
-  const suffixAgents = data.agents
-    .filter((a) => typeof a.match?.suffix === 'string' && a.match.suffix.length > 0)
-    .sort((a, b) => b.match.suffix.length - a.match.suffix.length);
-
-  for (const tok of rawTokens) {
-    const cleaned = stripCollisionSuffix(tok).toLowerCase();
-    for (const agent of suffixAgents) {
-      const suf = agent.match.suffix.toLowerCase();
-      if (cleaned === suf.slice(1) || cleaned.endsWith(suf)) {
-        return enrichResolved(root, data, agent);
-      }
-    }
-  }
-
-  return null;
-}
-
-function enrichResolved(root, manifest, agent) {
-  const absFile = join(root, agent.file);
-  const projectRel = manifest.projectContext || '.hc/prompts/project.md';
-  const absProject = join(root, projectRel);
-  let projectActive = false;
-  if (existsSync(absProject)) {
-    try {
-      projectActive = isProjectContextCustomized(readFileSync(absProject, 'utf8'));
-    } catch {
-      projectActive = false;
-    }
-  }
-  return {
-    ...agent,
-    absFile,
-    exists: existsSync(absFile),
-    projectContextFile: projectRel,
-    absProjectContextFile: absProject,
-    projectContextActive: projectActive,
-  };
-}
-
-export function buildPromptHeader(root = DEFAULT_ROOT, target = '') {
-  const resolved = resolveAgentPrompt(root, target);
-  if (!resolved || !resolved.exists) return '';
-  const lines = [];
-  if (resolved.id.startsWith('art-')) {
-    lines.push(
-      '[역할] 너는 이번 작업에서 이미지 생성 전용 art 에이전트다. .hc/AGENTS.md 1절의 art 금지를 따르고 이미지 파일만 만든다.',
-    );
-  }
-  if (existsSync(join(root, '.hc', 'AGENTS.md'))) {
-    lines.push(`[공동 규칙] 이 세션에서 아직 읽지 않았으면 먼저 ${join(root, '.hc', 'AGENTS.md')} 를 끝까지 읽고 따른다.`);
-  }
-  if (resolved.projectContextActive) {
-    lines.push(
-      `[프로젝트 프롬프트] 시작 전에 ${resolved.absProjectContextFile} 의 프로젝트 공통 규칙을 확인한다.`,
-    );
-  }
-  lines.push(
-    `[봇 지침] 시작 전에 ${resolved.absFile} 를 읽고 따른다(이 지시·.hc/AGENTS.md 와 다르면 그쪽이 우선).`,
-  );
-  return lines.join('\n');
-}
-
-export function renderAgentPrompt(root = DEFAULT_ROOT, target = '') {
-  const resolved = resolveAgentPrompt(root, target);
-  if (!resolved) {
-    throw new Error(`대상 '${target}'에 해당하는 에이전트 프롬프트를 찾을 수 없습니다.`);
-  }
-  if (!resolved.exists) {
-    throw new Error(`프롬프트 파일이 존재하지 않습니다: ${resolved.absFile}`);
-  }
-  const parts = [];
-  if (resolved.projectContextActive && existsSync(resolved.absProjectContextFile)) {
-    parts.push(readFileSync(resolved.absProjectContextFile, 'utf8').replace(/^\uFEFF/, '').trim());
-  }
-  parts.push(readFileSync(resolved.absFile, 'utf8').replace(/^\uFEFF/, '').trim());
-  return { resolved, content: parts.join('\n\n---\n\n') + '\n' };
-}
+const projectFile = (root) => { const file = fileOf(root, 'project'); return isProjectContextCustomized(read(file)) ? file : null; };
 
 export function listPrompts(root = DEFAULT_ROOT) {
-  const { data } = loadManifest(root);
-  const items = data.agents.map((agent) => {
-    const abs = join(root, agent.file);
-    const exists = existsSync(abs);
-    const text = exists ? readFileSync(abs, 'utf8').replace(/^\uFEFF/, '') : '';
-    const bytes = exists ? Buffer.byteLength(text, 'utf8') : 0;
-    const lines = exists ? text.split(/\r?\n/).length : 0;
-    return {
-      id: agent.id,
-      roleKey: agent.roleKey ?? agent.id,
-      name: agent.name,
-      engine: agent.engine,
-      file: posixRel(agent.file),
-      exists,
-      bytes,
-      lines,
-      estTokens: estimateTokens(text),
-      summary: agent.summary ?? '',
-    };
-  });
-
-  const projRel = data.projectContext || '.hc/prompts/project.md';
-  const projAbs = join(root, projRel);
-  const projExists = existsSync(projAbs);
-  const projText = projExists ? readFileSync(projAbs, 'utf8').replace(/^\uFEFF/, '') : '';
-  return {
-    projectContext: {
-      file: posixRel(projRel),
-      exists: projExists,
-      customized: isProjectContextCustomized(projText),
-      bytes: projExists ? Buffer.byteLength(projText, 'utf8') : 0,
-      estTokens: estimateTokens(projText),
-    },
-    agents: items,
-  };
+  return PROMPTS.map((name) => { const text = read(fileOf(root, name)); return { name, file: `.hc/prompts/${name}.md`, bytes: text === null ? null : Buffer.byteLength(text) }; });
 }
 
 export function validatePrompts(root = DEFAULT_ROOT) {
-  const errors = [];
-  const warnings = [];
-  let manifest;
-  try {
-    manifest = loadManifest(root).data;
-  } catch (err) {
-    return { ok: false, errors: [err.message], warnings, checked: 0 };
+  const errors = [], warnings = [];
+  for (const { name, file, bytes } of listPrompts(root)) {
+    if (bytes === null) { errors.push(`프롬프트 파일이 없습니다: ${file}`); continue; }
+    if (bytes > MAX_BYTES) warnings.push(`${file} 이 너무 깁니다(${bytes}B, 권장 ${MAX_BYTES}B 이하)`);
+    const headings = read(fileOf(root, name)).split(/\r?\n/).map((l) => l.match(/^##\s+(.+?)\s*$/)?.[1]);
+    const missing = SECTIONS.filter((s) => !headings.includes(s));
+    if (missing.length) errors.push(`${file} 에 필수 항목이 없습니다: ${missing.join(', ')}`);
   }
-
-  const requiredSections = Array.isArray(manifest.requiredSections) ? manifest.requiredSections : [];
-  const maxBytes = Number(manifest.maxBytes) > 0 ? Number(manifest.maxBytes) : 12000;
-  const seenIds = new Set();
-
-  for (const agent of manifest.agents) {
-    if (!agent?.id || typeof agent.id !== 'string') {
-      errors.push('매니페스트에 id가 없는 에이전트 항목이 있습니다.');
-      continue;
-    }
-    if (seenIds.has(agent.id)) errors.push(`중복된 에이전트 id: ${agent.id}`);
-    seenIds.add(agent.id);
-
-    const abs = join(root, agent.file ?? '');
-    if (!agent.file || !existsSync(abs) || !statSync(abs).isFile()) {
-      errors.push(`[${agent.id}] 프롬프트 파일이 없습니다: ${agent.file}`);
-      continue;
-    }
-    const text = readFileSync(abs, 'utf8').replace(/^\uFEFF/, '');
-    const bytes = Buffer.byteLength(text, 'utf8');
-    if (bytes < 80) {
-      errors.push(`[${agent.id}] 프롬프트 내용이 너무 짧습니다 (${bytes}B): ${agent.file}`);
-    }
-    if (bytes > maxBytes) {
-      warnings.push(`[${agent.id}] 프롬프트 크기가 권장 예산(${maxBytes}B)을 초과했습니다 (${bytes}B): ${agent.file}`);
-    }
-
-    const headings = new Set(
-      text
-        .split(/\r?\n/)
-        .map((l) => l.match(/^##\s+(.+?)\s*$/)?.[1])
-        .filter(Boolean),
-    );
-    for (const sec of requiredSections) {
-      if (!headings.has(sec)) {
-        errors.push(`[${agent.id}] 필수 섹션 '## ${sec}' 누락: ${agent.file}`);
-      }
-    }
-
-    if (agent.sessionAgentFile) {
-      const sessionAbs = join(root, agent.sessionAgentFile);
-      if (!existsSync(sessionAbs)) {
-        errors.push(`[${agent.id}] 세션 에이전트 파일이 없습니다: ${agent.sessionAgentFile}`);
-      }
-    }
-  }
-
-  // 프로젝트 공통 컨텍스트 파일 점검
-  if (manifest.projectContext) {
-    const projAbs = join(root, manifest.projectContext);
-    if (!existsSync(projAbs)) {
-      warnings.push(`프로젝트 공통 프롬프트 슬롯 파일이 없습니다: ${manifest.projectContext}`);
-    }
-  }
-
-  // Agent HQ roles.json이 있는 저장소면 역할별 prompt 경로 일치 여부도 교차 검증
-  const hqRolesPath = join(root, 'herdr-hq', 'mods', 'agent-hq', 'roles.json');
-  if (existsSync(hqRolesPath)) {
-    try {
-      const hqRoles = JSON.parse(readFileSync(hqRolesPath, 'utf8'));
-      const byRoleKey = new Map(manifest.agents.map((a) => [a.roleKey ?? a.id, a]));
-      for (const r of hqRoles.roles ?? []) {
-        if (r.key === 'server') continue;
-        const mapped = byRoleKey.get(r.key);
-        if (!mapped) {
-          warnings.push(`Agent HQ roles.json의 역할 '${r.key}'가 prompts/manifest.json에 매핑되지 않았습니다.`);
-        } else if (r.prompt && posixRel(r.prompt) !== posixRel(mapped.file)) {
-          errors.push(`Agent HQ roles.json(${r.key})의 prompt(${r.prompt})가 매니페스트(${mapped.file})와 다릅니다.`);
-        }
-      }
-    } catch (err) {
-      errors.push(`Agent HQ roles.json 파싱 실패: ${err.message}`);
-    }
-  }
-
-  return {
-    ok: errors.length === 0,
-    errors,
-    warnings,
-    checked: manifest.agents.length,
-  };
+  return { ok: errors.length === 0, errors, warnings, checked: PROMPTS.length };
 }
 
-// CLI 진입점
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
-  const args = process.argv.slice(2);
-  const asJson = args.includes('--json');
-  const rootIdx = args.indexOf('--root');
-  let root = DEFAULT_ROOT;
-  const filtered = [];
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--json') continue;
-    if (args[i] === '--root') {
-      root = resolve(args[++i] ?? '.');
-      continue;
-    }
-    filtered.push(args[i]);
-  }
-  const cmd = filtered[0] ?? 'list';
+export function buildPromptHeader(root, target) {
+  const role = String(target).split(/\s+/).map(roleOf).find(Boolean);
+  if (!role) return '';
+  const project = projectFile(root);
+  return [
+    `[역할] 너는 이 팀의 ${ROLES[role].label}(${role})이다.${role === 'pm' ? '' : ' PM이 아니다.'}`,
+    `[공동 규칙] 이 세션에서 아직 읽지 않았으면 먼저 ${join(root, '.hc', 'AGENTS.md')} 를 끝까지 읽고 따른다.`,
+    ...(project ? [`[프로젝트 규칙] 시작 전에 ${project} 를 확인한다.`] : []),
+    `[역할 지침] 시작 전에 ${fileOf(root, ROLES[role].prompt)} 를 읽고 따른다(이 지시·.hc/AGENTS.md 와 다르면 그쪽이 우선).`,
+  ].join('\n');
+}
 
+export function renderPrompt(root, target) {
+  const role = roleOf(target), name = role ? ROLES[role].prompt : target;
+  if (!PROMPTS.includes(name)) throw new Error(`모르는 역할입니다: ${target} (사용 가능: ${[...Object.keys(ROLES), 'investigator'].join(', ')})`);
+  const text = read(fileOf(root, name));
+  if (text === null) throw new Error(`프롬프트 파일이 없습니다: .hc/prompts/${name}.md`);
+  const project = projectFile(root);
+  return `${[...(project ? [read(project)] : []), text].map((t) => t.trim()).join('\n\n---\n\n')}\n`;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [cmd = 'list', ...rest] = process.argv.slice(2);
   try {
     if (cmd === 'list') {
-      const info = listPrompts(root);
-      if (asJson) {
-        console.log(JSON.stringify(info, null, 2));
-      } else {
-        console.log('에이전트별 프롬프트 목록 (.hc/prompts/manifest.json)');
-        for (const a of info.agents) {
-          const st = a.exists ? `${a.lines}줄 · ${a.bytes}B · ~${a.estTokens}tok` : '파일 없음';
-          console.log(`  - [${a.id}] ${a.name} -> ${a.file} (${st})`);
-        }
-        const p = info.projectContext;
-        console.log(
-          `  - [project] 공통 프로젝트 맥락 -> ${p.file} (${p.exists ? (p.customized ? '작성됨' : '기본 템플릿') : '파일 없음'})`,
-        );
-      }
+      for (const { file, bytes } of listPrompts()) console.log(`${file}\t${bytes === null ? '없음' : `${bytes}B`}`);
+      console.log(`.hc/prompts/project.md\t${projectFile(DEFAULT_ROOT) ? '작성됨' : '예시 그대로(지시에 붙이지 않음)'}`);
     } else if (cmd === 'validate') {
-      const res = validatePrompts(root);
-      if (asJson) {
-        console.log(JSON.stringify(res, null, 2));
-      } else {
-        if (res.ok) {
-          console.log(`프롬프트 검증 통과: ${res.checked}개 에이전트 프롬프트 정상`);
-        } else {
-          console.error(`프롬프트 검증 실패: 오류 ${res.errors.length}건`);
-          for (const e of res.errors) console.error(`  [오류] ${e}`);
-        }
-        for (const w of res.warnings) console.warn(`  [주의] ${w}`);
-      }
-      if (!res.ok) process.exitCode = 1;
-    } else if (cmd === 'resolve') {
-      const target = filtered.slice(1).join(' ');
-      if (!target) throw new Error('사용법: prompts.mjs resolve <역할또는터미널이름>');
-      const res = resolveAgentPrompt(root, target);
-      if (!res) {
-        if (asJson) console.log('null');
-        process.exitCode = 1;
-      } else if (asJson) {
-        console.log(JSON.stringify(res, null, 2));
-      } else {
-        console.log(res.absFile);
-      }
-    } else if (cmd === 'header') {
-      const target = filtered.slice(1).join(' ');
-      if (!target) process.exit(0);
-      const h = buildPromptHeader(root, target);
-      if (h) process.stdout.write(`${h}\n`);
-    } else if (cmd === 'show') {
-      const target = filtered.slice(1).join(' ');
-      if (!target) throw new Error('사용법: prompts.mjs show <역할또는터미널이름>');
-      const { content } = renderAgentPrompt(root, target);
-      process.stdout.write(content);
-    } else {
-      throw new Error(`알 수 없는 명령: ${cmd} (사용 가능: list, validate, resolve, header, show)`);
-    }
-  } catch (err) {
-    console.error(`오류: ${err.message}`);
-    process.exitCode = 1;
-  }
+      const { ok, errors, warnings, checked } = validatePrompts();
+      for (const w of warnings) console.error(`[주의] ${w}`);
+      for (const e of errors) console.error(`[오류] ${e}`);
+      if (ok) console.log(`프롬프트 검증 통과: ${checked}개`); else process.exitCode = 1;
+    } else if (cmd === 'header' && rest.length) {
+      const text = buildPromptHeader(DEFAULT_ROOT, rest.join(' '));
+      if (text) console.log(text);
+    } else if (cmd === 'show' && rest.length === 1) process.stdout.write(renderPrompt(DEFAULT_ROOT, rest[0]));
+    else throw new Error('사용법: prompts.mjs [list | validate | header <터미널 이름> | show <역할>]');
+  } catch (e) { console.error(`오류: ${e.message}`); process.exitCode = 1; }
 }

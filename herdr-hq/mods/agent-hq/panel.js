@@ -479,13 +479,6 @@ const TEAM_CHOICES = [
   ["verification", "검증 수준", [["adaptive", "작업별"], ["quick", "빠른"], ["full", "전체"]]],
   ["review", "독립 검토", [[false, "선택"], [true, "필수"]]],
 ];
-const TEAM_AGENTS = [
-  ["codex", "Codex", [["on", "사용"], ["agy", "끔 · Antigravity가 대신"], ["claude", "끔 · Claude가 대신"]]],
-  ["agy", "Antigravity", [["on", "사용"], ["codex", "끔 · Codex가 대신"], ["claude", "끔 · Claude가 대신"]]],
-  ["qa", "QA", [["on", "사용"], ["codex", "끔 · Codex가 대신"], ["claude", "끔 · Claude가 대신"]]],
-];
-const TEAM_MODELS = [["codex", "Codex 모델"], ["agy", "Antigravity 모델"], ["qa", "QA 모델"]];
-
 function smallButton(id, text, { theme, active = false, disabled = false, onClick }) {
   const accent = tc(theme, "accent", "#60A5FA");
   return div()
@@ -505,7 +498,7 @@ function smallButton(id, text, { theme, active = false, disabled = false, onClic
     .child(text);
 }
 
-function renderTeamSection(model, { theme, teamEdit, onSetTeam, onEditModel, onSaveModel, onCancelModel, onToggleTeam }) {
+function renderTeamSection(model, { theme, teamEdit, onSetTeam, onToggleTeam }) {
   const { team } = model;
   if (!team) return null; // .hc가 없는 프로젝트이거나 아직 읽는 중
   const muted = tc(theme, "muted", "#94A3B8");
@@ -523,9 +516,8 @@ function renderTeamSection(model, { theme, teamEdit, onSetTeam, onEditModel, onS
     .child(div().flex_none().text_size(11).text_color(muted).child(label))
     .child(h_flex().gap(4).items_center().children(controls));
 
-  const off = TEAM_AGENTS.filter(([role]) => (settings?.agents?.[role] ?? "on") !== "on").map(([, label]) => label);
   const summary = settings
-    ? TEAM_CHOICES.map(([key, label, choices]) => `${label} ${choices.find(([value]) => value === settings[key])[1]}`).concat(off.length ? `꺼짐 ${off.join(", ")}` : []).join(" · ")
+    ? TEAM_CHOICES.map(([key, label, choices]) => `${label} ${choices.find(([value]) => value === settings[key])[1]}`).join(" · ")
     : "설정 파일 없음 · 위임 제한 없음";
   const commitNote = team.uncommitted
     ? [note("커밋 필요: .hc/team.json 을 커밋하기 전에는 기동 스크립트가 터미널을 띄우지 않습니다.", "#F59E0B")]
@@ -547,45 +539,10 @@ function renderTeamSection(model, { theme, teamEdit, onSetTeam, onEditModel, onS
       onClick: (cx) => onSetTeam?.(key, value, cx),
     })));
   const rows = TEAM_CHOICES.map(([key, label, choices]) => choiceRow(key, label, choices, settings?.[key]));
-  for (const [role, label, choices] of TEAM_AGENTS) rows.push(choiceRow(`agents.${role}`, label, choices, settings ? settings.agents?.[role] ?? "on" : null));
-  for (const [role, label] of TEAM_MODELS) {
-    const current = settings?.models[role] ?? null;
-    if (teamEdit?.editing !== role) {
-      rows.push(row(label, [
-        div().max_w(150).text_size(11).truncate().text_color(tc(theme, "foreground", "#E2E8F0")).child(current ?? "CLI 기본값"),
-        smallButton(`team-model-${role}`, "변경", { theme, disabled: saving, onClick: (cx) => onEditModel?.(role, current, cx) }),
-      ]));
-      continue;
-    }
-    rows.push(v_flex()
-      .id(`team-model-editor-${role}`)
-      .w_full()
-      .gap(5)
-      .on_key_down((ev, cx) => {
-        if (["escape", "esc"].includes(String(ev?.key ?? "").toLowerCase())) onCancelModel?.(cx);
-      })
-      .child(note(`${label} (Enter 저장 · Esc 취소 · 비우면 CLI 기본값)`))
-      .child(
-        Input.new(teamEdit.input)
-          .w_full()
-          .h(26)
-          .px(6)
-          .py(2)
-          .rounded(4)
-          .bg("#1E293B")
-          .border(1)
-          .border_color("#38BDF8")
-          .text_size(11)
-          .text_color("#F8FAFC"),
-      )
-      .child(h_flex().gap(4).justify_end()
-        .child(smallButton("team-model-cancel", "취소", { theme, onClick: (cx) => onCancelModel?.(cx) }))
-        .child(smallButton("team-model-save", saving ? "저장 중…" : "저장", { theme, disabled: saving, onClick: (cx) => onSaveModel?.(cx) }))));
-  }
   if (teamEdit?.error) rows.push(note(teamEdit.error, "#EF4444"));
   if (!settings) rows.push(note("설정 파일이 없어 위임을 제한하지 않습니다. 하나를 고르면 나머지는 기본값으로 .hc/team.json 을 만듭니다."));
   rows.push(...commitNote);
-  rows.push(note("방식·위임 수·검증 수준·에이전트 끄기는 다음 지시부터, 모델과 다시 켜기는 다음 기동부터 적용됩니다. 병렬과 독립 검토는 지침이며 도구가 강제하지 않습니다."));
+  rows.push(note("다음 지시부터 적용됩니다. 병렬과 독립 검토는 지침이며 도구가 강제하지 않습니다."));
   return sectionCard("운영 설정", [head, ...rows], theme);
 }
 
@@ -958,7 +915,7 @@ export function panelView(
     .gap(10)
     .overflow_y_scrollbar()
     .children([renderAlertsSection(model, { theme, onSelect })].filter(Boolean))
-    .children([renderTeamSection(model, { theme, teamEdit, onSetTeam, onEditModel, onSaveModel, onCancelModel, onToggleTeam })].filter(Boolean))
+    .children([renderTeamSection(model, { theme, teamEdit, onSetTeam, onToggleTeam })].filter(Boolean))
     .child(
       renderMemberDetail(activeMember, model, {
         theme,

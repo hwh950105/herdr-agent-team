@@ -4,6 +4,7 @@ import { appendFileSync, chmodSync, closeSync, mkdirSync, mkdtempSync, openSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { DEFAULT_TEAM } from '../mods/agent-hq/team.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const feedPath = fileURLToPath(new URL('../mods/agent-hq/feed.mjs', import.meta.url));
@@ -262,13 +263,13 @@ test('작업별 검사 표시는 확정 증거와 단순 실행 기록을 구분
 
 test('운영 설정을 검증해 읽고, 잘못됐거나 읽지 못해도 feed는 유지한다', (t) => {
   const dir = project(t);
-  fixture(dir, 'team.json', JSON.stringify({ models: { codex: 'm-1' } }));
-  assert.deepEqual(runFeed(dir).team, { settings: { mode: 'auto', workers: 2, verification: 'adaptive', review: false, agents: {}, models: { codex: 'm-1' } }, error: null, uncommitted: null });
-  fixture(dir, 'team.json', JSON.stringify({ models: { agy: 3 } }));
+  fixture(dir, 'team.json', JSON.stringify({ roles: { dev1: { model: 'm-1' } } }));
+  assert.deepEqual(runFeed(dir).team, { settings: { ...DEFAULT_TEAM, roles: { ...DEFAULT_TEAM.roles, dev1: { ...DEFAULT_TEAM.roles.dev1, model: 'm-1' } } }, error: null, uncommitted: null });
+  fixture(dir, 'team.json', JSON.stringify({ roles: { dev2: { model: 3 } } }));
   const bad = runFeed(dir);
   assert.equal(bad.ok, true);
   assert.equal(bad.team.settings, null);
-  assert.match(bad.team.error, /models/);
+  assert.match(bad.team.error, /dev2\.model/);
   if (process.platform === 'win32' || process.getuid() === 0) return; // 읽기 권한을 막을 수 없는 환경
   fixture(dir, 'results.jsonl', '');
   for (const name of ['team.json', 'results.jsonl']) chmodSync(join(dir, '.hc', name), 0);

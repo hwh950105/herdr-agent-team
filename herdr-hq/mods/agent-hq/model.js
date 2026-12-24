@@ -103,13 +103,14 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
     }
   }
 
+  const teamRoles = (ok ? feed?.team?.settings?.roles : null) ?? {};
   function member(terminal, role) {
     const address = terminal?.address ?? null;
     const isLead = terminal != null && terminal === lead;
     const task = terminal ? currentTasks.get(address) ?? null : null;
     const count = isLead ? openTasks.length : (openCounts.get(address) ?? 0);
     const session = (ok && address != null ? feed?.agents?.[address] : null) ?? null;
-    const configured = terminal && ok ? feed?.team?.settings?.models[role.match?.suffix?.slice(1)] : null;
+    const setting = teamRoles[role.key] ?? null;   // roles.json의 key = team.json의 역할
     const waiting = isLead ? count > 0 : isOpen(task);
     return {
       id: address ?? `seat:${role.key}`,
@@ -122,8 +123,9 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
       since_ms: since.get(address) ?? terminal?.status_ms ?? null,
       uptime_ms: terminal?.created_ms == null ? null : now - terminal.created_ms,
       app: terminalApp(terminal),
+      ai: setting?.ai ?? null, // 설정한 AI. 빈 자리의 캐릭터에 쓴다
       program: terminal?.program?.name ?? null,
-      model: memberModel(terminal, session, configured),
+      model: memberModel(terminal, session, terminal ? setting?.model : null),
       activity_ms: session?.activity_ms ?? null,
       usage: session?.usage ?? null,
       limits: session?.limits ?? [],
@@ -139,12 +141,10 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
     const role = roles.roles.find((candidate) => roleMatches(candidate, terminal, lead)) ?? roles.fallback;
     byRole.get(role).push(member(terminal, role));
   }
-  const agents = (ok ? feed?.team?.settings?.agents : null) ?? {};
-  const isOff = (role) => (agents[role.match?.suffix?.slice(1)] ?? 'on') !== 'on';
   const members = [];
   for (const [role, occupants] of byRole) {
     if (occupants.length) members.push(...occupants);
-    else if (role.seat && !isOff(role)) members.push(member(null, role));
+    else if (role.seat && teamRoles[role.key]?.on !== false) members.push(member(null, role));
   }
 
   const membersByAddress = new Map(members.filter(({ address }) => address != null).map((m) => [m.address, m]));

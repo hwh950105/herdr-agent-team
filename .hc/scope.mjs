@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// 작업별 쓰기 범위 예약·변경 검사·검증 기록. 의존성 없음(Node 18+). task.ps1·task.sh 가 부르며 Claude만 쓴다.
+// 작업별 쓰기 범위 예약·변경 검사·검증 기록. 의존성 없음(Node 18+). task.ps1·task.sh 가 부르며 PM만 쓴다.
 //   start   <작업ID> <대상> <지시문파일> [--fix-of <이전ID>] [--name <터미널 이름>]   보내기 직전: 범위 겹침·수정 횟수·작업 방식·꺼 둔 에이전트·위임 수 검사, 기준선 저장
-//   claim   <작업ID> <경로>...                                Claude가 직접 고칠 파일을 예약(보내지 않음)
+//   claim   <작업ID> <경로>...                                PM이 직접 고칠 파일을 예약(보내지 않음)
 //   check   <작업ID>                                          기준선 이후 바뀐 파일을 범위별로 분류
 //   test    [<작업ID>] [--full]                               .hc/harness.json 의 검사 실행·기록. 작업ID가 없으면 통합 검사
 //   verify  <작업ID> [메모]                                   check 통과 + 보고 done 이면 verified 기록. 검사 증거가 없거나 낡았으면 먼저 검사를 실행
@@ -18,7 +18,9 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Refuse, configText, judge, planOf, runChecks } from './harness.mjs';
-import { LEVELS, loadTeam, offTarget } from './team.mjs';
+import { LEVELS, loadTeam, roleOf } from './team.mjs';
+
+const SAFE_CWD = path.dirname(process.execPath);   // Windows는 PATH보다 작업 폴더의 실행 파일을 먼저 찾으므로 프로젝트 폴더에서 git을 부르지 않는다
 
 export const MAX_FIX = 3;
 const ROOT = process.env.HC_SCOPE_ROOT
@@ -121,7 +123,7 @@ function hashStable(a, r) {
 /** git이 무시하는 폴더(dist/ 등, 끝에 /). 협업·권한 파일이 있는 .hc/·.claude/ 는 무시 대상이어도 감시한다. git 저장소가 아니면 없음. */
 function ignoredDirs(root) {
   const git = (args, input) => {
-    const r = spawnSync('git', ['-c', 'core.fsmonitor=false', ...args], { cwd: root, input, encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
+    const r = spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...args], { cwd: SAFE_CWD, input, encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
     return r.status === 0 ? r.stdout.split('\0').filter(Boolean) : [];
   };
   const dirs = git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z']).filter((p) => p.endsWith('/') && !/^\.(hc|claude)\//i.test(p));
@@ -131,7 +133,7 @@ function ignoredDirs(root) {
 
 /** 커밋되지 않는 무시 규칙(.git/info/exclude, core.excludesFile)의 식별값. 이 규칙으로 폴더를 검사에서 숨기면 변경으로 드러나게 한다. */
 function localIgnoreHash(root) {
-  const git = (...args) => { const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true }); return r.status === 0 ? r.stdout.trim() : ''; };
+  const git = (...args) => { const r = spawnSync('git', ['-C', root, ...args], { cwd: SAFE_CWD, encoding: 'utf8', windowsHide: true }); return r.status === 0 ? r.stdout.trim() : ''; };
   const exclude = git('rev-parse', '--git-path', 'info/exclude');
   if (!exclude) return null;   // git 저장소가 아니다
   const personal = git('config', '--type=path', '--get', 'core.excludesFile') || path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'git', 'ignore');
@@ -171,7 +173,7 @@ export function scan(root = ROOT) {
 // git이 무시하는 파일(빌드 산출물 등)은 검사 도중 바뀌는 것이 정상이라 소스 식별값에서 뺀다. git 저장소가 아니면 빼지 않는다.
 function sourceOf(now) {
   const files = Object.keys(now);
-  const r = spawnSync('git', ['check-ignore', '-z', '--stdin'], { cwd: ROOT, input: files.join('\0'), encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
+  const r = spawnSync('git', ['-C', ROOT, 'check-ignore', '-z', '--stdin'], { cwd: SAFE_CWD, input: files.join('\0'), encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
   const ignored = new Set(r.status === 0 ? r.stdout.split('\0') : []);
   return Object.fromEntries(files.filter((k) => !ignored.has(k)).map((k) => [k, now[k]]));
 }
@@ -275,8 +277,8 @@ function checkTeam(id, name) {
   const team = loadTeam(ROOT);
   if (!team) return;
   if (team.mode === 'solo') throw new Refuse('단독 방식(.hc/team.json 의 mode=solo)이라 위임하지 않습니다. 직접 작업은 claim 으로 예약하세요.');
-  const off = offTarget(team, name);
-  if (off) throw new Refuse(`${off[0]} 는 꺼 둔 에이전트입니다(.hc/team.json 의 agents). ${off[1] === 'claude' ? '대신 지휘자(Claude)가 직접 하고 claim 으로 예약하세요' : `대신 ${off[1]} 에게 보내세요`}.`);
+  const role = roleOf(name);
+  if (role && !team.roles[role].on && role !== 'art') throw new Refuse(`${role} 는 꺼 둔 역할입니다(.hc/team.json 의 roles). 켜져 있는 다른 담당에게 보내거나 직접 claim 으로 예약하고 하세요.`);
   const busy = allRecords().filter((r) => r.kind === 'task' && r.id !== id && ['working', 'pending'].includes(stateOf(r)));
   if (busy.length >= team.workers) {
     throw new Refuse(`동시 위임 한도 ${team.workers}개(.hc/team.json 의 workers)에 도달했습니다.${busy.length ? `\n${busy.map((r) => `  ${r.id} (${r.target}, ${stateOf(r)})`).join('\n')}\n끝나기를 기다리거나, 보내지 않은 작업이면 release 하세요.` : ''}`);
@@ -501,8 +503,8 @@ function main(argv) {
     case 'claim': {
       need(2, 'claim <작업ID> <경로>...');
       const [id, ...paths] = a;
-      reserve({ id, target: 'claude', body: `담당 파일: ${paths.join(', ')}`, kind: 'claim' });
-      out(`예약: ${id} (Claude 직접 작업) ${paths.join(', ')}`);
+      reserve({ id, target: 'pm', body: `담당 파일: ${paths.join(', ')}`, kind: 'claim' });
+      out(`예약: ${id} (PM 직접 작업) ${paths.join(', ')}`);
       return 0;
     }
     case 'sent': {

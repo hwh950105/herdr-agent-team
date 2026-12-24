@@ -17,7 +17,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const templatePath = dirname(fileURLToPath(import.meta.url));
 const SRC = realpathSync.native(templatePath);
 // 배치할 템플릿 파일(디렉터리는 안의 파일 전부). herdr-hq·docs·README는 프로젝트에 넣지 않는다.
-const INCLUDE = ['AGENTS.md', 'CLAUDE.md', '.hc', '.claude/agents/hc-qa.md', '.claude/skills/hc-qa-review'];
+const INCLUDE = ['AGENTS.md', 'CLAUDE.md', '.hc', '.claude/skills/hc-qa-review'];
+// 예전에 배치했지만 이제 템플릿에 없는 경로. 업데이트 때 지우려면 기록을 함께 봐야 한다.
+const RETIRED = ['.claude/agents/hc-qa.md'];
 // 실행 기록·로컬 승인·개인 설정과 이 저장소 전용 검사 명령(harness.json)은 배포하지 않는다.
 const EXCLUDE_DIRS = ['.hc/tasks', '.hc/reports', '.hc/qa', '.hc/art', '.hc/logs', '.hc/hermes'];
 const EXCLUDE_FILE = (rel) => ['.hc/local.env', '.hc/results.jsonl', '.hc/harness.json'].includes(rel) || /^\.hc\/[^/]*\.local\.json$/.test(rel);
@@ -31,7 +33,6 @@ const BLOCK = {
   'AGENTS.md': /<!-- herdr-agent-team:agents start[\s\S]*?<!-- herdr-agent-team:agents end -->/,
   'CLAUDE.md': /<!-- herdr-agent-team:claude start[\s\S]*?<!-- herdr-agent-team:claude end -->/,
 };
-const AGY_APPROVAL_DEFAULT = '없음 (승인하면 날짜와 함께 적고 .hc/local.env에 AGY_MODE=bypass)';
 
 function projectAgents(file) {
   const sections = readFileSync(file, 'utf8').split(/(?=^##[ \t])/m);
@@ -39,7 +40,7 @@ function projectAgents(file) {
   if (projectSection >= 0) {
     sections[projectSection] = sections[projectSection].replace(
       /^(\|[ \t]*Antigravity 권한 우회 승인 기록[ \t]*\|)[^\r\n]*(\|[ \t]*)(?=\r?$)/m,
-      `$1 ${AGY_APPROVAL_DEFAULT} $2`,
+      '$1 없음 $2',
     );
   }
   return Buffer.from(sections.join(''));
@@ -90,7 +91,7 @@ const git = (...args) => spawnSync('git', ['-c', 'core.quotepath=false', '-c', '
 /** 경로 → 그 파일의 지난 버전 blob ID들. HEAD까지만 본다: 프로젝트가 더 새 버전이면 옛 내용으로 되돌리지 않는다. */
 function templateHistory() {
   const history = new Map();
-  const r = git('log', '-m', '--raw', '--no-abbrev', '--no-renames', '--format=', '--relative', 'HEAD', '--', ...INCLUDE);
+  const r = git('log', '-m', '--raw', '--no-abbrev', '--no-renames', '--format=', '--relative', 'HEAD', '--', ...INCLUDE, ...RETIRED);
   for (const line of r.status === 0 ? r.stdout.split('\n') : []) {
     const m = line.match(/^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) \w+\t(.+)$/);
     if (m && !/^0+$/.test(m[1])) history.set(m[2], (history.get(m[2]) ?? new Set()).add(m[1]));
@@ -290,8 +291,8 @@ if (kept.length) {
   process.exit(1);
 }
 
-const oldRoles = result.skipped.filter((rel) => rel.startsWith('.hc/roles/') && !present.has(rel));
-if (oldRoles.length) notes.push(`${oldRoles.join(', ')} 는 이제 아무도 읽지 않습니다. 직접 적은 지침을 .hc/prompts/project.md 로 옮기세요(역할별 규칙은 '## Codex' 처럼 제목을 나눔).`);
+const oldRoles = result.skipped.filter((rel) => /^\.(hc\/(roles|prompts)|claude\/agents)\//.test(rel) && !present.has(rel));
+if (oldRoles.length) notes.push(`${oldRoles.join(', ')} 는 이제 아무도 읽지 않습니다. 직접 적은 지침을 .hc/prompts/project.md 로 옮기세요(역할별 규칙은 '## 풀스택', '## QA' 처럼 제목을 나눔).`);
 
 // 검사 명령: 없을 때만 프로젝트 설정에서 찾아 적는다.
 const harness = checkedPath(DST, '.hc/harness.json');
@@ -359,6 +360,7 @@ const path = (rel) => posix(relative(process.cwd(), join(DST, rel))) || rel;
 console.log(update ? `다음 단계:
   1. git diff 로 확인하고 커밋한다. 커밋 전에는 기동 스크립트가 터미널을 띄우지 않는다.
   2. 떠 있던 하위 터미널은 작업이 없을 때 닫고 다시 띄운다.` : `다음 단계:
-  1. ${path('.hc/prompts/project.md')} 에 프로젝트 설명과 규칙을 채운다. Claude에게 "프로젝트를 읽고 채워 줘"라고 맡겨도 된다.
+  1. ${path('.hc/prompts/project.md')} 에 프로젝트 설명과 규칙을 채운다. PM에게 "프로젝트를 읽고 채워 줘"라고 맡겨도 된다.
   2. ${path('.hc/harness.json')} 의 검사 명령이 맞는지 확인하고 모두 커밋한다. 커밋 전에는 기동 스크립트가 터미널을 띄우지 않는다.
-  3. Herdr 앱에서 이 폴더를 열고, 앱 안 터미널에서 claude 를 실행한 뒤 "에이전트 팀 띄워 줘"(Windows: .hc\\up.ps1, macOS: .hc/up.sh)를 요청한다.`);
+  3. 역할별 AI를 바꾸려면 .hc/task.sh team set roles.dev2.ai codex 처럼 정한다(기본: PM·풀스택 2·QA는 Claude, 풀스택 1은 Codex).
+  4. Herdr 앱에서 이 폴더를 열고, 앱 안 터미널에서 .hc/up.sh pm (Windows: .hc\\up.ps1 pm)으로 PM을 시작한 뒤 "에이전트 팀 띄워 줘"라고 요청한다.`);

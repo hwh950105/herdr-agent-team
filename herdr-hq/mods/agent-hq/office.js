@@ -1,7 +1,7 @@
 // Agent HQ 픽셀아트 사무실 화면 (gpui-kit 네이티브, 4px 격자)
 import { div } from "gpui-kit";
 import { Input, h_flex, v_flex } from "gpui-base";
-import { duckMood, duckWidth } from "./duck.js";
+import { duckMood, duckWidth, speciesOf } from "./duck.js";
 import {
   checkBadge,
   clip,
@@ -53,8 +53,8 @@ const ROOM_META = {
 };
 
 const VALID_ZONES = new Set(Object.keys(ROOM_META));
-// 리모델링: 백엔드·프론트·QA 좌석을 하나의 개발실로 합쳤다. roles.json의 zone 값은 그대로 두고 여기서 모은다.
-const ZONE_ALIAS = { backend: "dev", frontend: "dev", qa: "dev", art: "dev" }; // art는 팀 열 없이 남는 빈 좌석에 앉는다.
+// 리모델링: 풀스택 1·2·QA 좌석을 하나의 개발실로 합쳤다. roles.json의 zone 값은 그대로 두고 여기서 모은다.
+const ZONE_ALIAS = { dev1: "dev", dev2: "dev", qa: "dev", art: "dev" }; // art는 팀 열 없이 남는 빈 좌석에 앉는다.
 
 function buildRooms(W, H, twoCol) {
   const pad = 12;
@@ -470,10 +470,10 @@ function drawDevDesk(st, accentColor, isOffline, compact) {
   return out;
 }
 
-// 개발실 고정 좌석 6개: 열 = 팀(백엔드·프론트·QA), 행 2줄. 팀원 배치와 빈 책상이 같은 좌표를 쓴다.
+// 개발실 고정 좌석 6개: 열 = 팀(풀스택 1·2·QA), 행 2줄. 팀원 배치와 빈 책상이 같은 좌표를 쓴다.
 const DEV_TEAMS = [
-  { zone: "backend", color: "#22C55E" },
-  { zone: "frontend", color: "#3B82F6" },
+  { zone: "dev1", color: "#22C55E" },
+  { zone: "dev2", color: "#3B82F6" },
   { zone: "qa", color: "#A855F7" },
 ];
 function devSeats(box) {
@@ -1023,7 +1023,7 @@ export function officeView(
 
       const figureEl = !isOffline
         ? duckMood(vis.mood, charH, {
-            species: m.role?.species ?? "crab",
+            species: m.role?.species ?? speciesOf(m.app ?? m.ai ?? "claude"),
             colors: {
               body: roleColor,
               shade: darkenHex(roleColor, 0.72),

@@ -113,17 +113,11 @@ test('최근 목록 밖의 열린 작업도 상태·건수·보고 누락 경고
   assert.ok(result.alerts.some(({ member, text }) => member === 'worker' && text.includes(older.id)));
 });
 
-test('그림 담당(-art-codex, -art-agy)은 백엔드·프론트 규칙(-codex, -agy)보다 먼저 맞춘다', () => {
-  const result = model({ terminals: [
-    terminal('c', { name: 'repo-art-codex' }),
-    terminal('g', { name: 'repo-art-agy' }),
-    terminal('b', { name: 'repo-codex' }),
-    terminal('f', { name: 'repo-agy' }),
-  ] });
-  const keyOf = Object.fromEntries(result.members.filter((m) => m.address).map((m) => [m.address, m.role.key]));
-  assert.deepEqual(keyOf, { lead: 'pm', c: 'art-codex', g: 'art-agy', b: 'backend', f: 'frontend' });
-  assert.equal(result.members.filter((m) => m.name === 'BE노예').length, 1);
-  assert.equal(result.members.filter((m) => m.name === 'FE노예').length, 1);
+test('터미널 이름의 역할로 자리를 정하고, 어떤 AI가 맡았는지는 따로 알려 준다', () => {
+  const settings = { roles: { dev1: { on: true, ai: 'codex' }, qa: { on: true, ai: 'agy' } } };
+  const result = model({ terminals: [terminal('a', { name: 'repo-art', app: 'codex' }), terminal('b', { name: 'repo-dev1', app: 'claude-code' })], feed: { ok: true, tasks: [], events: [], team: { settings } } });
+  const by = Object.fromEntries(result.members.map((m) => [m.role.key, [m.app, m.ai]]));
+  assert.deepEqual([by.art, by.dev1, by.qa], [['codex', null], ['claude-code', 'codex'], [null, 'agy']]);
 });
 
 test('역할 순서와 주소순을 지키고 빈 자리, fallback, 표시 필드를 채운다', () => {
@@ -133,8 +127,8 @@ test('역할 순서와 주소순을 지키고 빈 자리, fallback, 표시 필�
   const customRoles = { ...roles, roles: [...roles.roles, customRole] };
   const terminals = [
     lead,
-    terminal('b', { name: 'repo-b-codex' }),
-    terminal('a', { name: 'repo-a-codex', created_ms: now - 3000, program: { name: 'Codex' }, report: { app: 'codex', msg: '검토 중' }, cwd }),
+    terminal('b', { name: 'repo-b-dev1' }),
+    terminal('a', { name: 'repo-a-dev1', created_ms: now - 3000, program: { name: 'Codex' }, report: { app: 'codex', msg: '검토 중' }, cwd }),
     terminal('guest'),
     terminal('custom', { name: null, app: 'custom-app' }),
   ];
@@ -142,11 +136,11 @@ test('역할 순서와 주소순을 지키고 빈 자리, fallback, 표시 필�
   const result = buildModel({ terminals, spaces, roles: customRoles, feed: { ok: true, git, tasks: [], events: [] }, now });
   assert.deepEqual(result.project, { name: 'project', dir: cwd });
   assert.equal(result.git, git);
-  assert.deepEqual(result.members.map(({ id }) => id), ['lead', 'a', 'b', 'seat:frontend', 'seat:qa', 'custom', 'guest']);
+  assert.deepEqual(result.members.map(({ id }) => id), ['lead', 'a', 'b', 'seat:dev2', 'seat:qa', 'custom', 'guest']);
   const [, a, , , emptySeat, custom, guest] = result.members;
   assert.deepEqual(a, {
-    id: 'a', address: 'a', role: roles.roles.find((r) => r.key === 'backend'), lead: false, name: 'BE노예', state: 'IDLE', status: 'idle',
-    since_ms: now - 1000, uptime_ms: 3000, app: 'codex', program: 'Codex', msg: '검토 중', cwd, task: null, open_tasks: 0,
+    id: 'a', address: 'a', role: roles.roles.find((r) => r.key === 'dev1'), lead: false, name: 'FS1노예', state: 'IDLE', status: 'idle',
+    since_ms: now - 1000, uptime_ms: 3000, app: 'codex', ai: null, program: 'Codex', msg: '검토 중', cwd, task: null, open_tasks: 0,
     model: { name: null, source: null, configured: null, mismatch: false }, activity_ms: null, usage: null, limits: [],
   });
   assert.equal(emptySeat.state, 'OFFLINE');
@@ -209,8 +203,8 @@ test('feed 대기 또는 실패 시에도 터미널 모델을 유지한다', () 
 });
 
 test('roles.json의 고정 name이 터미널 이름(프로젝트 접두사)보다 우선한다', () => {
-  const result = model({ terminals: [terminal('a', { name: 'repo-codex' }), terminal('g', { name: 'repo-misc' })] });
-  assert.equal(result.members.find((m) => m.id === 'a').name, 'BE노예');
+  const result = model({ terminals: [terminal('a', { name: 'repo-dev1' }), terminal('g', { name: 'repo-misc' })] });
+  assert.equal(result.members.find((m) => m.id === 'a').name, 'FS1노예');
   assert.equal(result.members.find((m) => m.id === 'lead').name, 'PM노예');
   assert.equal(result.members.find((m) => m.id === 'g').name, 'repo-misc'); // 고정 이름 없는 역할은 터미널 이름
 });
@@ -219,12 +213,12 @@ test('에이전트가 아닌 하위 터미널(-dev 서버 등)은 server 역할�
   const m = model({ terminals: [
     terminal('t9', { name: 'proj-dev', status: null }),
     terminal('t8', { name: 'watch', status: null }),
-    terminal('t7', { name: 'proj-codex', status: null, app: 'codex' }),
+    terminal('t7', { name: 'proj-dev1', status: null, app: 'codex' }),
   ] });
   const byAddr = new Map(m.members.map((x) => [x.address, x]));
   assert.equal(byAddr.get('t9').role.key, 'server');
   assert.equal(byAddr.get('t8').role.key, 'server');
-  assert.equal(byAddr.get('t7').role.key, 'backend'); // 상태 보고 전 에이전트도 이름 규칙이 먼저
+  assert.equal(byAddr.get('t7').role.key, 'dev1'); // 상태 보고 전 에이전트도 이름 규칙이 먼저
   assert.equal(m.counts.total, m.members.filter((x) => x.role.key !== 'server').length);
   const crashed = model({ terminals: [terminal('t9', { name: 'proj-dev', status: null, state: 'exited', exit_code: 1, finished_ms: now - 1000 })] });
   assert.ok(crashed.alerts.some((a) => a.member === 't9' && a.level === 'error'));
@@ -261,23 +255,23 @@ test('알림은 승인 대기, 오류, 무활동, 장시간, 보고 누락, 모�
       terminal('a-qa', { name: 'p-qa' }), terminal('b-late'), terminal('c-long', { status: 'working', status_ms: now - 30 * MIN }),
       terminal('d-quiet', { status: 'working', status_ms: now - 30 * MIN }), terminal('e-error', { state: 'exited', exit_code: 1 }), terminal('f-blocked', { status: 'blocked' }),
     ],
-    feed: { ok: true, events: [], tasks: [task({ target: 'b-late', sent_ms: now - 6 * MIN })], team: { settings: { models: { qa: 'opus' } } },
+    feed: { ok: true, events: [], tasks: [task({ target: 'b-late', sent_ms: now - 6 * MIN })], team: { settings: { roles: { qa: { model: 'opus' } } } },
       agents: { 'a-qa': session(), 'c-long': session(), 'd-quiet': session({ activity_ms: now - 30 * MIN }) } },
   });
   assert.deepEqual(result.alerts.map(({ member }) => member), ['f-blocked', 'e-error', 'd-quiet', 'c-long', 'b-late', 'a-qa']);
   assert.ok(result.alerts.every((alert) => !('rank' in alert)));
 });
 
-test('운영 설정에서 끈 에이전트의 빈 자리는 세지 않고, 떠 있으면 보여 준다', () => {
-  const feed = { ok: true, tasks: [], events: [], team: { settings: { agents: { agy: 'claude' }, models: {} } } };
-  assert.deepEqual(model({ feed }).members.map(({ id }) => id), ['lead', 'seat:backend', 'seat:qa']);
-  assert.ok(model({ feed, terminals: [terminal('t3', { name: 'p-agy' })] }).members.some(({ id }) => id === 't3'));
+test('운영 설정에서 끈 역할의 빈 자리는 세지 않고, 떠 있으면 보여 준다', () => {
+  const feed = { ok: true, tasks: [], events: [], team: { settings: { roles: { dev2: { on: false } } } } };
+  assert.deepEqual(model({ feed }).members.map(({ id }) => id), ['lead', 'seat:dev1', 'seat:qa']);
+  assert.ok(model({ feed, terminals: [terminal('t3', { name: 'p-dev2' })] }).members.some(({ id }) => id === 't3'));
 });
 
 test('모델은 세션 기록, 실행 인자, 미확인 순으로 쓰고 설정과 다를 때만 표시한다', () => {
   const see = (session, configured, argv) => model({
-    terminals: [terminal('worker', { name: 'p-codex', foreground: { argv } })],
-    feed: { ok: true, tasks: [], events: [], agents: { worker: session && { activity_ms: null, usage: null, limits: [], ...session } }, team: { settings: { models: { codex: configured } } } },
+    terminals: [terminal('worker', { name: 'p-dev1', foreground: { argv } })],
+    feed: { ok: true, tasks: [], events: [], agents: { worker: session && { activity_ms: null, usage: null, limits: [], ...session } }, team: { settings: { roles: { dev1: { model: configured } } } } },
   }).members.find(({ id }) => id === 'worker').model;
   assert.deepEqual(see(null, null, ['codex']), { name: null, source: null, configured: null, mismatch: false });
   assert.deepEqual(see(null, 'm-1', ['codex', '--model', 'm-1']), { name: 'm-1', source: 'launch', configured: 'm-1', mismatch: false });
