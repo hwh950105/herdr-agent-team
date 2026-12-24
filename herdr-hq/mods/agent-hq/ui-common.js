@@ -141,11 +141,11 @@ export function eventTypeLabel(type) {
 export function linkColor(type, status) {
   switch (type) {
     case "assign":
-      return "#F97316";
+      return "#3B82F6";
     case "qa":
       return "#A855F7";
     case "fix":
-      return "#EF4444";
+      return "#F97316";
     case "report":
       return status === "failed" || status === "blocked" ? "#EF4444" : "#22C55E";
     case "verify":

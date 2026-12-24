@@ -6,7 +6,7 @@ import {
   terminals, agents, spaces, theme, shared, setShared, run, exec, appHome, readTextFile,
   watchFolder, window, checking, layoutOptions, nextCommand, layout, setAgentOrder, props, machines, panes, hc, setBadge,
 } from "herdr";
-import { buildModel } from "./model.js";
+import { buildModel, deliveriesOf } from "./model.js";
 import { officeView } from "./office.js";
 import { panelView } from "./panel.js";
 import { topView } from "./top.js";
@@ -112,6 +112,8 @@ export default class AgentHq extends View {
     this.view = p.view ?? "office";
     this.size = null;
     this.hot = false;
+    this.landed = new Set(); // 받는 자리에 도착한(또는 날아가는 중인) 서류
+    this.launching = false;
     this.ticks = 0;
     this.totoEditing = false;
     this.totoInput = null;
@@ -615,7 +617,15 @@ export default class AgentHq extends View {
         });
       } else {
         setAgentOrder(model.members.filter((m) => m.address).map((m) => m.address));
+        // 크기를 알기 전에 그리면 출발 자리가 틀리므로 그때는 서류를 뺀다.
+        const deliveries = this.size ? deliveriesOf(model.links) : [];
+        if (animate && !this.launching && deliveries.some((d) => !this.landed.has(d.key))) {
+          this.launching = true; // 보낸 자리에 한 번 그린 뒤 받는 자리로 옮긴다.
+          cx.timer.after(80, (cx) => { this.launching = false; this.landed = new Set(deliveries.map((d) => d.key)); cx.notify(); });
+        }
         body = officeView(model, {
+          deliveries,
+          landed: this.landed,
           width: size.width,
           height: size.height,
           selected,

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { agyModels, codexModels } from '../mods/agent-hq/catalog.mjs';
-import { buildModel, restartReason, STATES, UNSUPPORTED } from '../mods/agent-hq/model.js';
+import { buildModel, deliveriesOf, restartReason, STATES, UNSUPPORTED } from '../mods/agent-hq/model.js';
 import { AIS } from '../mods/agent-hq/team.mjs';
 
 const roles = JSON.parse(readFileSync(new URL('../mods/agent-hq/roles.json', import.meta.url), 'utf8'));
@@ -187,6 +187,16 @@ test('링크는 최근 60초의 팀원 쌍에서 최신 8개를 고르고 표시
   assert.equal(result.events, events);
   assert.deepEqual(result.links, allowed.slice(0, 8).map(({ status, ...link }) => link));
   assert.equal(model({ ...inputs, events: [allowed[8]] }).links[0].ms, now - 60_000);
+});
+
+test('서류는 작업마다 최신 것만 남기고 같은 자리에 4장까지 쌓는다', () => {
+  const link = (id, type, ms, from = 'pm', to = 'w') => ({ id, type, ms, from, to });
+  const docs = deliveriesOf([link('a', 'report', 9, 'w', 'pm'), link('b', 'fix', 8), link('a', 'assign', 7), link('c', 'assign', 6), link('z', 'assign', 5, 'w', 'w'), ...['d', 'e', 'f'].map((id) => link(id, 'assign', 4))]);
+  assert.deepEqual(docs.map(({ id, type, to, slot }) => [id, type, to, slot]), [
+    ['a', 'report', 'pm', 0], ['b', 'fix', 'w', 0], ['c', 'assign', 'w', 1], ['d', 'assign', 'w', 2], ['e', 'assign', 'w', 3],
+  ]);
+  assert.equal(new Set(docs.map((d) => d.key)).size, docs.length);
+  assert.deepEqual(deliveriesOf(undefined), []);
 });
 
 test('feed 대기 또는 실패 시에도 터미널 모델을 유지한다', () => {

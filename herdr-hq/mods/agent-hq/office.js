@@ -15,6 +15,7 @@ import {
 } from "./ui-common.js";
 
 const U = 4;
+const FLIGHT_MS = 1400;
 const snap = (v) => Math.round(v / U) * U;
 const r = (x, y, w, h, c) => div().absolute().left(x).top(y).w(w).h(h).bg(c);
 
@@ -610,19 +611,21 @@ function targetZoneFor(member) {
   if (member.state === "TESTING") return "dev";
   // PM을 뺀 팀원은 실제로 움직일 때(작업·테스트·소통)와 사람이 봐야 할 때(승인 필요·오류)만 자리에 있고, 나머지는 휴게실.
   if (!member.lead && ["IDLE", "COMPLETED", "WAITING"].includes(member.state)) return "lounge";
-  // 소통 중(최근 지시·보고)은 자기 자리에서 점선 연결·말풍선으로만 보인다(회의실 없음).
+  // 소통 중(최근 지시·보고)은 자기 자리에서 서류·말풍선으로만 보인다(회의실 없음).
   const z = ZONE_ALIAS[member.role?.zone] ?? member.role?.zone;
   return VALID_ZONES.has(z) ? z : "lounge";
 }
 
-function findRecentLinkText(model, memberId) {
-  const links = Array.isArray(model?.links) ? model.links : [];
-  const hit = links.find((l) => l.from === memberId || l.to === memberId);
-  if (hit?.text) return clip(hit.text, 20);
-  const events = Array.isArray(model?.events) ? model.events : [];
-  const ev = events.find((e) => e.from === memberId || e.to === memberId);
-  if (ev?.text) return clip(ev.text, 20);
-  return "소통 중";
+// 소통 말풍선: 윗줄은 누가 누구에게, 아랫줄은 내용. 자기와 관련된 가장 최근 지시·보고를 쓴다.
+function talkBubble(model, memberId) {
+  const mine = (e) => e.from === memberId || e.to === memberId;
+  const hit = (model?.links ?? []).find(mine) ?? (model?.events ?? []).find(mine);
+  if (!hit) return { text: "소통 중", color: "#F59E0B" };
+  const label = (id) => {
+    const m = (model?.members ?? []).find((x) => x.id === id);
+    return m?.lead ? "PM" : m?.role?.label ?? m?.name ?? "?";
+  };
+  return { head: `${label(hit.from)} → ${label(hit.to)}`, text: clip(hit.text || "소통 중", 20), color: linkColor(hit.type, resolveLinkStatus(hit, model)) };
 }
 
 // "...!!!"를 잘라 보이는 폭만 왕복시켜 ". → .. → ... → ...!!!"로 보이게 한다(네이티브 loop, 다시 그리기 없음).
@@ -645,7 +648,7 @@ function memberVisual(member, model) {
     case "COMMUNICATING":
       return {
         mood: "stab",
-        bubble: { text: findRecentLinkText(model, member.id), color: "#F59E0B" },
+        bubble: talkBubble(model, member.id),
       };
     case "WAITING":
       return { mood: "content", bubble: { text: "⏳ 대기", color: "#EAB308" } };
@@ -665,34 +668,18 @@ function memberVisual(member, model) {
   }
 }
 
-function drawLinkDashed(fromPt, toPt, color, animate) {
-  // ㄱ자 경로: (x1, y1) -> (x2, y1) -> (x2, y2)
-  const x1 = snap(fromPt.x);
-  const y1 = snap(fromPt.y);
-  const x2 = snap(toPt.x);
-  const y2 = snap(toPt.y);
-  const step = 12;
-  const dots = [];
-
-  const dx = x2 >= x1 ? step : -step;
-  const hCount = Math.min(40, Math.floor(Math.abs(x2 - x1) / step));
-  for (let i = 0; i <= hCount; i++) {
-    dots.push(r(x1 + i * dx - 2, y1 - 2, 4, 4, color));
-  }
-
-  const dy = y2 >= y1 ? step : -step;
-  const vCount = Math.min(40, Math.floor(Math.abs(y2 - y1) / step));
-  for (let i = 1; i <= vCount; i++) {
-    dots.push(r(x2 - 2, y1 + i * dy - 2, 4, 4, color));
-  }
-
-  // 도착점 강조 8x8 점
-  dots.push(r(x2 - 4, y2 - 4, 8, 8, color));
-
-  const group = div().absolute().left(0).top(0).w(1).h(1).children(dots);
+// 지시·보고 서류. landed가 false면 보낸 자리에 그리고, 다음 그리기에서 받는 자리로 옮기면 transition이 날려 보낸다.
+// loop는 왕복이라 방향이 헷갈려 쓰지 않는다.
+function drawDelivery(doc, fromPt, toPt, color, { landed, animate }) {
+  const at = landed ? toPt : fromPt;
+  const line = (y, w) => r(4, y, w, 2, "#64748B");
+  const el = div().id(safeId("office-doc-", doc.key)).absolute()
+    .left(at.x + 26 + doc.slot * 8).top(at.y - 6 - doc.slot * 4)
+    .w(20).h(24).rounded(2).bg("#F8FAFC").border(1).border_color(color)
+    .children([r(0, 0, 18, 6, color), line(10, 10), line(14, 10), line(18, 6)]);
   return animate
-    ? group.loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-in-out" })
-    : group;
+    ? el.transition("left", { duration: FLIGHT_MS, easing: "ease-in-out" }).transition("top", { duration: FLIGHT_MS, easing: "ease-in-out" })
+    : el;
 }
 
 function resolveLinkStatus(link, model) {
@@ -808,6 +795,8 @@ export function officeView(
     height,
     selected,
     animate = true,
+    deliveries = [],
+    landed = new Set(),
     theme,
     onSelect,
     onOpen,
@@ -1018,6 +1007,7 @@ export function officeView(
             .text_color(vis.bubble.color)
             .when(big, (el) => el.flex_none().whitespace_nowrap()) // 큰 글자는 자르지 않는다
             .when(!big && !vis.bubble.dots, (el) => el.truncate())
+            .when(Boolean(vis.bubble.head), (el) => el.child(div().text_size(9).text_color("#E2E8F0").truncate().child(vis.bubble.head)))
             .child(vis.bubble.dots ? typingDots(idx, animate) : vis.bubble.text)
         : null;
 
@@ -1033,7 +1023,7 @@ export function officeView(
         : div().w(charW).h(Math.round(charH * 0.5));
 
       const slotW = Math.max(cardW, charW + 8, big ? 180 : 0);
-      const slotH = charH + (bubbleEl ? (big ? 64 : 44) : 26) + (checkEl ? 14 : 0);
+      const slotH = charH + (bubbleEl ? (big ? 64 : vis.bubble.head ? 58 : 44) : 26) + (checkEl ? 14 : 0);
       const maxLeft = Math.max(box.x + 4, box.x + box.w - slotW - 4);
 
       const left = Math.min(maxLeft, Math.max(box.x + 4, Math.round(cx - slotW / 2)));
@@ -1079,15 +1069,13 @@ export function officeView(
     });
   }
 
-  // model.links 점선 연결 (방/책상 위, 캐릭터 아래 레이어)
-  const linkEls = [];
-  const links = Array.isArray(model.links) ? model.links : [];
-  for (const lk of links) {
-    const fromPt = positions.get(lk.from);
-    const toPt = positions.get(lk.to);
-    if (!fromPt || !toPt || lk.from === lk.to) continue;
-    const col = linkColor(lk.type, resolveLinkStatus(lk, model));
-    linkEls.push(drawLinkDashed(fromPt, toPt, col, animate));
+  // 지시·보고 서류(캐릭터 위 레이어)
+  const docEls = [];
+  for (const doc of deliveries) {
+    const fromPt = positions.get(doc.from);
+    const toPt = positions.get(doc.to);
+    if (!fromPt || !toPt) continue;
+    docEls.push(drawDelivery(doc, fromPt, toPt, linkColor(doc.type, resolveLinkStatus(doc, model)), { landed: !animate || landed.has(doc.key), animate }));
   }
 
   // 인프라실 장식 봇(기본 이름 "토토"): 클릭 시 이름을 수정할 수 있다.
@@ -1202,10 +1190,10 @@ export function officeView(
     .h(canvasH)
     .overflow_hidden()
     .children(layers)
-    .children(linkEls)
     .children(drawServerRacks(rooms.server, byZone.server, { animate, selected, onSelect, onOpen }))
     .child(dummyEl)
     .children(memberEls)
+    .children(docEls)
     .when(Boolean(totoEditorEl), (el) => el.child(totoEditorEl));
 
   if (canvasH > H) {

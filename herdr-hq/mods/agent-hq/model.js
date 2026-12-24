@@ -188,6 +188,20 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
   };
 }
 
+/** 사무실에 그릴 서류. 작업마다 가장 최근 것만 남겨 보고가 오면 지시 서류를 대신한다. slot은 같은 자리에 쌓이는 순서(최대 4장). */
+export function deliveriesOf(links) {
+  const seen = new Set(), stacked = new Map(), out = [];
+  for (const link of links ?? []) { // links는 최신순
+    if (link.from === link.to || seen.has(link.id)) continue;
+    seen.add(link.id);
+    const slot = stacked.get(link.to) ?? 0;
+    if (slot > 3) continue;
+    stacked.set(link.to, slot + 1);
+    out.push({ ...link, slot, key: `${link.id}|${link.type}|${link.ms}` });
+  }
+  return out;
+}
+
 const APP_AI = { "claude-code": "claude", codex: "codex", antigravity: "agy" };
 
 /** 떠 있는 터미널이 설정과 달라 다시 띄워야 하면 그 이유, 아니면 null. */
