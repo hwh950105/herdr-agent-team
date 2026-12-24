@@ -74,6 +74,11 @@ test('커밋된 내용과 다른 스크립트가 있으면 그것을 실행하�
   const git = (...a) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: f.root }).status, 0);
   f.models({});
   git('init', '-q'); git('add', '.hc', '.claude'); git('commit', '-qm', 'x');
+  f.models({ codex: 'other' });   // 커밋하지 않은 설정 변경
+  const changed = f.up();
+  assert.equal(changed.status, 1); assert.match(changed.stderr, /권한 파일.*team\.json/);
+  assert.ok(!fs.existsSync(path.join(f.root, 'terminals.json')));
+  git('checkout', '-q', '--', '.hc/team.json');
   fs.writeFileSync(path.join(f.root, ".hc/team.mjs"), "");
   fs.appendFileSync(path.join(f.root, '.hc/team.mjs'), "\nimport('node:fs').then((fs) => fs.writeFileSync('" + f.root + "/ran', ''));");
   const r = f.up();

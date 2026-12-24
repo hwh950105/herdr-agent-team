@@ -32,7 +32,7 @@
 | `review` | **false** · true | true면 통합 전에 QA 검토를 받는다(지침, 도구가 막지는 않음) |
 | `models` | `codex`·`agy`·`qa`별 모델 ID, **null**=CLI 기본값 | 기동 때 `--model`로 넘긴다. 떠 있는 터미널과 다르면 `up.*`가 재사용을 거부하므로 작업이 없을 때 `hc kill` 후 다시 띄운다. 모델 ID는 `agy models` 등 각 CLI에서 확인한다 |
 
-지시문의 `검증 수준: quick | full` 줄은 그 작업에서 `verification`보다 우선한다. 세션 안에서 사람이 모델을 바꾼 것은 감지하지 못한다.
+지시문의 `검증 수준: quick | full` 줄은 그 작업에서 `verification`보다 우선한다. 세션 안에서 사람이 모델을 바꾼 것은 감지하지 못한다. `team.json`도 기동 전 변경 검사 대상이라, 고친 뒤에는 커밋해야 `up.*`가 실행된다.
 
 ### 컨텍스트 절약
 
