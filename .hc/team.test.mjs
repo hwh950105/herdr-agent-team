@@ -128,3 +128,14 @@ test('잘못된 설정은 추측하지 않고 거부한다', (t) => {
   p.configure({ models: { qa: 'claude-opus-5-5[1m]', codex: null } });
   assert.deepEqual(loadTeam(p.root), { mode: 'auto', workers: 2, verification: 'adaptive', review: false, models: { qa: 'claude-opus-5-5[1m]', codex: null } });
 });
+
+test('QA 금지 목록은 설정을 바꾸는 모든 호출 형태에 걸리고, 읽기와 test는 막지 않는다', () => {
+  const { deny } = JSON.parse(fs.readFileSync(new URL('./claude-qa-settings.json', import.meta.url), 'utf8')).permissions;
+  const rules = deny.filter((r) => /team/.test(r)).map((r) => r.match(/^(\w+)\((.*)\)$/));
+  const denied = (tool, command) => rules.some(([, t, glob]) => t === tool &&
+    new RegExp(`^${glob.split('*').map((s) => s.replace(/[.\\/]/g, '\\$&')).join('.*')}$`).test(command));
+  for (const command of ['node .hc/team.mjs set mode solo', 'node .hc/team.mjs --root . set mode solo', 'node ./.hc/team.mjs "set" mode solo',
+    'node herdr-hq/mods/agent-hq/team.mjs set mode solo --root .', '.hc/task.sh team set mode solo', 'bash .hc/task.sh team --root . set mode solo']) assert.ok(denied('Bash', command), command);
+  for (const command of ['node .hc\\team.mjs set mode solo', 'powershell -File .hc\\task.ps1 team set mode solo', '& .hc/task.ps1 team --root . set mode solo']) assert.ok(denied('PowerShell', command), command);
+  for (const command of ['node .hc/team.mjs', '.hc/task.sh team', 'node --test .hc/team.test.mjs', '.hc/task.sh test mm1']) assert.ok(!denied('Bash', command), command);
+});
