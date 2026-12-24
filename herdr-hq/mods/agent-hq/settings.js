@@ -17,7 +17,7 @@ const ROLE_NOTE = {
   art: "꺼 두어도 이미지가 필요할 때 PM이 띄웁니다.",
 };
 
-export function settingsView(model, { theme, catalog, limits, edit, onSet, onMenu, onEditModel, onSaveModel, onCancelModel, onRetry, onRefreshLimits }) {
+export function settingsView(model, { theme, catalog, limits, edit, onSet, onMenu, onEditModel, onSaveModel, onCancelModel, onRetry, onRefreshLimits, onApply }) {
   const fg = tc(theme, "foreground", "#E2E8F0");
   const muted = tc(theme, "muted", "#94A3B8");
   const accent = tc(theme, "accent", "#60A5FA");
@@ -33,20 +33,26 @@ export function settingsView(model, { theme, catalog, limits, edit, onSet, onMen
       : [note("고를 수 있는 AI와 모델을 읽는 중입니다.")], theme)]);
   }
   const settings = team.settings ?? catalog.defaults;
-  const saving = Boolean(edit?.saving);
+  const applying = Boolean(edit?.applying);
+  const saving = Boolean(edit?.saving) || applying; // 적용하는 동안에는 설정을 바꾸지 않는다
+  const memberOf = (role) => model.members.find((m) => m.role?.key === role && m.address && m.state !== "OFFLINE");
+  // 껐는데 떠 있거나, 다른 AI·모델로 떠 있는 팀원. PM은 사용자가 여는 창이라 버튼이 건드리지 않는다.
+  const stale = Object.keys(catalog.roles).filter((role) => role !== "pm" && memberOf(role)
+    && (settings.roles[role].on ? restartReason(memberOf(role), settings.roles[role], catalog.ais) : role !== "art"));
+  const applied = edit?.applied?.dir === model.project?.dir ? edit?.applied : null;
 
-  function button(id, text, { active = false, disabled = false, onClick }) {
+  function button(id, text, { active = false, disabled = false, strong = false, onClick }) {
     return Button.new(id)
       .flex_none()
       .px(8)
       .py(3)
       .rounded(4)
-      .bg(active ? withAlpha(accent, "2E") : tc(theme, "raised", "#1D2338"))
+      .bg(strong ? accent : active ? withAlpha(accent, "2E") : tc(theme, "raised", "#1D2338"))
       .border(1)
-      .border_color(active ? accent : tc(theme, "border", "#28304A"))
+      .border_color(active || strong ? accent : tc(theme, "border", "#28304A"))
       .text_size(11)
       .font_semibold()
-      .text_color(active ? fg : muted)
+      .text_color(strong ? "#0B1020" : active ? fg : muted)
       .when(disabled, (el) => el.opacity(0.5))
       .when(!disabled && !active, (el) => el.hover((s) => s.opacity(0.85)).focus((s) => s.border_color(accent)).on_click((_e, cx) => onClick?.(cx)))
       .child(text);
@@ -101,9 +107,9 @@ export function settingsView(model, { theme, catalog, limits, edit, onSet, onMen
       { value: "…", text: "직접 입력…" },
     ];
     const efforts = ai.models.find((m) => m.id === set.model)?.efforts ?? ai.efforts;
-    const why = restartReason(member, set, catalog.ais);
     const running = member && member.state !== "OFFLINE";
-    const status = why ? [`${why}. ${role === "pm" ? "PM을 새로 열면" : "작업이 없을 때 닫고 다시 띄우면"} 바뀝니다.`, "#F59E0B"]
+    const why = running && !set.on && role !== "art" ? "사용을 껐지만 아직 실행 중" : restartReason(member, set, catalog.ais);
+    const status = why ? [`${why}. ${role === "pm" ? "PM은 직접 닫고 다시 열어야" : "적용을 누르면"} 바뀝니다.`, "#F59E0B"]
       : running ? [`실행 중 · ${modelText(member.model)}`, muted] : [ROLE_NOTE[role] ?? "", muted];
     return v_flex().w_full().py(9).gap(5).border_t(1).border_color(tc(theme, "border", "#28304A"))
       .child(h_flex().w_full().gap(10).items_center()
@@ -148,9 +154,14 @@ export function settingsView(model, { theme, catalog, limits, edit, onSet, onMen
       .child(note(limits?.loading ? "읽는 중…" : limits?.at ? `${formatDuration(model.now - limits.at)} 전 확인` : ""))
       .child(button("limits-refresh", "새로 읽기", { disabled: Boolean(limits?.loading), onClick: onRefreshLimits }))),
     h_flex().w_full().gap(10).items_stretch().flex_wrap().children(Object.keys(catalog.ais).map((ai) => limitCard(limits, ai, { theme, now: model.now }))),
-    heading(`${model.project?.name ?? "프로젝트"} 팀 구성`, note("바꾼 내용은 터미널을 새로 띄울 때 적용됩니다.")),
+    heading(`${model.project?.name ?? "프로젝트"} 팀 구성`, h_flex().gap(8).items_center()
+      .child(note(applying ? "적용하는 중… 최대 몇 분 걸립니다" : team.uncommitted || stale.length ? "아직 적용하지 않은 변경이 있습니다" : ""))
+      .child(button("team-apply", "적용", { active: false, disabled: saving, onClick: onApply, strong: Boolean(team.uncommitted || stale.length) }))),
+    ...(applied ? [v_flex().w_full().gap(3).p(10).rounded(6).bg(withAlpha(applied.ok ? "#22C55E" : "#EF4444", "1A")).border(1).border_color(withAlpha(applied.ok ? "#22C55E" : "#EF4444", "66"))
+      .children(applied.lines.map((line) => note(line, fg)))] : []),
+
     ...(edit?.error ? [note(edit.error, "#EF4444")] : []),
-    ...(team.uncommitted ? [note("커밋 필요: .hc/team.json 을 커밋하기 전에는 팀 터미널을 띄울 수 없습니다. PM에게 \"설정 커밋해 줘\"라고 해도 됩니다.", "#F59E0B")] : []),
+    ...(team.uncommitted ? [note("적용을 누르면 .hc/team.json 만 지금 브랜치에 커밋하고, 설정이 바뀐 봇만 닫았다가 새로 띄웁니다(그 봇의 대화는 사라집니다). 작업 중인 봇은 그대로 둡니다.", "#F59E0B")] : []),
     ...(team.settings ? [] : [note("설정 파일이 없어 기본값을 보여 줍니다. 하나를 바꾸면 .hc/team.json 을 만듭니다.")]),
     v_flex().w_full().px(12).rounded(8).bg(tc(theme, "surface", "#15192A")).border(1).border_color(tc(theme, "border", "#28304A"))
       .child(h_flex().w_full().h(30).gap(10).items_center().children(COLS.map(([name], i) => cell(i, note(name)))))

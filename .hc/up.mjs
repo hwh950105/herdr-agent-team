@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 역할별 에이전트 터미널을 띄우거나 검사한다. 역할마다 쓸 AI·모델은 .hc/team.json 이 정한다. macOS·Windows 공통이며 up.sh·up.ps1 은 이 파일을 부르기만 한다.
 //   up [--art [codex|agy]] [--no-qa]           PM 터미널에서 실행. --art: 꺼 둔 이미지 담당도 이번에 띄운다(AI를 적으면 설정보다 우선)
+//   up --apply                                 떠 있는 팀원 중 설정이 바뀐 것만 닫고 새로 띄운다. 작업 중이면 그대로 두고, 안 떠 있던 팀원은 띄우지 않는다
 //   up pm                                      지금 터미널에서 설정된 AI로 PM을 시작한다
 //   up --prefix                                터미널 이름 앞에 붙는 프로젝트 이름
 // 기존 자식은 작업 폴더·역할·상태·실행 인자를 확인해 재사용하고, 하나라도 이상하면 아무것도 새로 띄우지 않는다.
@@ -63,6 +64,7 @@ if (changed.length) {
 }
 const { ROOT, WIN, die, findDialog, hc, requireHerdr, run, statusOf, terminal, warn, which } = await import('./hc.mjs');
 const { AIS, DEFAULT_TEAM, ROLES, loadTeam, stateDir } = await import('./team.mjs');
+const { openTaskOf } = await import('./scope.mjs');
 
 const PREFIX = prefixOf(ROOT);
 const APPS = { codex: 'codex', agy: 'antigravity', claude: 'claude-code' };
@@ -70,12 +72,13 @@ const claudeSettings = (role) => join(ROOT, '.hc', `claude-${role === 'qa' ? 'qa
 let modes, ME;
 
 function parseArgs(args) {
-  const options = { pm: false, art: null, qa: true };
+  const options = { pm: false, art: null, qa: true, apply: false };
   if (args.length === 1 && args[0] === 'pm') return { ...options, pm: true };
+  if (args.length === 1 && args[0] === '--apply') return { ...options, apply: true };
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--no-qa') options.qa = false;
     else if (args[i] === '--art' && !options.art) options.art = ROLES.art.ais.includes(args[i + 1]) ? args[++i] : 'default';
-    else die('사용법: up [pm | --prefix | [--art [codex|agy]] [--no-qa]]');
+    else die('사용법: up [pm | --prefix | --apply | [--art [codex|agy]] [--no-qa]]');
   }
   return options;
 }
@@ -100,10 +103,11 @@ function readModes() {
 }
 
 /** 띄울 자리 { role, on, ai, model, effort } */
-function slotsOf({ pm, art, qa }) {
+function slotsOf({ pm, art, qa, apply }) {
   const { roles } = loadTeam(ROOT) ?? DEFAULT_TEAM;
   const slot = (role) => ({ role, ...roles[role] });
   if (pm) return [slot('pm')];
+  if (apply) return ['dev1', 'dev2', 'qa', 'art'].map(slot);   // 끈 역할도 떠 있으면 닫아야 한다
   return ['dev1', 'dev2', 'qa', 'art'].map(slot)
     .map((s) => s.role !== 'art' || !art ? s : { ...s, on: true, ...(art === 'default' || art === s.ai ? {} : { ai: art, model: null, effort: null }) })
     .filter((s) => s.on && (s.role !== 'qa' || qa));   // 꺼 둔 역할은 띄우지도 검사하지도 않는다. 떠 있는 터미널은 그대로 둔다.
@@ -154,6 +158,9 @@ function commandOf({ role, ai, model, effort }) {
     -c "shell_environment_policy.set.HC_TERMINAL_ID=\\"$HC_TERMINAL_ID\\"" \\
     -c "shell_environment_policy.set.HC_TERMINAL_SOCKET=\\"$HC_TERMINAL_SOCKET\\""`, program, ...args, ...pick];
 }
+
+/** 이 터미널을 띄울 때 고른 AI. Codex는 macOS에서 /bin/sh 를 거쳐 뜬다. */
+const runningAi = ({ argv: a = [] }) => [a[0], a[3]].map((p) => basename(p ?? '').replace(/\.(exe|cmd|bat)$/i, '').toLowerCase()).find((p) => p in AIS) ?? null;
 
 /** 띄울 때의 실행 인자(hc가 기록한 argv)가 지금 설정과 같은지 본다. 다르면 이유, 같으면 null. */
 function launchProblem(data, slot) {
@@ -260,7 +267,8 @@ await run(async () => {
   mkdirSync(join(ROOT, '.hc', 'reports'), { recursive: true });
   modes = readModes();
   const slots = slotsOf(options);
-  for (const { role, ai } of slots) {
+  for (const { role, ai, on } of slots) {
+    if (options.apply && !on) continue;
     if (!which(ai)) die(`필요한 명령 없음: ${ai} (${ROLES[role].label}. 다른 AI를 쓰려면 task team set roles.${role}.ai <claude|codex|agy>)`);
     if (ai === 'claude' && role !== 'pm' && !existsSync(claudeSettings(role))) die(`권한 파일 없음: ${claudeSettings(role)}`);
   }
@@ -269,7 +277,7 @@ await run(async () => {
 
   const listed = hc('ls');
   if (!listed.ok || !Array.isArray(listed.json?.terminals)) die(`hc ls 조회 실패: ${listed.err}`);
-  const { terminals } = listed.json;
+  let { terminals } = listed.json;
   // 이름이 겹치면 '-<내 주소>'(그래도 겹치면 '-2'…)를 붙인다. 붙은 이름도 다음 실행에서 재사용한다.
   const mine = (base) => terminals.filter((t) => t.parent === ME && t.name && (t.name === base || new RegExp(`^${base}-${ME}(-\\d+)?$`).test(t.name)));
   const freeName = (base) => {
@@ -279,7 +287,28 @@ await run(async () => {
     if (name.length > 32) die(`터미널 이름이 32자를 초과함: ${name}`);
     return name;
   };
-  const missing = slots.filter((slot) => {
+  const changes = [];
+  if (options.apply) for (const slot of slots) {
+    const found = mine(`${PREFIX}-${slot.role}`), { label } = ROLES[slot.role];
+    if (found.length > 1) die(`${label} 터미널이 여러 개입니다 (${found.map((t) => t.address).join(' ')}). 하나만 남기고 다시 실행하세요.`);
+    const data = found.length ? terminal(found[0].address) : null;
+    if (!data || data.state !== 'live' || (slot.role === 'art' && !slot.on)) continue;   // 아트는 꺼 두어도 PM이 필요할 때 띄운 것일 수 있다
+    const why = !slot.on ? '사용 끔' : runningAi(data) !== slot.ai ? `${AIS[slot.ai].label}(으)로 변경` : launchProblem(data, slot);
+    if (!why) continue;
+    const task = openTaskOf(data.address);
+    if (task || !['idle', 'done'].includes(statusOf(data))) {
+      console.log(`${label}: ${task ? `작업 ${task} 의 보고 전이라` : statusOf(data) === 'working' ? '작업 중이라' : '화면에 확인할 창이 있을 수 있어'} 그대로 두었습니다. 끝난 뒤 다시 적용하세요.`);
+      continue;
+    }
+    changes.push({ slot, address: data.address, label });
+  }
+  for (const { slot, address, label } of changes) {
+    const r = hc('kill', address);
+    if (!r.ok) die(`${label} 터미널(${address})을 닫지 못했습니다: ${r.err}`);
+    console.log(slot.on ? `${label}: ${AIS[slot.ai].label} ${slot.model ?? '기본 모델'}(으)로 새로 띄웁니다.` : `${label}: 사용을 꺼서 닫았습니다.`);
+  }
+  if (changes.length) ({ terminals } = hc('ls').json ?? listed.json);   // 닫은 터미널의 이름을 다시 쓴다
+  const missing = options.apply ? changes.filter((c) => c.slot.on).map((c) => c.slot) : slots.filter((slot) => {
     const found = mine(`${PREFIX}-${slot.role}`);
     if (found.length > 1) die(`${slot.role} 하위 터미널이 여러 개입니다 (${found.map((t) => t.address).join(' ')}). 하나만 남기고 다시 실행하세요.`);
     if (found.length && !usable(found[0].address, slot, '재사용')) die('기존 터미널에 문제가 있어 아무것도 새로 띄우지 않았습니다.');
@@ -295,6 +324,7 @@ await run(async () => {
     started.push({ name, slot });
   }
   const failed = started.filter(({ name, slot }) => !usable(name, slot, settle(name)));
+  if (options.apply) { if (!changes.length) console.log('새로 띄울 봇이 없습니다.'); return failed.length ? 1 : 0; }
   for (const t of hc('ls').json?.terminals ?? []) if (t.parent === ME) console.log(`${t.address} ${t.name} ${t.agent} ${t.status?.state ?? t.status ?? '-'}`);
   return failed.length ? 1 : 0;
 });

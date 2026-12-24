@@ -15,6 +15,7 @@ herdr-hq/
     feed.mjs             Node CLI: .hc·git 읽기 (Codex)
     team.mjs             .hc/team.mjs의 사본: 운영 설정 검증·저장
     catalog.mjs          고를 수 있는 역할·AI·모델·생각 깊이(JSON 한 줄). 읽기 전용
+    apply.mjs            적용 버튼: team.json만 커밋하고 프로젝트의 `up --apply` 실행
     limits.mjs           AI별 남은 한도(JSON 한 줄). 각 CLI의 조회 명령만 쓰고 읽기 전용
     limits-view.js       왼쪽 하단 한도 줄과 설정 화면의 한도 카드
     settings.js          에이전트 설정 화면
@@ -236,7 +237,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 
 - `shared("agent-hq.feed")`: 1절 feed JSON + `dir`. main.js의 loader 복사본만 쓴다.
   각 화면 복사본은 render마다 `buildModel`을 직접 불러 Model을 만든다(터미널 상태는 Herdr 실시간 데이터).
-- 운영 설정 저장: 사용자가 에이전트 설정 화면에서 누를 때만 main.js가 설치된 `team.mjs set <항목> <값> --root <프로젝트>`를 실행한다. 이 파일은 `.hc/team.mjs`의 사본이며(테스트가 같은지 확인), 프로젝트 폴더의 스크립트는 실행하지 않는다. feed.mjs는 계속 읽기 전용이다.
+- 운영 설정 저장: 사용자가 에이전트 설정 화면에서 누를 때만 main.js가 설치된 `team.mjs set <항목> <값> --root <프로젝트>`를 실행한다. 이 파일은 `.hc/team.mjs`의 사본이며(테스트가 같은지 확인), 프로젝트 폴더의 스크립트는 실행하지 않는다. 예외는 "적용"뿐이다: apply.mjs가 `.hc/up.mjs`를 커밋된 내용과 비교해 같을 때만 실행하고, 나머지 권한 파일은 up.mjs가 실행 전에 검사한다. feed.mjs는 계속 읽기 전용이다.
 - `shared("agent-hq.roles")`: roles.json 내용. loader가 시작할 때 한 번 쓴다.
 - `shared("agent-hq.selected")`: 선택한 member id 또는 null. 화면들이 쓴다.
 - `layoutOptions().animate` (switch, 기본 true): false면 `.loop()`·`.frames()` 같은 움직임을 쓰지 않는다.
@@ -253,7 +254,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 export function officeView(model, { width, height, selected, animate, theme, onSelect, onOpen }) → Element
 // panel.js
 export function panelView(model, { width, height, selected, theme, onSelect, onOpen }) → Element
-export function settingsView(model, { theme, catalog, limits, edit, onSet, onMenu, onEditModel, onSaveModel, onCancelModel, onRetry, onRefreshLimits }) → Element
+export function settingsView(model, { theme, catalog, limits, edit, onSet, onMenu, onEditModel, onSaveModel, onCancelModel, onRetry, onRefreshLimits, onApply }) → Element
 // top.js
 export function topView(model, { width, theme, view, onSelectView, onToggleView, onSelect }) → Element
 // git-view.js

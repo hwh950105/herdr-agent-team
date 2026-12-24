@@ -124,7 +124,7 @@ export default class AgentHq extends View {
     this.loadingPrompt = null;
     this.promptDir = null;
     this.catalog = null; // 고를 수 있는 AI·모델(catalog.mjs)
-    this.team = { saving: false, error: null, dir: null, editing: null, input: null, menu: null }; // 운영 설정 편집 상태
+    this.team = { saving: false, error: null, dir: null, editing: null, input: null, menu: null, applying: false, applied: null }; // 운영 설정 편집 상태
     try {
       const saved = cx?.window?.localStorage?.getItem(K.totoName);
       if (saved && typeof saved === "string" && saved.trim()) setShared(K.totoName, saved.trim());
@@ -431,6 +431,26 @@ export default class AgentHq extends View {
     });
   }
 
+  // 적용: 설정 파일만 커밋하고 바뀐 팀원만 새로 띄운다(apply.mjs → 프로젝트의 up --apply).
+  applyTeam(dir, pm, cx) {
+    if (!dir || this.team.applying || this.team.saving) return;
+    Object.assign(this.team, { applying: true, applied: null, dir });
+    cx.notify();
+    cx.spawn(async (cx) => {
+      let applied;
+      try {
+        const r = await exec("node", [`${appHome()}/mods/agent-hq/apply.mjs`, "--root", dir, ...(pm ? ["--pm", pm] : [])], { timeout: 240000 });
+        const lines = (text) => String(text ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        applied = { dir, ok: r.code === 0, lines: [...lines(r.stdout), ...(r.code === 0 ? [] : lines(r.stderr))].slice(0, 12) };
+      } catch (e) {
+        applied = { dir, ok: false, lines: [`적용하지 못했습니다: ${String(e?.message ?? e).slice(0, 160)}`] };
+      }
+      Object.assign(this.team, { applying: false, applied });
+      run("agent-hq.refresh");
+      cx.notify();
+    });
+  }
+
   // loader 복사본만 부른다. 결과는 왼쪽 하단 줄과 설정 화면이 함께 쓴다.
   loadLimits(cx) {
     const old = shared(K.limits) ?? {};
@@ -589,6 +609,7 @@ export default class AgentHq extends View {
           edit: this.team,
           limits: shared(K.limits),
           onMenu: (id, clickCx) => { this.team.menu = id; clickCx.notify(); },
+          onApply: (clickCx) => this.applyTeam(projectDir, model.members.find((m) => m.lead)?.address ?? null, clickCx),
           onRefreshLimits: () => run("agent-hq.limits"),
           onSet: (key, value, clickCx) => this.setTeam(key, value, projectDir, clickCx),
           onEditModel: (role, current, clickCx) => this.openModelEditor(role, current, projectDir, clickCx),

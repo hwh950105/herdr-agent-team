@@ -25,8 +25,9 @@ Pixel HQ(bnhan2710/pixel-hq, MIT)의 그림 코드(`duck.js`)를 가져와 고�
 
 - 모델은 `agy models`와 Codex CLI가 저장한 목록(`~/.codex/models_cache.json`)에서 고르거나 직접 입력한다. Claude Code는 목록 명령이 없어 별칭(`opus`·`sonnet` 등)만 보여 준다. AI를 바꾸면 모델과 생각 깊이는 기본값으로 돌아간다.
 - 한도는 각 CLI의 조회 명령(`claude -p "/usage"`, `codex app-server`의 `account/rateLimits/read`, `agy usage --json`)으로 5분마다 읽는다. 모델을 부르지 않아 토큰을 쓰지 않는다. CLI가 없거나 로그인하지 않았으면 그 AI에만 이유를 표시한다. Claude 출력은 사람이 읽는 글이라 CLI가 바뀌면 읽지 못할 수 있다.
-- 저장한 뒤 **커밋하고, 그 터미널을 닫았다가 다시 띄워야** 적용된다. 실행 중인 AI나 모델이 설정과 다르면 그 역할에 표시한다.
-- PM은 사용자가 여는 터미널이라 `.hc/up.sh pm`(Windows `.hc\up.ps1 pm`)으로 시작할 때 적용된다.
+- 바꾼 값은 **"적용"을 눌러야** 봇에 반영된다. `.hc/team.json`만 지금 브랜치에 커밋하고(git hook은 실행하지 않음), PM 아래에서 프로젝트의 `up --apply`를 실행해 설정이 바뀐 봇만 닫고 새로 띄운다. 닫은 봇의 대화는 사라진다.
+- 작업 중이거나 아직 보고하지 않은 봇은 그대로 두고 알려 준다. 끝난 뒤 다시 누른다. 안 떠 있던 봇은 띄우지 않는다. 권한 파일이 커밋된 내용과 다르면 봇을 건드리지 않는다.
+- PM은 사용자가 여는 터미널이라 적용 버튼이 건드리지 않고, `.hc/up.sh pm`(Windows `.hc\up.ps1 pm`)으로 시작할 때 적용된다.
 
 ## 상태 표현 (실제 데이터만)
 
@@ -76,8 +77,8 @@ macOS·Linux는 `herdr-hq/install.sh --switch`(제거 `--uninstall`). 경로는 
 - `.hc/` 읽기: 폴더 감시(`watchFolder`) 신호가 올 때와 30초마다 한 번, 동시에 하나만. 내용이 같으면 공유 상태를 바꾸지 않는다.
 - 움직임은 Herdr 네이티브 `.loop()`·`.transition()`이라 스크립트 타이머를 쓰지 않는다. 애니메이션을 끄면 모두 정지 그림.
 - Herdr Core 연결이 끊기면 안내 문구를 보이고, 복구되면 자동으로 다시 그린다. 터미널·에이전트 세션은 건드리지 않는다
-  (`hc send`·`kill` 등 쓰기 명령을 쓰지 않음. 읽기: `terminals()`, `hc get`, `node feed.mjs`, `git status`, 5분마다 한도 조회).
-- 프로젝트에 쓰는 것은 사용자가 "에이전트 설정"에서 값을 바꿀 때의 `.hc/team.json` 하나뿐이다. 바꾼 뒤 커밋해야 기동 스크립트가 터미널을 띄운다.
+  ("적용"을 누를 때만 예외. 그 밖에는 `hc send`·`kill` 등 쓰기 명령을 쓰지 않음. 읽기: `terminals()`, `hc get`, `node feed.mjs`, `git status`, 5분마다 한도 조회).
+- 프로젝트에 쓰는 것은 사용자가 "에이전트 설정"에서 값을 바꿀 때의 `.hc/team.json` 하나뿐이고, "적용"을 누르면 그 파일만 커밋한다. 커밋해야 기동 스크립트가 터미널을 띄운다.
 
 ## 원본 Pixel HQ
 

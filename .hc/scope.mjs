@@ -272,6 +272,8 @@ function allRecords() {
   return names.filter((n) => n.endsWith('.scope.json')).map((n) => load(n.slice(0, -'.scope.json'.length))).filter(Boolean)
     .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
 }
+/** 이 터미널이 맡고 아직 보고하지 않은 작업 ID. 없으면 null. */
+export const openTaskOf = (address) => allRecords().find((r) => r.kind === 'task' && r.target === address && ['working', 'pending'].includes(stateOf(r)))?.id ?? null;
 const active = (exceptRoot) => allRecords().filter((r) => !isDone(r.id) && r.root !== exceptRoot);
 
 const READ_ONLY = ['검증', '검토', '조사'];

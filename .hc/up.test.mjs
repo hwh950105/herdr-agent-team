@@ -14,9 +14,10 @@ const fs = require('fs'), dir = process.env.MOCK_DIR, [cmd, ...a] = process.argv
 const db = dir + '/terminals.json', all = fs.existsSync(db) ? JSON.parse(fs.readFileSync(db)) : [];
 if (cmd === 'ls') console.log(JSON.stringify({ terminals: all }));
 else if (cmd === 'get') console.log(JSON.stringify(all.find((t) => t.name === a[0] || t.address === a[0]) ?? { address: a[0] }));
+else if (cmd === 'kill') fs.writeFileSync(db, JSON.stringify(all.filter((t) => t.address !== a[0])));
 else if (cmd === 'wait') console.log('{"reason":"idle"}');
 else if (cmd === 'run') {
-  const argv = a.slice(a.indexOf('--') + 1), name = a[a.indexOf('--name') + 1], address = 't' + (all.length + 10);
+  const argv = a.slice(a.indexOf('--') + 1), name = a[a.indexOf('--name') + 1], address = 't' + (10 + Math.max(0, ...all.map((t) => t.address.slice(1) - 9)));
   const kind = argv[0] === '/bin/sh' ? 'codex' : require('path').basename(argv[0]);
   let fg = argv;
   if (kind === 'codex') fg = require('child_process').execFileSync('sh', argv.slice(1), { encoding: 'utf8', env: { ...process.env, HC_TERMINAL_ID: address } }).trimEnd().split('\\n');
@@ -30,7 +31,7 @@ function fixture(t) {
   const bin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-bin-')));
   t.after(() => { for (const d of [root, bin]) fs.rmSync(d, { recursive: true, force: true }); });
   for (const d of ['.hc', '.claude']) fs.mkdirSync(path.join(root, d), { recursive: true });
-  for (const f of ['up.sh', 'up.mjs', 'hc.mjs', 'team.mjs', 'harness.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(root, '.hc', f));
+  for (const f of ['up.sh', 'up.mjs', 'hc.mjs', 'team.mjs', 'harness.mjs', 'scope.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(root, '.hc', f));
   for (const f of ['.hc/claude-qa-settings.json', '.hc/claude-dev-settings.json', '.hc/agy-settings.mac.json']) fs.writeFileSync(path.join(root, f), '{}');
   fs.writeFileSync(path.join(bin, 'hc'), HC, { mode: 0o700 });
   fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\nprintf "%s\\n" codex "$@"\n', { mode: 0o700 });
@@ -38,7 +39,7 @@ function fixture(t) {
   fs.symlinkSync(process.execPath, path.join(bin, 'node'));
   for (const f of ['agy', 'claude']) fs.writeFileSync(path.join(bin, f), '', { mode: 0o700 });
   const team = (roles) => fs.writeFileSync(path.join(root, '.hc/team.json'), JSON.stringify({ roles }));
-  const up = (...args) => spawnSync('/bin/bash', [path.join(root, '.hc/up.sh'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${root}/evil:${bin}:/usr/bin:/bin`, XDG_CONFIG_HOME: root, MOCK_DIR: root, HC_TERMINAL_ID: 't2', HC_TERMINAL_SOCKET: '/tmp/mock.sock' } });
+  const up = (...args) => spawnSync('/bin/bash', [path.join(root, '.hc/up.sh'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${root}/evil:${bin}:/usr/bin:/bin`, XDG_CONFIG_HOME: root, HC_SCOPE_STATE: path.join(root, 'state'), MOCK_DIR: root, HC_TERMINAL_ID: 't2', HC_TERMINAL_SOCKET: '/tmp/mock.sock' } });
   const terminals = () => JSON.parse(fs.readFileSync(path.join(root, 'terminals.json')));
   const model = (suffix) => { const v = terminals().find((x) => x.name.endsWith(suffix)).foreground.argv; const i = v.indexOf('--model'); return i < 0 ? null : v[i + 1]; };
   return { root, bin, team, up, terminals, model };
@@ -68,6 +69,37 @@ test('역할마다 설정한 AI·모델·생각 깊이로 띄우고, 같으면 �
     assert.equal(r.status, 1); assert.match(r.stderr, reason);
   }
   assert.equal(f.terminals().length, 3);
+});
+
+test('--apply는 설정이 바뀐 팀원만 새로 띄우고, 작업 중이거나 보고 전이면 남겨 두며, 안 떠 있던 팀원은 띄우지 않는다', { skip }, (t) => {
+  const f = fixture(t);
+  const db = path.join(f.root, 'terminals.json'), of = (role) => f.terminals().find((x) => x.name.endsWith(`-${role}`));
+  const state = (role, value) => fs.writeFileSync(db, JSON.stringify(f.terminals().map((x) => (x.name.endsWith(`-${role}`) ? { ...x, status: { ...x.status, state: value } } : x))));
+  f.team({ dev2: { model: 'm-1' }, qa: { on: false } });
+  assert.match(f.up('--apply').stdout, /새로 띄울 봇이 없습니다/);
+  assert.ok(!fs.existsSync(db));
+  assert.equal(f.up().status, 0);
+  const before = [of('dev1').address, of('dev2').address];
+  f.team({ dev1: { ai: 'agy' }, dev2: { model: 'm-2' }, qa: { on: true } });
+  state('dev1', 'working');
+  const id = 'open-1', records = path.join(f.root, 'state');
+  fs.mkdirSync(records);
+  const record = { id, target: before[1], kind: 'task', root: id, fixOf: null, attempt: 0, scope: { status: 'none', raw: '없음', entries: [] }, baseline: {}, startedAt: new Date().toISOString() };
+  fs.writeFileSync(path.join(records, `${id}.scope.json`), JSON.stringify(record));
+  const busy = f.up('--apply');
+  assert.equal(busy.status, 0, busy.stderr);
+  assert.match(busy.stdout, /풀스택 1: 작업 중이라/); assert.match(busy.stdout, /풀스택 2: 작업 open-1 의 보고 전이라/);
+  assert.deepEqual([of('dev1').address, of('dev2').address], before);
+  state('dev1', 'idle');
+  fs.rmSync(path.join(records, `${id}.scope.json`));
+  const done = f.up('--apply');
+  assert.equal(done.status, 0, done.stderr);
+  assert.equal(of('dev1').foreground.name, 'agy'); assert.equal(f.model('-dev2'), 'm-2');
+  assert.deepEqual(names(f), ['dev1', 'dev2']);
+  assert.match(f.up('--apply').stdout, /새로 띄울 봇이 없습니다/);
+  f.team({ dev1: { ai: 'agy' }, dev2: { on: false } });
+  assert.match(f.up('--apply').stdout, /풀스택 2: 사용을 꺼서 닫았습니다/);
+  assert.deepEqual(names(f), ['dev1']);
 });
 
 test('team.json이 없으면 기본 팀을 띄우고, 잘못된 설정이면 아무것도 띄우지 않는다', { skip }, (t) => {
