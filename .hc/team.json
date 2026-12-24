@@ -1,0 +1,7 @@
+{
+  "mode": "auto",
+  "workers": 2,
+  "verification": "adaptive",
+  "review": false,
+  "models": { "codex": null, "agy": null, "qa": null }
+}

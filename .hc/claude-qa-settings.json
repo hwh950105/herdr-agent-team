@@ -9,7 +9,6 @@
       "Bash(git diff:*)",
       "Bash(git log:*)",
       "Bash(git show:*)",
-      "Bash(node --test .hc/scope.test.mjs init.test.mjs herdr-hq/test/model.test.mjs herdr-hq/test/feed.test.mjs)",
       "Bash(herdr-app check:*)",
       "Bash(herdr-app status:*)",
       "Bash(herdr-app shot:*)",

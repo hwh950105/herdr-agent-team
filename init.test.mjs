@@ -43,7 +43,7 @@ test('빈 폴더에 템플릿 파일을 배치하고 실행 기록은 빼며, �
   try {
     const r = run(dir);
     assert.equal(r.status, 0, r.stderr);
-    for (const f of ['AGENTS.md', 'CLAUDE.md', '.hc/up.ps1', '.hc/task.sh', '.hc/scope.mjs', '.hc/harness.mjs', '.hc/harness.example.json', '.hc/docs/lead.md', '.claude/agents/hc-qa.md', '.claude/skills/hc-qa-review/SKILL.md', '.gitignore']) {
+    for (const f of ['AGENTS.md', 'CLAUDE.md', '.hc/up.ps1', '.hc/task.sh', '.hc/scope.mjs', '.hc/harness.mjs', '.hc/harness.example.json', '.hc/team.json', '.hc/prompts/investigator.md', '.hc/docs/lead.md', '.claude/agents/hc-qa.md', '.claude/skills/hc-qa-review/SKILL.md', '.gitignore']) {
       assert.ok(existsSync(join(dir, f)), f);
     }
     for (const f of ['.hc/tasks', '.hc/qa', '.hc/local.env', '.hc/harness.json', '.hc/results.jsonl', 'herdr-hq', 'README.md']) assert.ok(!existsSync(join(dir, f)), f);

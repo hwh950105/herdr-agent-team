@@ -52,6 +52,16 @@
       "summary": "구현자와 분리된 독립 코드 리뷰, 실제 diff·테스트 재실행 검증, 심각도별 결함 보고 및 합격 판정"
     },
     {
+      "id": "investigator",
+      "roleKey": "investigator",
+      "name": "원인 조사 (모드: 조사 지시를 받은 터미널)",
+      "engine": "any",
+      "file": ".hc/prompts/investigator.md",
+      "legacyRoleFile": null,
+      "match": {},
+      "summary": "반복 실패·복합 장애의 재현 조건과 근본 원인을 읽기 전용으로 조사하고 다음 수정 방향을 제안"
+    },
+    {
       "id": "art-codex",
       "roleKey": "art-codex",
       "name": "아트·이미지 생성 (Codex)",

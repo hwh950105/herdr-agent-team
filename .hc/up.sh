@@ -104,13 +104,15 @@ pick_name() {
 }
 
 # 띄울 때의 실행 인자(.argv)가 지금 설정의 권한 모드와 맞는지 본다. 틀리면 이유를 출력하고 1. up.ps1과 같은 규칙.
-check_launch_args() { # 터미널JSON 역할
-  local data=$1 role=$2
+check_launch_args() { # 터미널JSON 역할 모델
+  local data=$1 role=$2 model=$3 got
   jq -e '(.argv // []) | length > 0' <<<"$data" >/dev/null || { echo "실행 인자를 읽지 못함"; return 1; }
   has() { jq -e --arg x "$1" '(.argv // []) | index($x) != null' <<<"$data" >/dev/null; }
+  # start_codex는 sh -c '<스크립트>' sh <모델 또는 -> <모드>로 띄운다(모델이 생기기 전에는 sh <모드>). 나머지는 --model 인자로 남는다.
+  got=$(jq -r '(.argv // []) as $v | if ($v[0] == "sh" and $v[1] == "-c") then (if ($v|length) == 6 then ($v[4] | if . == "-" then "" else . end) else "" end) else ($v | index("--model")) as $i | (if $i then $v[$i+1] else "" end) end' <<<"$data")
+  [ "$got" = "$model" ] || { echo "모델이 .hc/team.json 과 다름: 실행 ${got:-CLI 기본값}, 설정 ${model:-CLI 기본값}"; return 1; }
   case "$role" in
     codex)
-      # start_codex는 sh -c '<스크립트>' sh <모드>로 띄운다: 모드는 마지막 인자로만 남는다.
       local mode
       mode=$(jq -r '(.argv // []) as $v | if ($v[0] == "sh" and $v[1] == "-c") then $v[-1] elif ($v | index("--dangerously-bypass-approvals-and-sandbox")) then "bypass" elif ($v | index("workspace-write")) then "sandbox" else "-" end' <<<"$data")
       if [ "$CODEX_MODE" = bypass ]; then [ "$mode" = bypass ] || { echo "CODEX_MODE=bypass인데 우회 인자 없이 떠 있음"; return 1; }
@@ -127,7 +129,7 @@ check_launch_args() { # 터미널JSON 역할
 }
 
 check_terminal() {
-  local target=$1 role=$2 reason=$3 data summary status cwd hint key expected dialog perm screen
+  local target=$1 role=$2 reason=$3 model=$4 data summary status cwd hint key expected dialog perm screen
   data=$(hc get "$target") || { echo "경고: $target 조회 실패 ($reason)" >&2; return 1; }
   # agy는 foreground.name이 agy여도 status.app은 antigravity다.
   summary=$(jq -r '"state=\(.state // "-") cwd=\(.foreground.cwd // "-") agent=\(.status.app // .agent // .foreground.name // "-") status=\(.status.state // "-")"' <<<"$data") || return 1
@@ -147,8 +149,8 @@ check_terminal() {
     echo "경고: $target 재사용·준비 조건 불일치 ($reason; $summary).$hint hc read $target 으로 확인하세요." >&2
     return 1
   fi
-  if ! perm=$(check_launch_args "$data" "$role"); then
-    echo "경고: $target 실행 인자가 지금 권한 설정과 다릅니다 ($reason; $perm). 자기가 띄운 터미널이면 작업이 없을 때 hc kill $target 후 다시 실행하세요." >&2
+  if ! perm=$(check_launch_args "$data" "$role" "$model"); then
+    echo "경고: $target 실행 인자가 지금 설정과 다릅니다 ($reason; $perm). 자기가 띄운 터미널이면 작업이 없을 때 hc kill $target 후 다시 실행하세요." >&2
     return 1
   fi
   # 각 -c 주입값이 하나 이상 있고, 같은 키의 모든 값이 현재 통신 대상과 같아야 한다.
@@ -206,7 +208,7 @@ check_terminal() {
 
 # 권한 파일이 커밋된 내용과 다르면 띄우지 않는다(up.ps1과 같은 규칙). git 저장소가 아니면 검사하지 않는다.
 if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --verify -q HEAD >/dev/null 2>&1; then
-  PERM_FILES=".hc/claude-qa-settings.json .hc/agy-settings.mac.json .hc/agy-settings.win.json .hc/harness.json .hc/harness.mjs .hc/scope.mjs .claude/agents .claude/skills"
+  PERM_FILES=".hc/claude-qa-settings.json .hc/agy-settings.mac.json .hc/agy-settings.win.json .hc/harness.json .hc/harness.mjs .hc/scope.mjs .hc/team.mjs .hc/prompts.mjs .hc/doctor.mjs .hc/task.sh .hc/task.ps1 .hc/hc.ps1 .claude/agents .claude/skills"
   # shellcheck disable=SC2086
   CHANGED=$({ git -C "$ROOT" diff --name-only HEAD -- $PERM_FILES; git -C "$ROOT" ls-files --others --exclude-standard -- $PERM_FILES; } 2>/dev/null | tr '\n' ' ')
   if [ -n "${CHANGED// /}" ]; then
@@ -214,6 +216,17 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --verify -q HEAD >
     exit 1
   fi
 fi
+
+# 역할별 모델(.hc/team.json). 지정이 없으면 빈 값 = CLI 기본값. art는 모델을 지정하지 않는다. 권한 파일 검사 뒤에 실행한다(team.mjs 도 검사 대상).
+if [ -f "$ROOT/.hc/team.json" ]; then
+  command -v node >/dev/null || { echo "경고: .hc/team.json 을 읽으려면 node 가 필요합니다" >&2; exit 1; }
+fi
+for SLOT in $SLOTS; do
+  M=
+  if [ -f "$ROOT/.hc/team.json" ]; then M=$(node "$ROOT/.hc/team.mjs" model "${SLOT%%:*}") || exit 1; fi
+  ROLE=${SLOT%%:*}
+  printf -v "MODEL_${ROLE//-/_}" '%s' "$M"
+done
 
 # 기존 자식에 문제가 있으면 어느 역할도 새로 띄우지 않는다.
 # mine 오류는 '없음'으로 보지 않고, 같은 역할 자식이 여럿이면 어느 것을 쓸지 모르므로 멈춘다.
@@ -226,7 +239,8 @@ for SLOT in $SLOTS; do
     exit 1
   fi
   if [ -n "$T" ]; then
-    if ! check_terminal "$T" "$KIND" 재사용; then
+    M="MODEL_${ROLE//-/_}"
+    if ! check_terminal "$T" "$KIND" 재사용 "${!M}"; then
       exit 1
     fi
   fi
@@ -235,6 +249,7 @@ done
 
 STARTED=()
 STARTED_ROLES=()
+STARTED_MODELS=()
 start_failed() {
   echo "경고: $1 기동 실패. 이번 실행에서 이미 띄운 터미널: ${STARTED[*]:-없음}" >&2
   exit 1
@@ -242,18 +257,20 @@ start_failed() {
 
 # 기본은 샌드박스. 이 프로젝트에서 승인한 .hc/local.env 값이 bypass일 때만 우회한다.
 # --no-daemon은 hc 터미널 안에서 Codex를 유지하기 위해 필요하다.
-start_codex() { # 이름
+start_codex() { # 이름 모델
   hc run --bg --name "$1" --cwd "$ROOT" ${LABEL[@]+"${LABEL[@]}"} -- sh -c '
-    if [ "$1" = bypass ]; then
+    model=$1
+    if [ "$2" = bypass ]; then
       set -- --dangerously-bypass-approvals-and-sandbox
     else
       set -- -s workspace-write -a never \
         -c "sandbox_workspace_write.network_access=true" \
         -c "sandbox_workspace_write.writable_roots=[\"$HOME/.local/state/herdr-core\"]"
     fi
+    [ "$model" = - ] || set -- "$@" --model "$model"
     exec codex --no-daemon "$@" \
       -c "shell_environment_policy.set.HC_TERMINAL_ID=\"$HC_TERMINAL_ID\"" \
-      -c "shell_environment_policy.set.HC_TERMINAL_SOCKET=\"$HC_TERMINAL_SOCKET\""' sh "$CODEX_MODE" >/dev/null
+      -c "shell_environment_policy.set.HC_TERMINAL_SOCKET=\"$HC_TERMINAL_SOCKET\""' sh "${2:--}" "$CODEX_MODE" >/dev/null
 }
 # agy 허용 목록: 사용자 설정 폴더의 파일이 있으면 그것을, 없으면 공개 기본값(좁은 목록)을 쓴다.
 # 넓힌 목록은 에이전트가 쓸 수 없는 프로젝트 밖(사용자 설정 폴더)에만 둔다. 프로젝트 안 파일은 샌드박스 에이전트도 고칠 수 있다.
@@ -276,12 +293,12 @@ fi
 # AGY_MODE=bypass(사용자 승인)이면 모든 도구 승인을 묻지 않는다. 이때 ask 목록도 적용되지 않는다.
 AGY_BYPASS=()
 [ "$AGY_MODE" = bypass ] && AGY_BYPASS=(--dangerously-skip-permissions)
-start_agy() { # 이름
-  hc run --bg --name "$1" --cwd "$ROOT" ${LABEL[@]+"${LABEL[@]}"} -- agy --settings "$AGY_SETTINGS" ${AGY_BYPASS[@]+"${AGY_BYPASS[@]}"} >/dev/null
+start_agy() { # 이름 모델
+  hc run --bg --name "$1" --cwd "$ROOT" ${LABEL[@]+"${LABEL[@]}"} -- agy --settings "$AGY_SETTINGS" ${AGY_BYPASS[@]+"${AGY_BYPASS[@]}"} ${2:+--model "$2"} >/dev/null
 }
 # QA: 세션 전체를 hc-qa 에이전트로, 권한은 이 세션에만 좁은 규칙(.hc/claude-qa-settings.json, 우회 없음).
-start_claude() { # 이름
-  hc run --bg --name "$1" --cwd "$ROOT" ${LABEL[@]+"${LABEL[@]}"} -- claude --agent hc-qa --settings "$ROOT/.hc/claude-qa-settings.json" >/dev/null
+start_claude() { # 이름 모델
+  hc run --bg --name "$1" --cwd "$ROOT" ${LABEL[@]+"${LABEL[@]}"} -- claude --agent hc-qa --settings "$ROOT/.hc/claude-qa-settings.json" ${2:+--model "$2"} >/dev/null
 }
 
 for SLOT in $SLOTS; do
@@ -289,9 +306,11 @@ for SLOT in $SLOTS; do
   E="EXISTING_${ROLE//-/_}"
   [ -z "${!E}" ] || continue
   N=$(pick_name "$P-$ROLE") || start_failed "$ROLE"
-  "start_$KIND" "$N" || start_failed "$ROLE"
+  M="MODEL_${ROLE//-/_}"
+  "start_$KIND" "$N" "${!M}" || start_failed "$ROLE"
   STARTED+=("$N")
   STARTED_ROLES+=("$KIND")
+  STARTED_MODELS+=("${!M}")
 done
 
 # 메시지에 의한 조기 반환은 역할별 총 60초 안에서 다시 기다린다.
@@ -318,7 +337,7 @@ for N in ${STARTED[@]+"${STARTED[@]}"}; do
     [ "$REASON" = message ] || break
     REASON=timeout
   done
-  check_terminal "$N" "${STARTED_ROLES[$I]}" "$REASON" || FAIL=1
+  check_terminal "$N" "${STARTED_ROLES[$I]}" "$REASON" "${STARTED_MODELS[$I]}" || FAIL=1
   I=$((I+1))
 done
 

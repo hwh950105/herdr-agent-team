@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planOf } from './harness.mjs';
+import { describeTeam, loadTeam } from './team.mjs';
 import { DEFAULT_ROOT, isProjectContextCustomized, listPrompts, validatePrompts } from './prompts.mjs';
 
 const STALE_MS = 30 * 60 * 1000; // 30분 이상 미결이면 장기 작업 경고
@@ -92,7 +93,11 @@ function checkConfigs(root) {
     try { planOf(root, false); } catch (err) { errors.push(err.message); }
   }
 
-  return { ok: errors.length === 0, errors, warnings };
+  // 4) 팀 운영 설정
+  let team = '오류';
+  try { team = describeTeam(loadTeam(root)); } catch (err) { errors.push(err.message); }
+
+  return { ok: errors.length === 0, errors, warnings, team };
 }
 
 function checkProjectSetup(root) {
@@ -250,6 +255,7 @@ if (isMain) {
         `   [참고] 보고 완료 후 미해제 예약(verify/release 대기): ${report.tasks.unverifiedDone.slice(0, 8).map((t) => t.id).join(', ')}${report.tasks.unverifiedDone.length > 8 ? ' 외' : ''}`,
       );
     }
+    console.log(`6) 운영 설정: ${report.configs.team}`);
     console.log(`결론: ${report.ok ? '정상 (협업 준비 완료)' : '조치 필요 (위 오류 항목을 확인하세요)'}`);
   }
   if (!report.ok) process.exitCode = 1;

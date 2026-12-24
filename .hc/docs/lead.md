@@ -20,6 +20,20 @@
 - 통합 전에는 모든 필수 작업의 성공, 예약 충돌/미소유 변경 없음, API 양쪽 호환, 프로젝트에 해당하는 타입 검사·빌드·단위/통합 테스트·핵심 회귀를 확인한다. 화면 변경은 준비된 서버에 대한 Antigravity E2E와 스크린샷 확인까지 포함한다. 해당 없는 검사는 이유를 적고, 실행 못 한 필수 검사는 통과로 쓰지 않는다.
 - 실패하면 원인·담당 범위를 확인해 새 ID로 수정 재지시한다. 성공 후 실제 검증을 마친 작업만 `verify`하고, 계약이나 관련 파일이 바뀌면 영향 검사를 다시 수행한다. 마지막에는 변경·실행 검사·미해결·미실행을 간결하게 보고한다. 자동 커밋·push·배포는 추가하지 않는다.
 
+### 운영 설정 (`.hc/team.json`)
+
+`task.sh team`(Windows `task.ps1 team`)으로 지금 설정을 본다. 파일이 없으면 위임을 제한하지 않는다. 빠진 항목은 기본값을 쓰고, 모르는 항목이나 잘못된 값은 거부한다.
+
+| 항목 | 값(굵은 글씨가 기본) | 적용 |
+|---|---|---|
+| `mode` | **auto** · parallel · solo | solo는 `send`를 6으로 거부한다(`claim`은 가능). auto·parallel의 차이는 지침뿐이다 |
+| `workers` | 0 · 1 · **2** | 보고가 오지 않은 지시가 이 수에 닿으면 `send`를 6으로 거부한다. 검토·조사·art도 센다. 직접 작업(`claim`)과 보고가 온 작업은 세지 않는다 |
+| `verification` | **adaptive** · quick · full | full이면 `verify`에 `PASS`(`test --full`)가 필요하다. adaptive는 작업마다 quick, 통합은 full. quick은 통합도 quick으로 할 수 있다 |
+| `review` | **false** · true | true면 통합 전에 QA 검토를 받는다(지침, 도구가 막지는 않음) |
+| `models` | `codex`·`agy`·`qa`별 모델 ID, **null**=CLI 기본값 | 기동 때 `--model`로 넘긴다. 떠 있는 터미널과 다르면 `up.*`가 재사용을 거부하므로 작업이 없을 때 `hc kill` 후 다시 띄운다. 모델 ID는 `agy models` 등 각 CLI에서 확인한다 |
+
+지시문의 `검증 수준: quick | full` 줄은 그 작업에서 `verification`보다 우선한다. 세션 안에서 사람이 모델을 바꾼 것은 감지하지 못한다.
+
 ### 컨텍스트 절약
 
 - 보고는 `wait`가 보여 주는 요약(보고 파일의 `## 요약`)으로 판단한다. `## 상세`는 판단이 서지 않을 때 그 절만 연다.
@@ -30,7 +44,7 @@
 ## 2. 기동
 
 - 위임 전에 기동 스크립트를 한 번 실행한다. 정상인 하위 터미널이 있으면 새로 띄우지 않고 폴더·역할·상태와 실행 인자(지금 `.hc/local.env`의 권한 모드, QA는 `--agent hc-qa`·QA 권한 파일)를 검사한다. 이상하면 경고 후 `exit 1`. 실행 인자가 다르면 자기가 띄운 터미널이므로 작업이 없을 때 `hc kill` 후 다시 실행한다.
-- 권한 파일(`.hc/claude-qa-settings.json`, `.hc/agy-settings.*.json`, `.hc/harness.json`, `.hc/harness.mjs`, `.hc/scope.mjs`, `.claude/agents`, `.claude/skills`)이 커밋된 내용(HEAD)과 다르면 기동 스크립트가 멈춘다. 샌드박스 에이전트도 프로젝트 안 파일을 고칠 수 있어서, 몰래 넓힌 허용 목록이 다음 기동에 적용되지 않게 하려는 것이다. `git diff`로 누가 왜 바꿨는지 확인하고, 맞으면 커밋한 뒤 다시 실행한다. git 저장소가 아니거나 첫 커밋 전이면 검사하지 않는다.
+- 권한 파일(`.hc/claude-qa-settings.json`, `.hc/agy-settings.*.json`, `.hc/harness.json`, `.hc/`의 실행 스크립트(`harness`·`scope`·`team`·`prompts`·`doctor`.mjs, `task.*`, `hc.ps1`), `.claude/agents`, `.claude/skills`)이 커밋된 내용(HEAD)과 다르면 기동 스크립트가 멈춘다. 샌드박스 에이전트도 프로젝트 안 파일을 고칠 수 있어서, 몰래 넓힌 허용 목록이 다음 기동에 적용되지 않게 하려는 것이다. `git diff`로 누가 왜 바꿨는지 확인하고, 맞으면 커밋한 뒤 다시 실행한다. git 저장소가 아니거나 첫 커밋 전이면 검사하지 않는다.
   - macOS: `.hc/up.sh`
   - Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1`
 - QA는 기본으로 함께 뜬다(빼려면 `--no-qa`. `--qa`는 예전 호환용으로 받는다). `<접두사>-qa`가 Claude Code `--agent hc-qa --settings .hc/claude-qa-settings.json`으로 뜬다. QA 지시도 같은 작업 스크립트로 보내고 `담당 파일: 없음`(읽기·검사 전용)으로 쓴다. 판정은 보고 본문의 `판정:` 줄을 본다.
@@ -58,6 +72,8 @@ hc ls --json | ConvertFrom-Json | ForEach-Object terminals | Where-Object parent
 의존성: <선행 작업 ID와 필요한 결과. 없으면 없음>
 검증: <작업 폴더, 실행 명령, 기대 결과. 미설치 도구는 명시. 명령은 그대로 실행되는 형태로 적는다(예: `node --test` 뒤에는 디렉터리가 아니라 파일이나 따옴표 친 glob)>
 완료 조건: <검증 기준>
+모드: <구현(기본) | 검증 | 검토 | 조사. 구현이 아니면 담당 파일은 없음이어야 하고 읽기 전용이다>
+검증 수준: <quick | full. 이 작업만 team.json과 다르게 할 때만>
 브라우저: <브라우저 검증이 필요할 때만 "필요". 아래 대상 URL과 함께 쓴다>
 대상 URL: <허용 출처·경로 범위, 허용 리다이렉트 출처, 쓰기가 필요하면 테스트 계정·데이터와 허용 동작>
 이어받을 공간: <중단된 브라우저 QA를 재개할 때만. 공간 ID>
@@ -87,7 +103,7 @@ Node 18+가 있으면 `send`가 `.hc/scope.mjs`로 `담당 파일:` 범위를 �
 - `담당 파일:`은 한 줄의 쉼표 구분 상대 경로(디렉터리는 끝에 `/`, 읽기 전용은 `없음`). 제외 조건은 쓰지 않고 허용 파일을 열거한다.
 - 순서: `send` → `wait` 0(보고 수신일 뿐) → `check <ID>`(범위 밖 변경 분류) → 실제 파일 확인과 `test <ID>`(검사 실행·기록) → `verify <ID> "<검증 근거>"`. 모든 작업이 끝나면 `test --full`로 통합 검사를 하고 `status`의 `통합 검사: PASS`를 확인한 뒤 완료를 알린다. 직접 고칠 파일은 `claim`, 중단·재할당은 `release`, 현황은 `status`.
 - 수정 재지시는 새 ID로 `send ... --fix-of <직전ID>`. 같은 작업 계열 최대 3회, 4회째는 보내지 않고 사용자에게 알린다.
-- 종료 코드: `send` 6 = 범위 겹침·수정 한도 초과로 보내지 않음, `check`/`verify` 7 = 미소유 변경, 8 = 범위 해석 불가, `verify` 9 = 검사 증거 부족(`test`를 실행하거나, 검사로 증명할 수 없는 작업이면 `--manual`). 7·8이면 통합을 멈추고 `scope.md`를 본다.
+- 종료 코드: `send` 6 = 범위 겹침·수정 한도 초과·단독 방식·동시 위임 한도·읽기 전용 모드에 담당 파일 지정으로 보내지 않음, `check`/`verify` 7 = 미소유 변경, 8 = 범위 해석 불가, `verify` 9 = 검사 증거 부족(`test`를 실행하거나, 검사로 증명할 수 없는 작업이면 `--manual`). 7·8이면 통합을 멈추고 `scope.md`를 본다.
 
 ### macOS (`.hc/task.sh`)
 

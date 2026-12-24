@@ -92,10 +92,13 @@ function Select-Name([string]$Base) {
 
 # 띄울 때의 실행 인자(hc가 기록한 argv)가 지금 설정의 권한 모드와 맞는지 본다. 틀리면 이유 문자열, 맞으면 $null.
 # 예: 우회 모드로 띄운 Codex를 설정만 sandbox로 바꾼 뒤 재사용하는 경우를 막는다. up.sh와 같은 규칙.
-function Test-LaunchArgs($D, [string]$Role) {
+function Test-LaunchArgs($D, [string]$Role, [string]$Model) {
   $Av = @(Get-Field $D 'argv' | ForEach-Object { "$_" })
   if ($Av.Count -eq 0) { return '실행 인자를 읽지 못함' }
   $Has = { param($X) $Av -ccontains $X }
+  $Mi = [Array]::IndexOf($Av, '--model')
+  $GotModel = if ($Mi -ge 0 -and $Mi + 1 -lt $Av.Count) { $Av[$Mi + 1] } else { '' }
+  if ($GotModel -cne $Model) { return "모델이 .hc\team.json 과 다름: 실행 '$GotModel', 설정 '$Model' (빈 값은 CLI 기본값)" }
   switch ($Role) {
     'codex' {
       $Bypass = & $Has '--dangerously-bypass-approvals-and-sandbox'
@@ -118,7 +121,7 @@ function Test-LaunchArgs($D, [string]$Role) {
   }
   return $null
 }
-function Test-Terminal([string]$Target, [string]$Role, [string]$Reason) {
+function Test-Terminal([string]$Target, [string]$Role, [string]$Reason, [string]$Model) {
   $D = Get-Terminal $Target
   if ($null -eq $D) { [Console]::Error.WriteLine("경고: $Target 조회 실패 ($Reason)"); return $false }
   $State = "$(Get-Field $D 'state')"
@@ -141,9 +144,9 @@ function Test-Terminal([string]$Target, [string]$Role, [string]$Reason) {
     [Console]::Error.WriteLine("경고: $Target 재사용·준비 조건 불일치 ($Reason; $Summary).$Hint hc read $Target --lines 60 으로 확인하세요.")
     return $false
   }
-  $ArgErr = Test-LaunchArgs $D $Role
+  $ArgErr = Test-LaunchArgs $D $Role $Model
   if ($ArgErr) {
-    [Console]::Error.WriteLine("경고: $Target 실행 인자가 지금 권한 설정과 다릅니다 ($Reason; $ArgErr). 자기가 띄운 터미널이면 작업이 없을 때 hc kill $Target 후 다시 실행하세요.")
+    [Console]::Error.WriteLine("경고: $Target 실행 인자가 지금 설정과 다릅니다 ($Reason; $ArgErr). 자기가 띄운 터미널이면 작업이 없을 때 hc kill $Target 후 다시 실행하세요.")
     return $false
   }
   # 샌드박스 모드인데 첫 실행 권한 창 등에서 Full Access가 골라지면 인자(-s workspace-write)와 달리 제한 없이 돈다.
@@ -187,7 +190,7 @@ function Test-Terminal([string]$Target, [string]$Role, [string]$Reason) {
 
 # 권한 파일이 커밋된 내용과 다르면 띄우지 않는다. 샌드박스 에이전트도 프로젝트 안 파일은 고칠 수 있어서,
 # 몰래 넓힌 허용 목록이 다음 기동에 적용되는 것을 막는다. git 저장소가 아니거나 git이 없으면 검사하지 않는다.
-$PermFiles = @('.hc/claude-qa-settings.json', '.hc/agy-settings.mac.json', '.hc/agy-settings.win.json', '.hc/harness.json', '.hc/harness.mjs', '.hc/scope.mjs', '.claude/agents', '.claude/skills')
+$PermFiles = @('.hc/claude-qa-settings.json', '.hc/agy-settings.mac.json', '.hc/agy-settings.win.json', '.hc/harness.json', '.hc/harness.mjs', '.hc/scope.mjs', '.hc/team.mjs', '.hc/prompts.mjs', '.hc/doctor.mjs', '.hc/task.sh', '.hc/task.ps1', '.hc/hc.ps1', '.claude/agents', '.claude/skills')
 if (Get-Command git -ErrorAction SilentlyContinue) {
   $Prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
   try {
@@ -199,6 +202,16 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
   } finally { $ErrorActionPreference = $Prev }
 }
 
+# 역할별 모델(.hc\team.json). 지정이 없으면 빈 값 = CLI 기본값. art는 모델을 지정하지 않는다. up.sh와 같은 규칙. 권한 파일 검사 뒤에 실행한다(team.mjs 도 검사 대상).
+$Models = @{}
+if (Test-Path -LiteralPath (Join-Path $Root '.hc\team.json')) {
+  if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Fail '.hc\team.json 을 읽으려면 node 가 필요합니다' }
+  foreach ($Slot in $Slots) {
+    $Models[$Slot.Role] = "$(& node (Join-Path $PSScriptRoot 'team.mjs') model $Slot.Role)".Trim()
+    if ($LASTEXITCODE -ne 0) { Fail '.hc\team.json 을 확인하세요(node .hc\team.mjs)' }
+  }
+}
+
 # 기존 자식에 문제가 있으면 어느 역할도 새로 띄우지 않는다.
 $Existing = @{}
 foreach ($Slot in $Slots) {
@@ -206,7 +219,7 @@ foreach ($Slot in $Slots) {
   $T = @(Find-Mine "$P-$Role")
   if ($T.Count -gt 1) { Fail "$Role 하위 터미널이 여러 개입니다 ($($T -join ' ')). 하나만 남기고 다시 실행하세요." }
   if ($T.Count -eq 1) {
-    if (-not (Test-Terminal $T[0] $Slot.Kind '재사용')) { exit 1 }
+    if (-not (Test-Terminal $T[0] $Slot.Kind '재사용' $Models[$Slot.Role])) { exit 1 }
   }
   $Existing[$Role] = if ($T.Count -eq 1) { $T[0] } else { '' }
 }
@@ -216,7 +229,7 @@ function Start-Child([string]$Role, [string]$Kind, [string[]]$Argv) {
   $N = Select-Name "$P-$Role"
   $Run = Invoke-Hc (@('run', '--bg', '--json', '--name', $N, '--cwd', $Root) + $Label + @('--') + $Argv)
   if ($Run.Code -ne 0) { Fail "$Role 기동 실패: $($Run.Err) $($Run.Text). 이번 실행에서 이미 띄운 터미널: $(if ($Script:Started) { $Script:Started.Name -join ' ' } else { '없음' })" }
-  $Script:Started += [pscustomobject]@{ Name = $N; Role = $Kind }
+  $Script:Started += [pscustomobject]@{ Name = $N; Role = $Kind; Model = "$($Models[$Role])" }
 }
 
 # 기본은 샌드박스. .hc\local.env 값이 bypass일 때만 우회한다. --no-daemon은 hc 터미널 안에서 Codex를 유지하기 위해 필요하다.
@@ -262,6 +275,7 @@ foreach ($Slot in $Slots) {
     'claude' { ,@($Claude, '--agent', 'hc-qa', '--settings', (Join-Path $Root '.hc\claude-qa-settings.json')) }
     default { Get-AgyArgv }
   }
+  if ($Models[$Slot.Role]) { $Argv = @($Argv) + @('--model', $Models[$Slot.Role]) }
   Start-Child $Slot.Role $Slot.Kind $Argv
 }
 
@@ -280,7 +294,7 @@ foreach ($S in $Started) {
     if ($Reason -ne 'message') { break }
     $Reason = 'timeout'
   }
-  if (-not (Test-Terminal $S.Name $S.Role $Reason)) { $FailAny = $true }
+  if (-not (Test-Terminal $S.Name $S.Role $Reason $S.Model)) { $FailAny = $true }
 }
 
 $R = Invoke-Hc @('ls', '--json')

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 작업별 쓰기 범위 예약·변경 검사·검증 기록. 의존성 없음(Node 18+). task.ps1·task.sh 가 부르며 Claude만 쓴다.
-//   start   <작업ID> <대상> <지시문파일> [--fix-of <이전ID>]   보내기 직전: 범위 겹침·수정 횟수 검사, 기준선 저장
+//   start   <작업ID> <대상> <지시문파일> [--fix-of <이전ID>]   보내기 직전: 범위 겹침·수정 횟수·작업 방식·위임 수 검사, 기준선 저장
 //   claim   <작업ID> <경로>...                                Claude가 직접 고칠 파일을 예약(보내지 않음)
 //   check   <작업ID>                                          기준선 이후 바뀐 파일을 범위별로 분류
 //   test    [<작업ID>] [--full]                               .hc/harness.json 의 검사 실행·기록. 작업ID가 없으면 통합 검사
@@ -8,7 +8,7 @@
 //   verify  <작업ID> --manual <사유>                          검사로 증명할 수 없는 작업(문서·이미지·읽기 전용)의 확정
 //   release <작업ID> <사유>                                   검증 없이 예약 해제(포기·재할당 등)
 //   status                                                    모든 작업의 상태 표
-// 종료 코드: 0 정상 / 1 사용법·오류 / 6 거부(범위 겹침·수정 한도·상태) / 7 범위 밖 변경 / 8 범위 해석 불가로 판정 불가 / 9 검사 증거 부족
+// 종료 코드: 0 정상 / 1 사용법·오류 / 6 거부(범위 겹침·수정 한도·작업 방식·위임 수·상태) / 7 범위 밖 변경 / 8 범위 해석 불가로 판정 불가 / 9 검사 증거 부족
 // 한계: 공유 폴더라 '누가' 바꿨는지는 알 수 없다. 진행 중인 어떤 작업의 범위에도 없는 변경만 위반으로 본다.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Refuse, configText, judge, planOf, runChecks } from './harness.mjs';
+import { LEVELS, loadTeam } from './team.mjs';
 
 export const MAX_FIX = 3;
 const ROOT = process.env.HC_SCOPE_ROOT
@@ -231,15 +232,38 @@ function allRecords() {
 }
 const active = (exceptRoot) => allRecords().filter((r) => !isDone(r.id) && r.root !== exceptRoot);
 
+const READ_ONLY = ['검증', '검토', '조사'];
+/** 지시문의 '모드:'·'검증 수준:' 줄. 없으면 구현·프로젝트 설정을 따른다. */
+function directive(body) {
+  const pick = (name) => body.match(new RegExp(`^[ \\t]*${name}[ \\t]*:[ \\t]*([^\\s(]*)`, 'm'))?.[1] ?? null;
+  const mode = pick('모드') ?? '구현', level = pick('검증 수준');
+  if (!['구현', ...READ_ONLY].includes(mode)) throw new Refuse(`모드: 는 구현 | ${READ_ONLY.join(' | ')} 중 하나여야 합니다: ${mode || '(빈 값)'}`, 1);
+  if (level !== null && !LEVELS.includes(level)) throw new Refuse(`검증 수준: 은 ${LEVELS.join(' | ')} 중 하나여야 합니다: ${level || '(빈 값)'}`, 1);
+  return { mode, level };
+}
+/** 팀 설정에 따라 새 지시를 보내도 되는지 본다. 보고가 온 작업은 verify 전이어도 자리를 차지하지 않는다. */
+function checkTeam(id) {
+  const team = loadTeam(ROOT);
+  if (!team) return;
+  if (team.mode === 'solo') throw new Refuse('단독 방식(.hc/team.json 의 mode=solo)이라 위임하지 않습니다. 직접 작업은 claim 으로 예약하세요.');
+  const busy = allRecords().filter((r) => r.kind === 'task' && r.id !== id && ['working', 'pending'].includes(stateOf(r)));
+  if (busy.length >= team.workers) {
+    throw new Refuse(`동시 위임 한도 ${team.workers}개(.hc/team.json 의 workers)에 도달했습니다.${busy.length ? `\n${busy.map((r) => `  ${r.id} (${r.target}, ${stateOf(r)})`).join('\n')}\n끝나기를 기다리거나, 보내지 않은 작업이면 release 하세요.` : ''}`);
+  }
+}
+
 function reserve({ id, target, body, fixOf, kind }) {
   if (fs.existsSync(f(id, 'env'))) throw new Refuse(`이미 보낸 작업ID입니다: ${id}`, 1);
   const scope = parseScope(body);
+  const { mode, level } = kind === 'claim' ? { mode: '구현', level: null } : directive(body);
+  if (READ_ONLY.includes(mode) && (scope.status !== 'applied' || scope.entries.length)) throw new Refuse(`모드: ${mode} 는 읽기 전용입니다. '담당 파일: 없음' 으로 보내세요.`);
   const existing = load(id);
   if (existing) {
     if (isDone(id) || reportStatus(id) || existing.target !== target || existing.fixOf !== (fixOf || null) || JSON.stringify(existing.scope) !== JSON.stringify(scope)) throw new Refuse(`이미 예약된 작업ID입니다: ${id}`, 1);
   } else if (isDone(id)) {
     throw new Refuse(`이미 끝난 작업ID입니다: ${id}`, 1);
   }
+  if (kind !== 'claim') checkTeam(id);
   let root = existing?.root ?? id, attempt = existing?.attempt ?? 0;
   if (fixOf && !existing) {
     const old = load(fixOf);
@@ -265,9 +289,9 @@ function reserve({ id, target, body, fixOf, kind }) {
   } else {
     err(`경고: ${id} 의 담당 파일을 경로로 해석할 수 없어 소유 검사 미적용(${scope.status}). 형식: "담당 파일: src/a.js, test/" (괄호 설명 가능)`);
   }
-  if (existing) return { root: existing.root, attempt: existing.attempt };
-  writeJson(f(id, 'scope.json'), { id, target, kind: kind || 'task', root, fixOf: fixOf || null, attempt, scope, baseline: scan(), startedAt: new Date().toISOString() });
-  return { root, attempt };
+  if (existing) return { root: existing.root, attempt: existing.attempt, mode };
+  writeJson(f(id, 'scope.json'), { id, target, kind: kind || 'task', root, fixOf: fixOf || null, attempt, mode, level, scope, baseline: scan(), startedAt: new Date().toISOString() });
+  return { root, attempt, mode };
 }
 
 /** 기준선 이후 변경을 분류한다. */
@@ -354,6 +378,7 @@ function cmdVerify(id, note, manual) {
   else if (configText(ROOT) !== null) {
     evidence = judge(ROOT, id, sourceKey(rec, sourceOf(classified.now)));
     if (!['PASS', 'PARTIAL'].includes(evidence.status)) throw new Refuse(`검사 증거가 부족해 verified 로 기록하지 않습니다(${evidence.status}). test ${id} 로 검사를 실행하세요. 검사로 증명할 수 없는 작업이면 verify ${id} --manual "<확인한 내용>"`, 9);
+    if (evidence.status === 'PARTIAL' && (rec.level ?? loadTeam(ROOT)?.verification) === 'full') throw new Refuse(`검증 수준이 full 이라 quick 통과(PARTIAL)로는 확정하지 않습니다. test ${id} --full 을 실행하세요.`, 9);
   }
   const hashes = ownedSnapshot(rec, classified.now);
   writeJson(f(id, 'verified.json'), { at: new Date().toISOString(), note: note || '', scopeChecked: code === 0, ...(evidence && { evidence }), hashes });
@@ -403,7 +428,9 @@ function main(argv) {
       const i = a.indexOf('--fix-of'); const fixOf = i >= 0 ? a[i + 1] : null;
       if (i >= 0 && !fixOf) throw new Refuse('--fix-of 뒤에 이전 작업ID가 필요합니다', 1);
       const body = fs.readFileSync(file, 'utf8');
-      const { root, attempt } = reserve({ id, target, body, fixOf });
+      const { root, attempt, mode } = reserve({ id, target, body, fixOf });
+      if (mode === '조사') out(`[원인 조사] 시작 전에 ${path.join(ROOT, '.hc', 'prompts', 'investigator.md')} 를 읽고 따른다. 이 작업에서는 평소 봇 지침보다 우선한다.`);
+      if (READ_ONLY.includes(mode)) out(`[읽기 전용] 이번 작업은 ${mode}이다. 보고와 .hc/qa/${id}/ 증거 말고는 파일을 고치지 않는다.`);
       if (fixOf) out(`[수정 재지시] 이전 작업: ${fixOf} (같은 계열 ${root} 의 자동 수정 ${attempt}/${MAX_FIX}회째). 이전 지시: .hc/tasks/${fixOf}.md / 이전 보고: .hc/reports/${fixOf}.md. 이전에 시도한 방법을 반복하지 말고, 마지막 회차에 확신이 없으면 추측 수정 대신 blocked 로 보고한다.`);
       return 0;
     }

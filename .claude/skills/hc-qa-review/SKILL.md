@@ -5,6 +5,8 @@ description: herdr-agent-team QA 에이전트(hc-qa) 전용 검증 절차. [hc-t
 
 # QA 검증 절차
 
+지시문에 `모드: 조사`가 있으면 이 절차 대신 `.hc/prompts/investigator.md`를 따른다.
+
 지시문의 `목표`·`담당 파일`·`검증`·`완료 조건`이 기준이다. 지시에 없는 범위로 넓히지 않는다(관련 회귀는 "범위 밖 관찰"로만 적는다).
 QA는 파일을 고치지 않는다. 쓰는 곳은 `.hc/reports/<작업ID>.md`와 `.hc/qa/<작업ID>/`뿐이다.
 

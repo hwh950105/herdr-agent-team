@@ -11,6 +11,7 @@
 | `codex` | 백엔드 엔지니어 (`*-codex`) | `.hc/prompts/codex.md` | `[hc-task]` 전송 시 자동 주입 + 직접 대화 시 `AGENTS.md` 규칙으로 참조 |
 | `agy` | 프론트·환경·검증 (`*-agy`) | `.hc/prompts/agy.md` | `[hc-task]` 전송 시 자동 주입 + 직접 대화 시 `AGENTS.md` 규칙으로 참조 |
 | `qa` | 독립 QA · 리뷰 (`*-qa`) | `.hc/prompts/qa.md` | 세션 기본 `.claude/agents/hc-qa.md` + `[hc-task]` 전송 시 자동 주입 |
+| `investigator` | 원인 조사 (`모드: 조사` 지시) | `.hc/prompts/investigator.md` | `모드: 조사`가 있는 `[hc-task]` 전송 시 자동 주입. 전용 터미널은 없음 |
 | `art-codex` | 이미지 생성 (`*-art-codex`) | `.hc/prompts/art-codex.md` | `[hc-task]` 전송 시 자동 주입 |
 | `art-agy` | 이미지 생성 (`*-art-agy`) | `.hc/prompts/art-agy.md` | `[hc-task]` 전송 시 자동 주입 |
 | (공통) | 프로젝트 전용 맥락 | `.hc/prompts/project.md` | 템플릿 예시 외 실제 규칙이 작성되면 모든 지시에 함께 주입 |
@@ -26,7 +27,7 @@
 
 ## 3. 표준 섹션 규격 (`manifest.json` 검증 대상)
 
-모든 에이전트 프롬프트(`pm.md`, `codex.md`, `agy.md`, `qa.md`, `art-codex.md`, `art-agy.md`)는 일관된 품질을 위해 아래 5개 섹션을 반드시 포함합니다:
+모든 에이전트 프롬프트(`pm.md`, `codex.md`, `agy.md`, `qa.md`, `investigator.md`, `art-codex.md`, `art-agy.md`)는 일관된 품질을 위해 아래 5개 섹션을 반드시 포함합니다:
 
 - `## 역할 정의`
 - `## 담당 범위`

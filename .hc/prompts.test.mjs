@@ -24,12 +24,12 @@ test('현재 저장소의 모든 에이전트별 프롬프트가 매니페스트
   assert.equal(res.ok, true, res.errors.join('\n'));
   assert.deepEqual(res.errors, []);
   assert.deepEqual(res.warnings, []);
-  assert.equal(res.checked, 6);
+  assert.equal(res.checked, 7);
 
   const listed = listPrompts(DEFAULT_ROOT);
   assert.deepEqual(
     listed.agents.map((a) => a.id),
-    ['pm', 'codex', 'agy', 'qa', 'art-codex', 'art-agy'],
+    ['pm', 'codex', 'agy', 'qa', 'investigator', 'art-codex', 'art-agy'],
   );
   assert.ok(listed.agents.every((a) => a.exists && a.bytes > 500 && a.estTokens > 100));
 });
@@ -127,5 +127,5 @@ test('Herdr 밖(HC_TERMINAL_ID 미설정)에서도 task.sh prompts 및 task.sh d
   assert.equal(d.status, 0, d.stderr);
   const parsed = JSON.parse(d.stdout);
   assert.equal(parsed.ok, true);
-  assert.equal(parsed.prompts.checked, 6);
+  assert.equal(parsed.prompts.checked, 7);
 });
