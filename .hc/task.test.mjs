@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+const skip = process.platform === 'win32';   // 가짜 hc가 bash 스크립트라 Windows에서는 돌릴 수 없다(up.test.mjs와 같음)
 delete process.env.HC_TERMINAL_ID;   // 팀원 터미널에서 돌려도 '팀원은 거부' 검사에 걸리지 않게 한다
 
 function fixture(state = 'idle') {
@@ -42,7 +43,7 @@ esac
   return { dir, calls: () => fs.readFileSync(calls, 'utf8'), run };
 }
 
-test('전송 실패 후 같은 작업 ID는 재전송되지 않는다', () => {
+test('전송 실패 후 같은 작업 ID는 재전송되지 않는다', { skip }, () => {
   const f = fixture();
   assert.equal(f.run(['send', 'alias', 'abc']).status, 1);
   assert.equal(f.run(['wait', 'abc', '0']).status, 4);
@@ -50,13 +51,13 @@ test('전송 실패 후 같은 작업 ID는 재전송되지 않는다', () => {
   assert.equal(f.calls(), 'send t1\n');
 });
 
-test('화면 조회 실패 시 전송하지 않는다', () => {
+test('화면 조회 실패 시 전송하지 않는다', { skip }, () => {
   const f = fixture();
   assert.equal(f.run(['send', 'alias', 'abc'], { MOCK_READ_FAIL: 'yes' }).status, 1);
   assert.equal(f.calls(), '');
 });
 
-test('다른 작업 ID의 보고는 점검 필요로 처리한다', () => {
+test('다른 작업 ID의 보고는 점검 필요로 처리한다', { skip }, () => {
   const f = fixture();
   fs.mkdirSync(path.join(f.dir, 'tasks'));
   fs.writeFileSync(path.join(f.dir, 'tasks/abc.env'), 'TARGET=t1\nTURN=7\nNUDGES=0\n');
@@ -64,14 +65,14 @@ test('다른 작업 ID의 보고는 점검 필요로 처리한다', () => {
   assert.equal(f.run(['wait', 'abc', '0']).status, 4);
 });
 
-test('제출 확인이 지연되면 Enter를 보내지 않고 점검 상태를 남긴다', () => {
+test('제출 확인이 지연되면 Enter를 보내지 않고 점검 상태를 남긴다', { skip }, () => {
   const f = fixture();
   assert.equal(f.run(['send', 'alias', 'abc'], { MOCK_SEND_OK: 'yes' }).status, 5);
   assert.equal(f.run(['nudge', 'abc']).status, 1);
   assert.equal(f.calls(), 'send t1\n');
 });
 
-test('팀원 터미널에서는 send·nudge를 보내지 않는다', () => {
+test('팀원 터미널에서는 send·nudge를 보내지 않는다', { skip }, () => {
   const f = fixture();
   for (const args of [['send', 't1', 'abc'], ['nudge', 'abc']]) {
     const r = f.run(args, { MOCK_ME: 'repo-dev2' });
@@ -80,7 +81,7 @@ test('팀원 터미널에서는 send·nudge를 보내지 않는다', () => {
   assert.doesNotMatch(f.calls(), /send/);
 });
 
-test('내가 띄운 이 프로젝트의 팀원에게만 보낸다', () => {
+test('내가 띄운 이 프로젝트의 팀원에게만 보낸다', { skip }, () => {
   const f = fixture();
   for (const [env, why] of [[{ MOCK_NAME: '' }, /팀원 이름이 아님/], [{ MOCK_NAME: 'my-shell' }, /팀원 이름이 아님/], [{ MOCK_PARENT: 't7' }, /이 PM이 띄운/], [{ MOCK_CWD: os.tmpdir() }, /작업 폴더가/], [{ MOCK_CWD: '' }, /작업 폴더가/]]) {
     const r = f.run(['send', 't1', 'abc'], { MOCK_SEND_OK: 'working', ...env });
@@ -91,7 +92,7 @@ test('내가 띄운 이 프로젝트의 팀원에게만 보낸다', () => {
   assert.equal(f.run(['send', 't1', 'abc'], { MOCK_SEND_OK: 'working', MOCK_NAME: 'repo-qa-t2-2' }).status, 0);   // 이름이 겹쳐 뒤가 붙은 팀원
 });
 
-test('제출 미확인이어도 차례가 시작됐으면 wait·nudge가 기록과 예약을 확정한다', () => {
+test('제출 미확인이어도 차례가 시작됐으면 wait·nudge가 기록과 예약을 확정한다', { skip }, () => {
   const f = fixture();
   assert.equal(f.run(['send', 'alias', 'abc']).status, 1);
   const env = path.join(f.dir, 'tasks/abc.env');
@@ -108,7 +109,7 @@ test('제출 미확인이어도 차례가 시작됐으면 wait·nudge가 기록�
   assert.equal(f.calls(), 'send t1\nsent abc\nsettle abc\n');
 });
 
-test('올바른 보고 파일은 알림 없이도 수신 처리한다', () => {
+test('올바른 보고 파일은 알림 없이도 수신 처리한다', { skip }, () => {
   const f = fixture();
   fs.mkdirSync(path.join(f.dir, 'tasks'));
   fs.writeFileSync(path.join(f.dir, 'tasks/abc.env'), 'TARGET=t1\nTURN=7\nNUDGES=0\n');
@@ -118,7 +119,7 @@ test('올바른 보고 파일은 알림 없이도 수신 처리한다', () => {
   assert.equal(f.calls(), '');
 });
 
-test('실제 주소로 한 번 보내고 작업 시작이 확인되면 보낸 기록을 확정한다', () => {
+test('실제 주소로 한 번 보내고 작업 시작이 확인되면 보낸 기록을 확정한다', { skip }, () => {
   const f = fixture();
   assert.equal(f.run(['send', 'alias', 'abc'], { MOCK_SEND_OK: 'working' }).status, 0);
   assert.equal(f.calls(), 'send t1\n');
@@ -126,7 +127,7 @@ test('실제 주소로 한 번 보내고 작업 시작이 확인되면 보낸 �
     'TARGET=t1\nTURN=7\nNUDGES=0\n');
 });
 
-test('agy 로그는 실제 작업 입력이 있는 파일을 집계한다', () => {
+test('agy 로그는 실제 작업 입력이 있는 파일을 집계한다', { skip }, () => {
   const f = fixture();
   fs.mkdirSync(path.join(f.dir, 'tasks'));
   fs.writeFileSync(path.join(f.dir, 'tasks/abc.env'), 'TARGET=t1\nTURN=7\nNUDGES=0\n');
@@ -140,7 +141,7 @@ test('agy 로그는 실제 작업 입력이 있는 파일을 집계한다', () =
   assert.match(result.stdout, /명령 1회.*cli-original\.log/);
 });
 
-test('agy 로그는 승인 후 샌드박스 실행과 창 없는 밖 실행을 따로 센다', () => {
+test('agy 로그는 승인 후 샌드박스 실행과 창 없는 밖 실행을 따로 센다', { skip }, () => {
   const f = fixture();
   fs.mkdirSync(path.join(f.dir, 'tasks'));
   fs.writeFileSync(path.join(f.dir, 'tasks/abc.env'), 'TARGET=t1\nTURN=7\nNUDGES=0\n');
@@ -161,7 +162,7 @@ test('agy 로그는 승인 후 샌드박스 실행과 창 없는 밖 실행을 �
   assert.match(result.stdout, /명령 3회, 샌드박스 안 1회, 사람 승인 창 1회, 승인 창 없이 샌드박스 밖 실행 1회/);
 });
 
-test('예약 확정에 실패하면 미확인 기록을 남겨 wait 가 다시 확정한다', () => {
+test('예약 확정에 실패하면 미확인 기록을 남겨 wait 가 다시 확정한다', { skip }, () => {
   const f = fixture(), env = path.join(f.dir, 'tasks/abc.env');
   const scope = (code) => fs.writeFileSync(path.join(f.dir, 'scope.mjs'), `if (process.argv[2] === 'sent') process.exitCode = ${code};`);
   scope(1); fs.mkdirSync(path.join(f.dir, 'tasks'), { recursive: true }); fs.writeFileSync(path.join(f.dir, 'tasks/abc.scope.json'), '{}');
@@ -172,7 +173,7 @@ test('예약 확정에 실패하면 미확인 기록을 남겨 wait 가 다시 �
   assert.doesNotMatch(fs.readFileSync(env, 'utf8'), /PENDING/);
 });
 
-test('제출 미확인인데 상대가 일하는 중이면 기다렸다가 보고가 생기면 확정하고, 시간이 다 되면 4로 끝낸다', () => {
+test('제출 미확인인데 상대가 일하는 중이면 기다렸다가 보고가 생기면 확정하고, 시간이 다 되면 4로 끝낸다', { skip }, () => {
   const f = fixture(), env = path.join(f.dir, 'tasks/abc.env');
   assert.equal(f.run(['send', 'alias', 'abc']).status, 1);
   const began = Date.now(), late = f.run(['wait', 'abc', '1'], { MOCK_STATE: 'working', MOCK_TURN: '8' });

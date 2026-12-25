@@ -72,7 +72,7 @@ On Herdr.app you can use the community layout **bercail** (by simoncrypta): copy
 
 ## What has been tested
 
-- **Automated:** GitHub Actions runs the full check on macOS and Windows. `hc` and the AI CLIs are faked, so this does not prove the real app connection. Some tests are skipped on Windows.
+- **Automated:** GitHub Actions runs the full check on macOS and Windows. `hc` and the AI CLIs are faked, so this does not prove the real app connection. On Windows the launcher and task-dispatch tests are skipped, because their fake `hc` is a bash script.
 - **Real use on macOS (2026-12):** Claude, Codex and Antigravity members exchanged tasks and reports, and Agent HQ was in daily use.
 - **Real use on Windows (2026-12):** the maintainer tried the current role structure and reported no problems. There is no step-by-step record, and later Agent HQ screens were not checked there.
 - **Not checked yet:** a Codex or Antigravity PM, image work running next to development, and a full install on a clean computer.

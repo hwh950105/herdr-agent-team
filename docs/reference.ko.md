@@ -98,7 +98,7 @@ macOS의 Herdr.app에서는 커뮤니티 레이아웃 **bercail**(작성자 simo
 
 ## 검증 범위
 
-- **자동 검사:** GitHub Actions가 macOS와 Windows에서 통합 검사를 돌립니다. `hc`와 AI CLI를 흉내 내는 시험이라 실제 앱 연동을 확인하지는 않습니다. 일부 시험은 Windows에서 건너뜁니다.
+- **자동 검사:** GitHub Actions가 macOS와 Windows에서 통합 검사를 돌립니다. `hc`와 AI CLI를 흉내 내는 시험이라 실제 앱 연동을 확인하지는 않습니다. Windows에서는 가짜 `hc`가 bash 스크립트라 기동과 작업 전송 시험을 건너뜁니다.
 - **macOS 실제 실행(2026-12):** Claude·Codex·Antigravity 팀원으로 지시·보고를 주고받았고 Agent HQ를 썼습니다.
 - **Windows 실제 실행(2026-12):** 저장소 관리자가 새 역할 구조를 써 보고 문제가 없었다고 확인했습니다. 단계별 기록은 없고, 그 뒤에 바꾼 Agent HQ 화면은 확인하지 않았습니다.
 - **아직 확인하지 않은 것:** PM을 Codex나 Antigravity로 쓰는 경우, 이미지 작업과 개발의 동시 진행, 깨끗한 새 컴퓨터에서의 전체 설치.
