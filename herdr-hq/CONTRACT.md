@@ -260,7 +260,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 // office.js
 export function officeView(model, { width, height, selected, animate, theme, onSelect, onOpen }) → Element
 // panel.js
-export function panelView(model, { width, height, selected, theme, onSelect, onOpen }) → Element
+export function panelView(model, { width, height, selected, theme, more, onToggleMore, onSelect, onOpen }) → Element
 export function settingsView(model, { theme, catalog, limits, edit, onSet, onMenu, onEditModel, onSaveModel, onCancelModel, onRetry, onRefreshLimits, onApply }) → Element
 // top.js
 export function topView(model, { width, theme, view, onSelectView, onToggleView, onSelect }) → Element

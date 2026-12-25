@@ -232,7 +232,7 @@ function renderPromptPreview(promptPath, { theme, promptOpen, promptDetail, load
 function renderMemberDetail(
   member,
   model,
-  { theme, onOpen, promptOpen, promptDetail, loadingPrompt, onTogglePrompt, onReloadPrompt },
+  { theme, onOpen, more, promptOpen, promptDetail, loadingPrompt, onTogglePrompt, onReloadPrompt },
 ) {
   const fg = tc(theme, "foreground", "#E2E8F0");
   const muted = tc(theme, "muted", "#94A3B8");
@@ -246,9 +246,6 @@ function renderMemberDetail(
   const now = model?.now ?? Date.now();
   const sinceDur =
     member.since_ms != null ? formatDuration(now - member.since_ms) : "-";
-  const gitBranch = model?.git
-    ? `${model.git.branch}${model.git.worktree ? " (worktree)" : ""}`
-    : "-";
   const lastReport = findLastReportSummary(member, model?.tasks);
 
   const header = h_flex()
@@ -307,24 +304,24 @@ function renderMemberDetail(
         ),
     );
 
-  const metaBox = v_flex()
-    .w_full()
-    .gap(4)
-    .child(kvRow("역할", member.role?.label ?? "-", theme))
-    .child(kvRow("상태", stateLabel(member.state), theme, stCol))
-    .child(kvRow("AI 엔진", member.program || member.app || "-", theme))
-    .child(kvRow("모델", modelText(member.model), theme, member.model?.mismatch ? "#F59E0B" : undefined))
-    .when(Boolean(member.model?.configured), (el) => el.child(kvRow("설정 모델", member.model.configured, theme)))
-    .child(kvRow("프로젝트", model?.project?.name ?? "-", theme))
-    .child(kvRow("브랜치·worktree", gitBranch, theme))
-    .child(kvRow("실행 시간", formatDuration(member.uptime_ms), theme))
-    .child(kvRow("상태 유지 시간", sinceDur, theme))
-    .child(kvRow("마지막 활동", member.activity_ms == null ? "미확인" : formatAgo(now, member.activity_ms), theme));
+  const rows = [
+    kvRow("모델", modelText(member.model), theme, member.model?.mismatch ? "#F59E0B" : undefined),
+    kvRow("이 상태로", sinceDur, theme),
+  ];
+  if (more) {
+    rows.push(
+      kvRow("AI 엔진", member.program || member.app || "-", theme),
+      kvRow("설정 모델", member.model?.configured ?? "기본값", theme),
+      kvRow("실행 시간", formatDuration(member.uptime_ms), theme),
+      kvRow("마지막 활동", member.activity_ms == null ? "미확인" : formatAgo(now, member.activity_ms), theme),
+    );
+  }
+  const metaBox = v_flex().w_full().gap(4).children(rows);
 
   const children = [header, metaBox];
 
   // 에이전트 전용 프롬프트 파일 카드
-  if (member.role?.prompt) {
+  if (more && member.role?.prompt) {
     children.push(
       renderPromptPreview(member.role.prompt, {
         theme,
@@ -337,8 +334,8 @@ function renderMemberDetail(
     );
   }
 
-  // 현재 작업
-  if (member.task) {
+  // 현재 작업(닫은 작업은 자세히 볼 때만)
+  if (member.task && (more || !member.task.closed)) {
     const tk = member.task;
     const [tkLabel, tkCol] = taskBadge(tk, theme);
     children.push(
@@ -386,14 +383,9 @@ function renderMemberDetail(
           div()
             .text_size(11)
             .text_color(fg)
-            .child(clip(tk.goal || "-", 160)),
+            .child(clip(tk.goal || "-", more ? 160 : 70)),
         )
-        .child(
-          div()
-            .text_size(10)
-            .text_color(muted)
-            .child(`범위: ${clip(tk.scope || "없음", 120)}`),
-        ),
+        .when(more, (el) => el.child(div().text_size(10).text_color(muted).child(`범위: ${clip(tk.scope || "없음", 120)}`))),
     );
   }
 
@@ -407,12 +399,12 @@ function renderMemberDetail(
         .rounded(6)
         .bg(raised)
         .child(div().text_size(10).text_color(muted).child("에이전트 메시지"))
-        .child(div().text_size(11).text_color(fg).child(clip(member.msg, 160))),
+        .child(div().text_size(11).text_color(fg).child(clip(member.msg, more ? 160 : 70))),
     );
   }
 
   // 마지막 보고 요약
-  if (lastReport) {
+  if (more && lastReport) {
     children.push(
       v_flex()
         .w_full()
@@ -448,301 +440,47 @@ function renderMemberDetail(
       .child(canOpen ? "터미널 열기" : "터미널 없음 (자리 비움)"),
   );
 
-  return sectionCard("선택한 팀원 상세", children, theme);
+  return sectionCard("선택한 팀원", children, theme);
 }
 
+/** 최근 작업 5개. 한 건에 두 줄까지만 쓴다. */
 function renderTasksSection(model, memberMap, { theme, onSelect }) {
   const fg = tc(theme, "foreground", "#E2E8F0");
   const muted = tc(theme, "muted", "#94A3B8");
-  const raised = tc(theme, "raised", "#1D2338");
-  const hoverBg = tc(theme, "hover", "#252D48");
-  const tasks = Array.isArray(model?.tasks) ? model.tasks.slice(0, 10) : [];
-
-  if (tasks.length === 0) {
-    return sectionCard(
-      "작업 현황",
-      [div().text_size(11).text_color(muted).child("기록된 작업이 없습니다.")],
-      theme,
-    );
-  }
-
-  const rows = tasks.map((tk, idx) => {
+  const tasks = (model?.tasks ?? []).slice(0, 5);
+  if (!tasks.length) return null;
+  return sectionCard("작업 현황", tasks.map((tk, idx) => {
     const [label, col] = taskBadge(tk, theme);
-    const targetMember = tk.target ? memberMap.get(tk.target) : null;
-    const targetName = targetMember
-      ? targetMember.name || targetMember.role?.label || targetMember.id
-      : tk.target || "-";
-
-    return v_flex()
-      .w_full()
-      .p(7)
-      .gap(4)
-      .rounded(6)
-      .bg(raised)
-      .child(
-        h_flex()
-          .w_full()
-          .items_center()
-          .justify_between()
-          .gap(6)
-          .flex_wrap()
-          .child(
-            h_flex()
-              .flex_1()
-              .min_w(100)
-              .items_center()
-              .gap(6)
-              .child(
-                div()
-                  .flex_none()
-                  .text_size(11)
-                  .font_semibold()
-                  .text_color(fg)
-                  .child(tk.id || `#${idx + 1}`),
-              )
-              .child(
-                div()
-                  .id(safeId(`panel-task-target-${idx}-`, tk.target || "none"))
-                  .px(4)
-                  .py(1)
-                  .rounded(3)
-                  .text_size(10)
-                  .text_color(targetMember ? tc(theme, "accent", "#60A5FA") : muted)
-                  .truncate()
-                  .when(Boolean(targetMember), (el) =>
-                    el
-                      .hover((s) => s.bg(hoverBg))
-                      .on_click((_e, cx) => onSelect?.(targetMember.id, cx)),
-                  )
-                  .child(targetName),
-              ),
-          )
-          .children([checkChip(tk)].filter(Boolean))
-          .child(
-            div()
-              .flex_none()
-              .px(tk.state === "blocked" ? 12 : 6)
-              .py(tk.state === "blocked" ? 3 : 1)
-              .rounded(4)
-              .bg(withAlpha(col, "26"))
-              .text_size(tk.state === "blocked" ? 22 : 10)
-                .whitespace_nowrap()
-              .font_semibold()
-              .text_color(col)
-              .child(label),
-          ),
-      )
-      .child(
-        div()
-          .text_size(11)
-          .text_color(muted)
-          .child(clip(tk.goal || "-", 120)),
-      );
-  });
-
-  return sectionCard(`작업 현황 (${tasks.length})`, rows, theme);
+    const target = memberMap.get(tk.target);
+    return v_flex().id(`panel-task-${idx}`).w_full().gap(1).pl(8).border_l(2).border_color(col)
+      .when(Boolean(target), (el) => el.hover((s) => s.opacity(0.8)).on_click((_e, cx) => onSelect?.(target.id, cx)))
+      .child(h_flex().w_full().gap(6).items_center()
+        .child(div().flex_none().text_size(10).font_semibold().text_color(col).child(label))
+        .child(div().flex_1().min_w(0).text_size(10).text_color(muted).truncate().child(`${tk.id} · ${target ? memberDisplayName(tk.target, memberMap) : tk.target ?? "-"}`))
+        .children([checkChip(tk)].filter(Boolean)))
+      .child(div().w_full().text_size(11).text_color(fg).truncate().child(clip(tk.goal || "-", 80)));
+  }), theme);
 }
 
+/** 최근 메시지 5개. 한 건에 두 줄까지만 쓴다. */
 function renderEventsSection(model, memberMap, { theme, onSelect }) {
   const fg = tc(theme, "foreground", "#E2E8F0");
   const muted = tc(theme, "muted", "#94A3B8");
-  const accent = tc(theme, "accent", "#60A5FA");
-  const raised = tc(theme, "raised", "#1D2338");
-  const hoverBg = tc(theme, "hover", "#252D48");
-  const events = Array.isArray(model?.events) ? model.events.slice(0, 12) : [];
-  const now = model?.now ?? Date.now();
-
-  if (events.length === 0) {
-    return sectionCard(
-      "최근 메시지",
-      [div().text_size(11).text_color(muted).child("최근 메시지가 없습니다.")],
-      theme,
-    );
-  }
-
-  const rows = events.map((ev, idx) => {
+  const events = (model?.events ?? []).slice(0, 5);
+  if (!events.length) return null;
+  return sectionCard("최근 메시지", events.map((ev, idx) => {
     const col = linkColor(ev.type, ev.status);
-    const fromMember = ev.from ? memberMap.get(ev.from) : null;
-    const toMember = ev.to ? memberMap.get(ev.to) : null;
-    const fromLabel = memberDisplayName(ev.from, memberMap);
-    const toLabel = memberDisplayName(ev.to, memberMap);
-    const ago = formatAgo(now, ev.ms);
-
-    return v_flex()
-      .w_full()
-      .p(7)
-      .gap(3)
-      .rounded(6)
-      .bg(raised)
-      .child(
-        h_flex()
-          .w_full()
-          .items_center()
-          .gap(4)
-          .flex_wrap()
-          .child(
-            div()
-              .id(safeId(`panel-ev-from-${idx}-`, ev.from || "none"))
-              .px(3)
-              .py(1)
-              .rounded(3)
-              .text_size(10)
-              .font_semibold()
-              .text_color(fromMember ? accent : fg)
-              .when(Boolean(fromMember), (el) =>
-                el
-                  .hover((s) => s.bg(hoverBg))
-                  .on_click((_e, cx) => onSelect?.(fromMember.id, cx)),
-              )
-              .child(fromLabel),
-          )
-          .child(div().text_size(10).text_color(muted).child("→"))
-          .child(
-            div()
-              .id(safeId(`panel-ev-to-${idx}-`, ev.to || "all"))
-              .px(3)
-              .py(1)
-              .rounded(3)
-              .text_size(10)
-              .font_semibold()
-              .text_color(toMember ? accent : fg)
-              .when(Boolean(toMember), (el) =>
-                el
-                  .hover((s) => s.bg(hoverBg))
-                  .on_click((_e, cx) => onSelect?.(toMember.id, cx)),
-              )
-              .child(toLabel),
-          )
-          .child(div().text_size(10).text_color(muted).child("·"))
-          .child(
-            div()
-              .px(5)
-              .py(1)
-              .rounded(3)
-              .bg(withAlpha(col, "26"))
-              .text_size(10)
-              .font_semibold()
-              .text_color(col)
-              .child(eventTypeLabel(ev.type)),
-          )
-          .child(div().text_size(10).text_color(muted).child(`· ${ago}`)),
-      )
-      .when(Boolean(ev.text), (el) =>
-        el.child(
-          div()
-            .text_size(11)
-            .text_color(fg)
-            .child(clip(ev.text, 140)),
-        ),
-      );
-  });
-
-  return sectionCard(`최근 메시지 (${events.length})`, rows, theme);
-}
-
-function renderGitSection(model, theme) {
-  const fg = tc(theme, "foreground", "#E2E8F0");
-  const muted = tc(theme, "muted", "#94A3B8");
-  const raised = tc(theme, "raised", "#1D2338");
-  const git = model?.git;
-
-  if (!git) {
-    return sectionCard(
-      "Git 변경",
-      [div().text_size(11).text_color(muted).child("Git 저장소 정보가 없습니다.")],
-      theme,
-    );
-  }
-
-  const ch = git.changes ?? {};
-  const total =
-    (ch.modified ?? 0) +
-    (ch.added ?? 0) +
-    (ch.deleted ?? 0) +
-    (ch.untracked ?? 0) +
-    (ch.conflicted ?? 0);
-  const parts = [];
-  if (ch.modified) parts.push(`수정 ${ch.modified}`);
-  if (ch.added) parts.push(`추가 ${ch.added}`);
-  if (ch.deleted) parts.push(`삭제 ${ch.deleted}`);
-  if (ch.untracked) parts.push(`미추적 ${ch.untracked}`);
-  if (ch.conflicted) parts.push(`충돌 ${ch.conflicted}`);
-  const summaryText = parts.length > 0 ? parts.join(" · ") : "변경 없음";
-
-  const files = Array.isArray(git.files) ? git.files : [];
-  const children = [
-    kvRow(
-      "브랜치",
-      `${git.branch}${git.worktree ? " (worktree)" : ""}`,
-      theme,
-    ),
-    kvRow("변경 개수", `${total}개 (${summaryText})`, theme),
-  ];
-
-  if (files.length > 0) {
-    children.push(
-      v_flex()
-        .w_full()
-        .p(7)
-        .gap(3)
-        .rounded(6)
-        .bg(raised)
-        .children(
-          files.map((f) =>
-            div()
-              .text_size(10)
-              .font_family("JetBrains Mono")
-              .text_color(fg)
-              .truncate()
-              .child(String(f)),
-          ),
-        ),
-    );
-  }
-
-  return sectionCard("Git 변경", children, theme);
-}
-
-function renderUnsupportedSection(model, theme) {
-  const muted = tc(theme, "muted", "#94A3B8");
-  const raised = tc(theme, "raised", "#1D2338");
-  const list = Array.isArray(model?.unsupported) ? model.unsupported : [];
-
-  if (list.length === 0) {
-    return sectionCard(
-      "미지원 항목",
-      [div().text_size(11).text_color(muted).child("없음")],
-      theme,
-    );
-  }
-
-  return sectionCard(
-    "미지원 항목",
-    list.map((item) =>
-      h_flex()
-        .w_full()
-        .px(7)
-        .py(5)
-        .items_center()
-        .justify_between()
-        .gap(8)
-        .rounded(5)
-        .bg(raised)
-        .child(div().text_size(11).text_color(muted).truncate().child(String(item)))
-        .child(
-          div()
-            .flex_none()
-            .px(6)
-            .py(1)
-            .rounded(4)
-            .bg("#64748B33")
-            .text_size(10)
-            .text_color("#94A3B8")
-            .child("미지원"),
-        ),
-    ),
-    theme,
-  );
+    const from = memberMap.get(ev.from), to = memberMap.get(ev.to);
+    const who = [memberDisplayName(ev.from, memberMap), ...(ev.to ? [memberDisplayName(ev.to, memberMap)] : [])].join(" → ");
+    const target = from?.lead ? to ?? from : from ?? to; // 누르면 PM이 아닌 쪽 팀원을 고른다
+    return v_flex().id(`panel-ev-${idx}`).w_full().gap(1).pl(8).border_l(2).border_color(col)
+      .when(Boolean(target), (el) => el.hover((s) => s.opacity(0.8)).on_click((_e, cx) => onSelect?.(target.id, cx)))
+      .child(h_flex().w_full().gap(6).items_center()
+        .child(div().flex_none().text_size(10).font_semibold().text_color(col).child(eventTypeLabel(ev.type)))
+        .child(div().flex_1().min_w(0).text_size(10).text_color(muted).truncate().child(who))
+        .child(div().flex_none().text_size(10).text_color(muted).child(formatAgo(model.now, ev.ms))))
+      .when(Boolean(ev.text), (el) => el.child(div().w_full().text_size(11).text_color(fg).truncate().child(clip(ev.text, 80))));
+  }), theme);
 }
 
 export function panelView(
@@ -754,6 +492,8 @@ export function panelView(
     theme,
     onSelect,
     onOpen,
+    more = false,
+    onToggleMore,
     promptOpen = false,
     promptDetail = null,
     loadingPrompt = false,
@@ -818,6 +558,7 @@ export function panelView(
       renderMemberDetail(activeMember, model, {
         theme,
         onOpen,
+        more,
         promptOpen,
         promptDetail,
         loadingPrompt,
@@ -825,9 +566,11 @@ export function panelView(
         onReloadPrompt,
       }),
     )
-    .children(activeMember.address ? [renderUsageSection(activeMember, model.now, theme)] : [])
-    .child(renderTasksSection(model, memberMap, { theme, onSelect }))
-    .child(renderEventsSection(model, memberMap, { theme, onSelect }))
-    .child(renderGitSection(model, theme))
-    .child(renderUnsupportedSection(model, theme));
+    .children([renderTasksSection(model, memberMap, { theme, onSelect }), renderEventsSection(model, memberMap, { theme, onSelect })].filter(Boolean))
+    .children(more && activeMember.address ? [renderUsageSection(activeMember, model.now, theme)] : [])
+    .child(
+      div().id("panel-more").w_full().py(5).rounded(6).border(1).border_color(tc(theme, "border", "#28304A")).text_center()
+        .text_size(11).text_color(muted).hover((s) => s.opacity(0.8)).on_click((_e, cx) => onToggleMore?.(cx))
+        .child(more ? "간단히 보기" : "자세히 보기"),
+    );
 }

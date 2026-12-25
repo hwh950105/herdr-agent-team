@@ -122,6 +122,7 @@ export default class AgentHq extends View {
     this.ticks = 0;
     this.totoEditing = false;
     this.totoInput = null;
+    this.panelMore = false; // 오른쪽 패널: 자세히 보기
     this.promptOpen = false;
     this.promptCache = {};
     this.loadingPrompt = null;
@@ -554,7 +555,7 @@ export default class AgentHq extends View {
           model.members[0] ??
           null;
         const promptPath = activeMember?.role?.prompt ?? null;
-        if (!checking() && this.promptOpen && promptPath && projectDir && !this.promptCache[promptPath] && this.loadingPrompt !== promptPath) {
+        if (!checking() && this.panelMore && this.promptOpen && promptPath && projectDir && !this.promptCache[promptPath] && this.loadingPrompt !== promptPath) {
           this.loadPromptText(promptPath, projectDir, cx);
         }
         body = panelView(model, {
@@ -564,6 +565,8 @@ export default class AgentHq extends View {
           theme: t,
           onSelect,
           onOpen,
+          more: this.panelMore,
+          onToggleMore: (clickCx) => { this.panelMore = !this.panelMore; clickCx.notify(); },
           promptOpen: this.promptOpen,
           promptDetail: promptPath ? this.promptCache[promptPath] ?? null : null,
           loadingPrompt: Boolean(promptPath && this.loadingPrompt === promptPath),
