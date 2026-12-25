@@ -150,6 +150,9 @@ export function topView(
               .truncate()
               .child(clip(firstAlert.text, 28)),
           )
+          .when(model.alerts.length > 1, (el) =>
+            el.child(div().flex_none().text_size(11).text_color(alertColor).child(`+${model.alerts.length - 1}`)),
+          )
       : null;
 
   const accent = tc(theme, "accent", "#3B82F6");

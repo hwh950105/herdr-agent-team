@@ -37,11 +37,11 @@ function footer(id) {
 [필수 마무리 — 차례를 끝내기 전 마지막 두 행동]
 1) 보고 본문을 ${reportFile(id)} 파일에 UTF-8로 쓴다. 첫 줄은 [hc-report] id=${id} status=done|failed|blocked
    둘째 줄부터 '## 요약'을 10줄 이내로: 결론, 실제 문제(파일:줄), 검증 결과 한 줄. PM은 보통 여기까지만 읽는다.
-   그 아래 '## 상세'에 변경 파일 / 검증(실행한 명령과 결과, 미검증 항목 포함) / 남은 위험. 긴 로그·diff 전문은 붙이지 않고 경로만 적는다.
+   그 아래 '## 상세'에 (역할에 정해진 보고 형식이 있으면 그 형식, 없으면) 변경 파일 / 검증(실행한 명령과 결과, 미검증 항목 포함) / 남은 위험. 긴 로그·diff 전문은 붙이지 않고 경로만 적는다.
 2) 셸에서 실행: hc send ${ME} '[hc-report] id=${id} status=<상태> 요약: <한 줄> 상세: .hc/reports/${id}.md'
    요약 한 줄에는 ; | & $ \` ' 기호와 실행한 명령을 쓰지 않는다(명령은 1)의 파일에만 적는다. 보고가 권한 확인에 걸리거나 셸에서 실행되지 않게 한다).
 - 단계가 여러 개면 모든 단계를 끝낸 뒤 한 번만 보고한다. 단계 사이에서 차례를 끝내지 않는다.
-- 끝까지 못 하면(막힘·실패·범위 밖·질문) 그 시점까지의 결과로 status=blocked 또는 failed 보고를 한다.
+- 끝까지 못 하면(막힘·실패·범위 밖·질문) 그 시점까지의 결과로 status=blocked 또는 failed 보고를 한다. 끝까지 했고 제안이나 질문이 덧붙는 것은 done이다.
 - 보고 없이 차례를 끝내지 않는다. 읽기 전용 지시에서도 2)는 실행한다. hc send 가 실패하면 1)의 파일은 그대로 두고 화면에 [hc-report] 전송 실패 라고 쓴다.
 - 착수·진행 상황을 hc send 로 따로 알리지 않는다. 지시한 쪽에 보내는 메시지는 마지막 보고 한 번뿐이다.`;
 }
@@ -99,6 +99,7 @@ async function deliver(id, target, message, nudges) {
     console.log(`제출 여부 미확인: ${id}. hc read ${target} --lines 40 으로 화면을 확인하세요.`);
     throw new Stop(`${id} 의 예약과 기록은 그대로 둡니다. 시작되면 wait 가 확정합니다`, 5);
   }
+  confirmReservation(id);   // 기록 확정보다 먼저: 사이에서 끊기면 PENDING 이 남아 wait 가 다시 확정한다
   writeEnv(id, { target, turn: sent.json?.turn ?? before, nudges });
 }
 
@@ -107,12 +108,13 @@ function confirmReservation(id) {
   const { code } = node('scope.mjs', ['sent', id]);
   if (code) throw new Stop(`전송은 됐지만 예약 확정에 실패했습니다: ${id}. 중복 전송하지 말고 기록과 화면을 확인하세요`, code);
 }
-/** 제출 미확인 기록을 다시 판정한다. 차례가 시작됐으면 기록과 예약을 확정한다. */
+/** 제출 미확인 기록을 다시 판정한다. 상대가 다른 일을 시작한 것일 수 있으므로 차례가 시작됐고 화면이나 보고에 이 작업 ID가 있을 때만 기록과 예약을 확정한다. */
 function resolvePending(id) {
   const env = readEnv(id);
   if (!env.pending) return true;
   const data = terminal(env.target);
   if (!data || (statusOf(data) !== 'working' && (data.turn ?? 0) <= env.turn)) return false;
+  if (!hasReport(id) && !hc('read', env.target, '--lines', '400').text?.split(/[^\w.-]+/).includes(id)) return false;
   confirmReservation(id);
   writeEnv(id, { ...env, pending: false });
   return true;
@@ -144,7 +146,6 @@ async function send(args) {
   const message = [`[hc-task] id=${id} from=${ME}`, browser, prompt.out, scope.out, body, footer(id)].filter(Boolean).join('\n');
   writeFileSync(taskFile(id, 'md'), `${message}\n`);   // 원문 보관: 다시 보낼 때 상대가 다시 읽을 수 있게
   await deliver(id, target, message, 0);
-  confirmReservation(id);
   console.log(`보냄: ${target} id=${id}. 기다리기: ${CMD} wait ${id}`);
   return 0;
 }

@@ -16,6 +16,7 @@ if (cmd === 'ls') console.log(JSON.stringify({ terminals: all }));
 else if (cmd === 'get') console.log(JSON.stringify(all.find((t) => t.name === a[0] || t.address === a[0]) ?? { address: a[0] }));
 else if (['kill', 'run'].includes(cmd) && fs.existsSync(dir + '/fail-' + cmd) && fs.readFileSync(dir + '/fail-' + cmd, 'utf8') === (cmd === 'kill' ? a[0] : a[a.indexOf('--name') + 1].split('-').pop())) { console.error('고장'); process.exit(1); }
 else if (cmd === 'kill') fs.writeFileSync(db, JSON.stringify(all.filter((t) => t.address !== a[0])));
+else if (cmd === 'read' && fs.existsSync(dir + '/screen')) console.log(fs.readFileSync(dir + '/screen', 'utf8'));
 else if (cmd === 'wait') console.log('{"reason":"idle"}');
 else if (cmd === 'run') {
   const argv = a.slice(a.indexOf('--') + 1), name = a[a.indexOf('--name') + 1], address = 't' + (10 + Math.max(0, ...all.map((t) => t.address.slice(1) - 9)));
@@ -118,6 +119,10 @@ test('--apply는 하나를 닫거나 띄우지 못해도 나머지를 계속하�
   const dev1 = f.terminals().find((x) => x.name.endsWith('-dev1')).address, env = path.join(f.root, '.hc/tasks/t-1.env');
   fs.mkdirSync(path.dirname(env), { recursive: true }); fs.writeFileSync(env, `TARGET=${dev1}\nTURN=1\n`);
   assert.match(f.up('--apply').stdout, /작업 t-1 의 보고 전/); fs.rmSync(env);
+  // 상태가 idle 이어도 권한 창이 떠 있으면 닫지 않는다.
+  const screen = path.join(f.root, 'screen');
+  fs.writeFileSync(screen, 'Update Model Permissions');
+  assert.match(f.up('--apply').stdout, /'Update Model Permissions' 창이 있어 그대로/); assert.deepEqual(names(f), ['dev1', 'qa']); fs.rmSync(screen);
   fs.writeFileSync(db, JSON.stringify(f.terminals().map((x) => ({ ...x, foreground: { ...x.foreground, cwd: os.tmpdir() } }))));
   assert.match(f.up('--apply').stdout, /이 프로젝트 폴더에서 도는 터미널이 아니라/); assert.deepEqual(names(f), ['dev1', 'qa']);
 });

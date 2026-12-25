@@ -83,8 +83,8 @@ test('검증 수준 full은 quick 통과로 확정하지 않고 full까지 실�
   p.start('A', 'src/a.js'); p.sent('A'); p.report('A', 'done');
   p.start('B', 'src/b.js', '검증 수준: quick\n'); p.sent('B'); p.report('B', 'done');
   p.run('test', 'A'); p.run('test', 'B');
-  assert.match(p.run('verify', 'B').out, /\[PARTIAL\]/);
-  const full = p.run('verify', 'A');   // quick 통과만 있어 full까지 다시 실행한다
+  assert.match(p.run('verify', 'B', '확인').out, /\[PARTIAL\]/);
+  const full = p.run('verify', 'A', '확인');   // quick 통과만 있어 full까지 다시 실행한다
   assert.equal(full.code, 0); assert.match(full.out, /부족해\(PARTIAL\)[\s\S]*\[PASS\]/);
 });
 

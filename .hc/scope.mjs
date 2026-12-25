@@ -4,11 +4,11 @@
 //   claim   <작업ID> <경로>...                                PM이 직접 고칠 파일을 예약(보내지 않음)
 //   check   <작업ID>                                          기준선 이후 바뀐 파일을 범위별로 분류
 //   test    [<작업ID>] [--full]                               .hc/harness.json 의 검사 실행·기록. 작업ID가 없으면 통합 검사
-//   verify  <작업ID> [메모]                                   check 통과 + 보고 done 이면 verified 기록. 검사 증거가 없거나 낡았으면 먼저 검사를 실행
+//   verify  <작업ID> <확인한 내용>                            check 통과 + 보고 done 이면 verified 기록. 검사 증거가 없거나 낡았으면 먼저 검사를 실행
 //   verify  <작업ID> --manual <사유>                          검사로 증명할 수 없는 작업(문서·이미지·읽기 전용)의 확정
 //   release <작업ID> <사유>                                   검증 없이 예약 해제(포기·재할당 등)
 //   settle  <작업ID>                                          (wait 내부용) 끝난 읽기 전용 작업의 예약을 닫는다
-//   status                                                    모든 작업의 상태 표
+//   status  [--all]                                           열린 작업의 상태 표(--all 은 끝난 작업까지). 불합격 판정은 release 할 때까지 열려 있다
 // 종료 코드: 0 정상 / 1 사용법·오류 / 6 거부(범위 겹침·수정 한도·작업 방식·위임 수·상태) / 7 범위 밖 변경 / 8 범위 해석 불가로 판정 불가 / 9 검사 증거 부족
 // 한계: 공유 폴더라 '누가' 바꿨는지는 알 수 없다. 진행 중인 어떤 작업의 범위에도 없는 변경만 위반으로 본다.
 import fs from 'node:fs';
@@ -51,12 +51,19 @@ export function parseScope(body, root = ROOT) {
   const raw = m[1].trim();
   let text = raw;
   // 뒤가 끝·공백·쉼표인 괄호는 설명이라 지운다. 경로의 일부(app/(auth)/, app/(auth))는 남긴다.
-  const note = (all, slash, inner) => (slash && /^[\w.@-]+$/.test(inner) ? all : `${slash} `);
+  // 이름에 바로 붙은 영문 괄호(src/a(b))는 이름인지 설명인지 알 수 없어 남겨 두고 아래에서 파일이 있는지 본다.
+  const note = (all, slash, inner, at, whole) => {
+    const before = whole.slice(0, at), nested = before.split('(').length > before.split(')').length;
+    return /^[\w.@-]+$/.test(inner) && (slash || (!nested && /[^\s,，、]$/.test(before))) ? all : `${slash} `;
+  };
   for (let prev = ''; prev !== text;) { prev = text; text = text.replace(/(\/?)\(([^()]*)\)(?=[\s,，、)]|$)/g, note); }
   const entries = [];
+  let none = false;
   for (let tok of text.split(/[,，、]/)) {
     tok = tok.trim().replace(/^[`'"]+|[`'"]+$/g, '');
-    if (!tok || /^(없음|none|-)$/i.test(tok)) continue;
+    if (!tok) continue;
+    if (/^(없음|none|-)$/i.test(tok)) { none = true; continue; }
+    if (/[^/]\([\w.@-]+\)$/.test(tok) && !fs.existsSync(path.resolve(root, tok))) return { status: 'unparsed', entries: [], raw };
     // 공백·glob 문자는 그 이름의 파일이 실제로 있을 때만 경로로 본다. []는 app/[id]/ 같은 라우트 이름이라 받는다.
     if (/[\s*?{}]/.test(tok) && !fs.existsSync(path.resolve(root, tok))) return { status: 'unparsed', entries: [], raw };
     let p = tok.replace(/\\/g, '/');
@@ -79,6 +86,7 @@ export function parseScope(body, root = ROOT) {
     }
     entries.push({ p: norm(p.replace(/\/+$/, '')), dir });
   }
+  if (none === entries.length > 0) return { status: 'unparsed', entries: [], raw };   // 빈 값이거나 '없음'과 경로를 함께 적음
   return { status: 'applied', entries, raw };
 }
 
@@ -255,6 +263,11 @@ export function reportStatus(id) {
     return m && m[1] === id ? m[2] : 'unknown';
   } catch { return null; }
 }
+/** 검토 보고의 '판정:'. 판정 줄이 없으면 null. */
+function verdictOf(id) {
+  if (!reportStatus(id)) return null;
+  return fs.readFileSync(path.join(REPORTS, `${id}.md`), 'utf8').split(/^## 상세/m, 1)[0].match(/^[\s>*-]*판정[\s*]*:[\s*]*(통과|조건부|불합격)/m)?.[1] ?? null;
+}
 export function stateOf(rec) {
   return recordState(rec, readEndings(rec.id));
 }
@@ -305,10 +318,19 @@ function checkTeam(id, name) {
   }
 }
 
+/** 읽기 전용 지시에 붙일 기준 커밋. 검토하는 동안 HEAD가 옮겨 가도 같은 내용을 보게 한다. git 저장소가 아니거나 커밋이 없으면 빈 문자열. */
+function baseline() {
+  const git = (...args) => { const r = spawnSync('git', ['-C', ROOT, '-c', 'core.fsmonitor=false', '--no-optional-locks', ...args], { cwd: SAFE_CWD, encoding: 'utf8', windowsHide: true }); return r.status === 0 ? r.stdout.trim() : ''; };
+  const head = git('rev-parse', '--verify', 'HEAD');
+  if (!head) return '';
+  const files = git('diff-index', '--name-only', '--no-ext-diff', 'HEAD').split('\n').filter(Boolean);
+  return `\n[기준 커밋] ${head} (${git('branch', '--show-current') || '브랜치 없음'}). 지시문의 HEAD·최신 커밋은 이 커밋을 뜻한다.${files.length ? ` 이 커밋과 다른 추적 파일 ${files.length}개가 작업 폴더에 있다: ${files.slice(0, 5).join(', ')}${files.length > 5 ? ' …' : ''}` : ''}`;
+}
+
 function reserve({ id, target, name, body, fixOf, kind }) {
   if (fs.existsSync(f(id, 'env'))) throw new Refuse(`이미 보낸 작업ID입니다: ${id}`, 1);
   const scope = parseScope(body);
-  if (scope.status === 'unparsed') throw new Refuse(`담당 파일을 경로로 해석할 수 없어 예약하지 않습니다: ${scope.raw}\n형식: "담당 파일: src/a.js, test/" (괄호 설명 가능, 공백이 있는 이름은 이미 있는 파일만, 링크를 거치는 경로는 실제 경로로)`, 8);
+  if (scope.status === 'unparsed') throw new Refuse(`담당 파일을 경로로 해석할 수 없어 예약하지 않습니다: ${scope.raw || '(빈 값)'}\n형식: "담당 파일: src/a.js, test/", 고칠 파일이 없으면 "담당 파일: 없음" (괄호 설명은 한 칸 띄어서, 공백이 있는 이름은 이미 있는 파일만, 링크를 거치는 경로는 실제 경로로)`, 8);
   const { mode, level } = kind === 'claim' ? { mode: '구현', level: null } : directive(body);
   if (READ_ONLY.includes(mode) && (scope.status !== 'applied' || scope.entries.length)) throw new Refuse(`모드: ${mode} 는 읽기 전용입니다. '담당 파일: 없음' 으로 보내세요.`);
   const existing = load(id);
@@ -435,6 +457,7 @@ async function cmdVerify(id, note, manual) {
   let evidence = null;   // harness.json 이 없는 프로젝트는 증거를 요구하지 않는다
   if (manual) evidence = { status: 'MANUAL', run: null };
   else if (configText(ROOT) !== null) {
+    planOf(ROOT, false);   // 필요한 경로(requires)가 사라졌으면 예전 통과 기록도 믿지 않는다
     const full = (rec.level ?? loadTeam(ROOT)?.verification) === 'full';
     const enough = () => {
       evidence = judge(ROOT, id, sourceKey(rec, sourceOf(classified.now)));
@@ -462,6 +485,10 @@ const isReadOnly = (rec) => rec.kind === 'task' && rec.scope.status === 'applied
 function cmdSettle(id) {
   const rec = load(id);
   if (!rec || !isReadOnly(rec) || stateOf(rec) !== 'done') return 0;
+  if (verdictOf(id) === '불합격') {
+    out(`예약 유지: ${id} 의 판정이 불합격입니다. 지적을 고치고 다시 검토받은 뒤 release ${id} <처리 결과> 로 닫으세요.`);
+    return 0;
+  }
   const classified = classify(id);
   if (cmdCheck(id, { classified, quiet: true }) !== 0) {
     out(`예약 유지: ${id} 는 읽기 전용인데 그동안 범위 밖 파일이 바뀌었습니다. check ${id} 로 확인하고 release 로 닫으세요.`);
@@ -472,13 +499,14 @@ function cmdSettle(id) {
   return 0;
 }
 
-function cmdStatus() {
+function cmdStatus(all) {
   const recs = allRecords().map((r) => ({ r, endings: readEndings(r.id) }));
   if (!recs.length) { out('예약 기록 없음'); return 0; }
   const now = scan();
   const source = configText(ROOT) === null ? null : sourceOf(now);
-  out(`작업ID\t대상\t상태\t수정\t범위${source ? '\t검사' : ''}`);
-  for (const { r, endings } of recs) {
+  out(`작업ID\t대상\t상태\t판정\t수정\t범위${source ? '\t검사' : ''}`);
+  const open = recs.filter(({ endings }) => !endings.verified && !endings.released);
+  for (const { r, endings } of all ? recs : open) {
     let st = recordState(r, endings);
     if (st === 'verified') {
       const { hashes } = endings.verified;
@@ -490,8 +518,11 @@ function cmdStatus() {
     const sc = r.scope.status === 'applied' ? r.scope.entries.map((e) => e.p + (e.dir ? '/' : '')).join(', ') || '(없음)' : '미적용';
     const ended = endings.verified || endings.released;
     const proof = !source ? '' : `\t${ended ? endings.verified?.evidence?.status ?? '-' : judge(ROOT, r.id, sourceKey(r, source)).status}`;
-    out(`${r.id}\t${r.target}\t${st}\t${fix}\t${sc}${proof}`);
+    out(`${r.id}\t${r.target}\t${st}\t${verdictOf(r.id) ?? '-'}\t${fix}\t${sc}${proof}`);
   }
+  if (!all && open.length < recs.length) out(`끝난 작업 ${recs.length - open.length}개는 생략했습니다(전체: status --all).`);
+  const failed = open.filter(({ r }) => verdictOf(r.id) === '불합격').map(({ r }) => r.id);
+  if (failed.length) out(`주의: 해결하지 않은 불합격 판정이 있습니다: ${failed.join(', ')}`);
   if (source) out(`통합 검사: ${judge(ROOT, null, sourceKey(null, source)).status}`);
   return 0;
 }
@@ -521,7 +552,7 @@ function main(argv) {
       const body = fs.readFileSync(file, 'utf8');
       const { root, attempt, mode } = reserve({ id, target, name, body, fixOf });
       if (mode === '조사') out(`[원인 조사] 시작 전에 ${path.join(ROOT, '.hc', 'prompts', 'investigator.md')} 를 읽고 따른다. 이 작업에서는 평소 봇 지침보다 우선한다.`);
-      if (READ_ONLY.includes(mode)) out(`[읽기 전용] 이번 작업은 ${mode}이다. 보고와 .hc/qa/${id}/ 증거 말고는 파일을 고치지 않는다.`);
+      if (READ_ONLY.includes(mode)) out(`[읽기 전용] 이번 작업은 ${mode}이다. 보고와 .hc/qa/${id}/ 증거 말고는 파일을 고치지 않는다.${baseline()}`);
       if (fixOf) out(`[수정 재지시] 이전 작업: ${fixOf} (같은 계열 ${root} 의 자동 수정 ${attempt}/${MAX_FIX}회째). 이전 지시: .hc/tasks/${fixOf}.md / 이전 보고: .hc/reports/${fixOf}.md. 이전에 시도한 방법을 반복하지 말고, 마지막 회차에 확신이 없으면 추측 수정 대신 blocked 로 보고한다.`);
       return 0;
     }
@@ -551,10 +582,10 @@ function main(argv) {
       return cmdTest(ids[0] ?? null, a.includes('--full'));
     }
     case 'verify': {
-      need(1, 'verify <작업ID> [메모] | verify <작업ID> --manual <사유>');
+      need(1, 'verify <작업ID> <확인한 내용> | verify <작업ID> --manual <사유>');
       const manual = a[1] === '--manual';
       const note = a.slice(manual ? 2 : 1).join(' ').trim();
-      if (manual && !note) throw new Refuse('--manual 에는 확인한 내용을 적어야 합니다.', 1);
+      if (!note) throw new Refuse('직접 확인한 내용을 적어야 합니다: verify <작업ID> "<확인한 내용>"', 1);
       return cmdVerify(a[0], note, manual);
     }
     case 'release': {
@@ -568,7 +599,7 @@ function main(argv) {
       return 0;
     }
     case 'settle': need(1, 'settle <작업ID> (task 스크립트 내부용)'); return cmdSettle(a[0]);
-    case 'status': return cmdStatus();
+    case 'status': return cmdStatus(a.includes('--all'));
     default: throw new Refuse('사용법: scope.mjs start|claim|test|check|verify|release|status ...', 1);
   }
 }

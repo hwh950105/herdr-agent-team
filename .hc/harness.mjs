@@ -63,11 +63,11 @@ export async function runChecks(root, { id, full, keyOf }) {
   const run = crypto.randomUUID();
   const limit = Math.min(MAX_SECONDS, Number(process.env.HARNESS_TIMEOUT) > 0 ? Number(process.env.HARNESS_TIMEOUT) : MAX_SECONDS) * 1000;
   const checks = [];
-  let status = 'pass', code = 0, child = null, stopped = null;
+  let status = 'pass', code = 0, child = null, stopped = null, force = null;
   const stop = (why) => {
     if (stopped) return;
     stopped = why;
-    if (child) { kill(child, 'SIGTERM'); setTimeout(() => kill(child, 'SIGKILL'), 4000).unref(); }
+    if (child) { const target = child; kill(target, 'SIGTERM'); force = setTimeout(() => kill(target, 'SIGKILL'), 4000).unref(); }
   };
   const cancel = () => stop('cancelled');
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
@@ -85,6 +85,7 @@ export async function runChecks(root, { id, full, keyOf }) {
         child.on('error', (e) => { console.error(`실행하지 못했습니다: ${row[0]} (${e.code ?? e.message})`); done(127); });
         child.on('exit', (c) => done(c ?? 1));
       });
+      clearTimeout(force);   // 이미 끝난 프로세스의 번호에 다시 신호를 보내지 않는다
       if (stopped) { kill(child, 'SIGKILL'); code = stopped === 'timeout' ? 124 : 130; }   // 남은 하위 프로세스 정리
       child = null;
       checks.push({ group, index, code, ms: Date.now() - began });

@@ -81,7 +81,7 @@ export function taskStateColor(state, theme) {
     case "done":
       return t.done ?? "#22C55E";
     case "verified":
-      return "#EAB308";
+      return "#10B981";
     case "failed":
       return "#EF4444";
     case "blocked":

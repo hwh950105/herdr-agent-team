@@ -29,7 +29,7 @@ function project(t, config = { quick: [OK], full: [OK] }, { git = false } = {}) 
     return { code: r.status, out: r.stdout, err: r.stderr };
   };
   const results = path.join(root, '.hc/results.jsonl');
-  const row = (id) => run('status').out.split('\n').find((l) => l.startsWith(`${id}\t`)).split('\t').at(-1);
+  const row = (id) => run('status', '--all').out.split('\n').find((l) => l.startsWith(`${id}\t`)).split('\t').at(-1);
   return { root, run, write, configure, env, results, row };
 }
 
@@ -47,17 +47,17 @@ test('verify는 증거가 없으면 검사를 실행하고, 실패하면 9로 �
   p.run('claim', 'A', 'src/'); p.run('claim', 'B', 'web/');
   p.run('claim', 'cfg', '.hc/harness.json');
   p.configure({ quick: [js('process.exit(3)')], full: [OK] });
-  const failed = p.run('verify', 'A');
+  const failed = p.run('verify', 'A', '확인');
   assert.equal(failed.code, 9); assert.match(failed.out, /NOT_RUN/); assert.match(failed.err, /FAIL/);
   assert.equal(p.row('A'), 'FAIL');
   p.run('release', 'cfg', '시험');
   p.configure({ quick: [OK], full: [OK] });
   p.run('claim', 'cfg2', '.hc/harness.json');
-  assert.match(p.run('verify', 'A').out, /verified: A \[PARTIAL\]/);
+  assert.match(p.run('verify', 'A', '확인').out, /verified: A \[PARTIAL\]/);
   assert.equal(p.run('test', 'B', '--full').code, 0);
   assert.equal(p.row('B'), 'PASS');
   const lines = fs.readFileSync(p.results, 'utf8').length;
-  assert.match(p.run('verify', 'B').out, /\[PASS\]/);
+  assert.match(p.run('verify', 'B', '확인').out, /\[PASS\]/);
   assert.equal(fs.readFileSync(p.results, 'utf8').length, lines);
   assert.equal(JSON.parse(fs.readFileSync(path.join(p.root, '.hc/tasks/B.verified.json'))).evidence.status, 'PASS');
 });
@@ -73,18 +73,18 @@ test('다른 작업의 변경은 작업 증거를 무효로 만들지 않지만 
   assert.match(p.run('status').out, /통합 검사: STALE/);
   p.write('src/new.js', 'x');
   assert.equal(p.row('A'), 'STALE');
-  assert.match(p.run('verify', 'A').out, /STALE[\s\S]*verified: A \[PARTIAL\]/);
+  assert.match(p.run('verify', 'A', '확인').out, /STALE[\s\S]*verified: A \[PARTIAL\]/);
 });
 
 test('verify가 실행한 검사가 범위 밖 파일을 바꾸면 확정하지 않고, 검증 수준이 full이면 full까지 실행한다', (t) => {
   const p = project(t, { quick: [js("require('fs').writeFileSync('web/b.js', 'x')")], full: [OK] });
   p.run('claim', 'A', 'src/');
-  assert.equal(p.run('verify', 'A').code, 7);
+  assert.equal(p.run('verify', 'A', '확인').code, 7);
   assert.ok(!fs.existsSync(path.join(p.root, '.hc/tasks/A.verified.json')));
   const q = project(t);
   q.write('.hc/team.json', JSON.stringify({ verification: 'full' }));
   q.run('claim', 'A', 'src/');
-  assert.match(q.run('verify', 'A').out, /\[PASS\]/);
+  assert.match(q.run('verify', 'A', '확인').out, /\[PASS\]/);
 });
 
 test('검사 명령이 바뀌면 이전 통과는 STALE이다', (t) => {
@@ -175,4 +175,14 @@ test('기록 판정: 불완전한 성공, 깨진 줄, 다시 실행한 뒤의 �
   assert.equal(put(start('1'), end('1', good), '{"event":'), 'NOT_VERIFIED');
   assert.equal(put(start('1'), '{"event":', start('2'), end('2', good)), 'PASS');
   assert.equal(put(start('1'), end('1', good), start('2'), end('2', [check('quick', 1, 1)], { status: 'fail', code: 1 })), 'FAIL');
+});
+
+test('필요한 경로가 사라지면 예전 통과 기록으로 verify 하지 않는다', (t) => {
+  const p = project(t, { quick: [OK], requires: ['deps'] });
+  fs.mkdirSync(path.join(p.root, 'deps'));
+  p.run('claim', 'A', 'src/');
+  assert.equal(p.run('test', 'A').code, 0);
+  fs.rmSync(path.join(p.root, 'deps'), { recursive: true });
+  const r = p.run('verify', 'A', '확인');
+  assert.equal(r.code, 1); assert.match(r.err, /필요한 경로가 없습니다: deps/);
 });

@@ -327,8 +327,10 @@ await run(async () => {
       const why = !slot.on ? '사용 끔' : runningAi(data) !== slot.ai ? '다른 AI' : launchProblem(data, slot);
       if (!why) continue;
       const task = openTaskOf(data.address), here = samePath(data.foreground?.cwd ?? data.cwd, ROOT);
-      if (!here || task || !['idle', 'done'].includes(statusOf(data))) {
-        console.log(`${label}: ${!here ? '이 프로젝트 폴더에서 도는 터미널이 아니라' : task ? `작업 ${task} 의 보고 전이라` : statusOf(data) === 'working' ? '작업 중이라' : '화면에 확인할 창이 있을 수 있어'} 그대로 두었습니다. ${here ? '끝난 뒤 다시 적용하세요.' : ''}`);
+      let dialog = null;   // 상태가 idle 로 보여도 권한·신뢰 창이 떠 있을 수 있다
+      try { dialog = findDialog(data.address); } catch { dialog = '읽을 수 없는'; }
+      if (!here || task || dialog || !['idle', 'done'].includes(statusOf(data))) {
+        console.log(`${label}: ${!here ? '이 프로젝트 폴더에서 도는 터미널이 아니라' : task ? `작업 ${task} 의 보고 전이라` : statusOf(data) === 'working' ? '작업 중이라' : dialog ? `화면에 '${dialog}' 창이 있어` : '화면에 확인할 창이 있을 수 있어'} 그대로 두었습니다. ${here ? '끝난 뒤 다시 적용하세요.' : ''}`);
         kept++;
         continue;
       }

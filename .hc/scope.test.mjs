@@ -53,6 +53,9 @@ test('담당 파일 해석: 괄호 설명 제거, 없음, 공백 섞인 문장�
   assert.equal(parseScope('담당 파일: C:\\x\\.hc\\qa\\v 폴더 안만 (설명)').status, 'unparsed');
   assert.equal(parseScope('담당 파일: ../밖/a.js').status, 'unparsed');
   assert.equal(parseScope('목표: 담당 파일 줄 없음').status, 'none');
+  // 이름인지 설명인지 모를 괄호, 빈 값, '없음'과 경로를 함께 적은 것은 추측하지 않는다.
+  for (const bad of ['src/a(b)', 'src/a(b), src/c', '', '(설명만)', '없음, src/x']) assert.equal(parseScope(`담당 파일: ${bad}`, os.tmpdir()).status, 'unparsed', bad);
+  assert.deepEqual(parseScope('담당 파일: src/a.js(신규), src/b.js (참고 foo(bar), baz)', os.tmpdir()).entries.map((e) => e.p), ['src/a.js', 'src/b.js']);
 });
 
 test('절대 경로는 프로젝트 안이면 상대 경로로 바꾼다', () => {
@@ -101,7 +104,7 @@ test('수정 재지시는 계열별 3회까지, 4번째는 거부(6). 이전 작
     const r4 = t.start('F4', 'src/a.js', '--fix-of', 'F3');
     assert.equal(r4.code, 6);
     assert.match(r4.err, /이미 3회/);
-    const st = t.run('status').out;
+    const st = t.run('status', '--all').out;
     assert.match(st, /F\t.*released/);
     assert.match(st, /F3\t.*3\/3 ←F2/);
   } finally { t.cleanup(); }
@@ -111,7 +114,7 @@ test('verified 작업에는 --fix-of 불가', () => {
   const t = project();
   try {
     t.start('V', 'src/a.js'); t.sent('V'); t.report('V', 'done');
-    assert.equal(t.run('verify', 'V').code, 0);
+    assert.equal(t.run('verify', 'V', '확인').code, 0);
     assert.equal(t.start('V1', 'src/a.js', '--fix-of', 'V').code, 6);
   } finally { t.cleanup(); }
 });
@@ -157,18 +160,18 @@ test('verify: done 보고만, 범위 밖 변경 있으면 거부(7), 이후 범�
   const t = project();
   try {
     t.start('W', 'src/a.js'); t.sent('W');
-    assert.equal(t.run('verify', 'W').code, 6);          // 보고 전(working)
+    assert.equal(t.run('verify', 'W', '확인').code, 6);          // 보고 전(working)
     t.report('W', 'failed');
-    assert.equal(t.run('verify', 'W').code, 6);          // failed
+    assert.equal(t.run('verify', 'W', '확인').code, 6);          // failed
     t.report('W', 'done'); t.write('README.md');
-    assert.equal(t.run('verify', 'W').code, 7);          // 범위 밖 변경
+    assert.equal(t.run('verify', 'W', '확인').code, 7);          // 범위 밖 변경
     t.write('README.md', 'README.md');                     // 원래대로
     t.write('src/a.js');
     const v = t.run('verify', 'W', '테스트 통과');
     assert.equal(v.code, 0, v.err + v.out);
-    assert.match(t.run('status').out, /W\tt9\tverified\t/);
+    assert.match(t.run('status', '--all').out, /W\tt9\tverified\t/);
     t.write('src/a.js', 'again');
-    assert.match(t.run('status').out, /W\tt9\tverified\*/);
+    assert.match(t.run('status', '--all').out, /W\tt9\tverified\*/);
   } finally { t.cleanup(); }
 });
 
@@ -185,7 +188,7 @@ test('담당 파일을 해석할 수 없으면 예약하지 않고, 줄이 없�
     t.write('public/index.html');
     assert.equal(t.run('check', 'U').code, 8);
     t.report('U', 'done');
-    assert.equal(t.run('verify', 'U').code, 8);
+    assert.equal(t.run('verify', 'U', '확인').code, 8);
     assert.equal(fs.existsSync(path.join(t.root, '.hc/tasks/U.verified.json')), false);
   } finally { t.cleanup(); }
 });
@@ -215,8 +218,8 @@ test('병렬 작업을 순서대로 verify해도 먼저 완료된 작업의 정�
     t.start('BE', 'src/'); t.start('FE', 'public/');
     t.write('src/a.js'); t.write('public/index.html');
     t.report('BE', 'done'); t.report('FE', 'done');
-    assert.equal(t.run('verify', 'BE').code, 0);
-    const result = t.run('verify', 'FE');
+    assert.equal(t.run('verify', 'BE', '확인').code, 0);
+    const result = t.run('verify', 'FE', '확인');
     assert.equal(result.code, 0, result.out + result.err);
   } finally { t.cleanup(); }
 });
@@ -226,10 +229,10 @@ test('완료된 다른 작업의 검증 이후 변경은 면제하지 않는다'
   try {
     t.start('A', 'src/'); t.start('B', 'public/');
     t.write('src/a.js'); t.report('A', 'done');
-    assert.equal(t.run('verify', 'A').code, 0);
+    assert.equal(t.run('verify', 'A', '확인').code, 0);
     t.write('src/a.js', '검증 후 다시 변경'); t.report('B', 'done');
     assert.equal(t.run('check', 'B').code, 7);
-    assert.equal(t.run('verify', 'B').code, 7);
+    assert.equal(t.run('verify', 'B', '확인').code, 7);
   } finally { t.cleanup(); }
 });
 
@@ -263,9 +266,9 @@ test('verified 이후 담당 디렉터리에 새 파일이 생겨도 변경됨�
   const t = project();
   try {
     t.start('V', 'src/'); t.report('V', 'done');
-    assert.equal(t.run('verify', 'V').code, 0);
+    assert.equal(t.run('verify', 'V', '확인').code, 0);
     t.write('src/new.js');
-    assert.match(t.run('status').out, /V\tt9\tverified\*/);
+    assert.match(t.run('status', '--all').out, /V\tt9\tverified\*/);
   } finally { t.cleanup(); }
 });
 
@@ -274,7 +277,7 @@ test('다른 작업 ID의 보고를 현재 작업의 done으로 인정하지 않
   try {
     t.start('V', 'src/');
     t.write('.hc/reports/V.md', '[hc-report] id=OTHER status=done');
-    assert.equal(t.run('verify', 'V').code, 6);
+    assert.equal(t.run('verify', 'V', '확인').code, 6);
   } finally { t.cleanup(); }
 });
 
@@ -294,7 +297,7 @@ test('claim: Claude 직접 작업도 예약되어 겹침 검사·check 대상이
     assert.equal(t.start('X', 'src/').code, 6);
     t.write('README.md');
     assert.equal(t.run('check', 'C1').code, 0);
-    assert.equal(t.run('verify', 'C1').code, 0);
+    assert.equal(t.run('verify', 'C1', '확인').code, 0);
     assert.equal(t.start('X2', 'src/').code, 0);
   } finally { t.cleanup(); }
 });
@@ -316,7 +319,7 @@ test('verified claim ID를 새 범위로 재사용하지 않는다', () => {
   const t = project();
   try {
     assert.equal(t.run('claim', 'C', 'src/a.js').code, 0);
-    assert.equal(t.run('verify', 'C').code, 0);
+    assert.equal(t.run('verify', 'C', '확인').code, 0);
     assert.equal(t.run('claim', 'C', 'public/').code, 1);
   } finally { t.cleanup(); }
 });
@@ -560,7 +563,7 @@ test('unstable 파일이 담긴 verified 는 status 에서 항상 이후 변경�
     assert.equal(v.code, 0, v.out + v.err);
     assert.match(v.out, /경고: 계속 바뀌던 파일 data\/app\.log/);
     t.write('data/app.log', 'cc');
-    assert.match(t.run('status').out, /V\t[^\n]*verified\*/);
+    assert.match(t.run('status', '--all').out, /V\t[^\n]*verified\*/);
   } finally { t.cleanup(); }
 });
 
@@ -643,7 +646,7 @@ test('스냅샷 제외 범위는 check와 verify에서 수동 확인을 안내�
     t.write('.hc/qa/t1/result.txt');
     t.report('qa', 'done');
     for (const command of ['check', 'verify']) {
-      const result = t.run(command, 'qa');
+      const result = t.run(command, 'qa', '확인');
       assert.equal(result.code, 0);
       assert.match(result.out, /\.hc\/qa\/t1\/.*스냅샷 제외.*직접 확인/);
     }
@@ -690,4 +693,41 @@ test('팀원 터미널에서는 작업 기록을 바꾸는 명령을 거부하�
   const pm = run('', 'claim', 'A', 'a.js');
   assert.equal(pm.status, 0, pm.stderr);
   fs.rmSync(base, { recursive: true });
+});
+
+test('불합격 판정은 release 할 때까지 열린 작업으로 남아 경고하고, status 는 열린 작업만 보여 준다', () => {
+  const t = project();
+  const review = (id, verdict) => { assert.equal(t.start(id, '없음').code, 0); t.sent(id); fs.writeFileSync(path.join(t.root, '.hc/reports', `${id}.md`), `[hc-report] id=${id} status=done\n\n## 요약\n${verdict}\n\n## 상세\n판정: 불합격 이라고 쓴 예시\n`); return t.run('settle', id).out; };
+  try {
+    assert.match(review('BAD', '**판정: 불합격**'), /예약 유지.*불합격/);
+    assert.match(review('OK', '판정: 조건부'), /예약 닫음/);
+    const open = t.run('status').out;
+    assert.match(open, /BAD\tt9\tdone\t불합격/); assert.doesNotMatch(open, /OK\t/);
+    assert.match(open, /끝난 작업 1개/); assert.match(open, /해결하지 않은 불합격.*BAD/);
+    assert.match(t.run('status', '--all').out, /OK\tt9\treleased\t조건부/);
+    assert.equal(t.run('release', 'BAD', '재검토 통과').code, 0);
+    assert.doesNotMatch(t.run('status').out, /불합격/);
+  } finally { t.cleanup(); }
+});
+
+test('읽기 전용 지시에는 기준 커밋과 커밋하지 않은 추적 파일을 적고, git 저장소가 아니면 적지 않는다', () => {
+  const t = project(), git = (...a) => { const r = spawnSync('git', ['-C', t.root, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  const start = (id) => { const p = path.join(t.root, '.hc/tasks', `${id}.body`); fs.writeFileSync(p, '모드: 검토\n담당 파일: 없음\n'); const r = t.run('start', id, 't9', p); assert.equal(r.code, 0, r.err); return r.out; };
+  try {
+    assert.doesNotMatch(start('A'), /기준 커밋/);
+    git('init', '-q', '-b', 'work'); git('add', 'src'); git('commit', '-qm', 'x');
+    assert.ok(start('B').includes(`[기준 커밋] ${git('rev-parse', 'HEAD')} (work)`));
+    t.write('src/a.js');
+    assert.match(start('C'), /추적 파일 1개.*src\/a\.js/);
+  } finally { t.cleanup(); }
+});
+
+test('verify 는 확인한 내용이 비어 있으면 거부한다', () => {
+  const t = project();
+  try {
+    assert.equal(t.run('claim', 'A', 'src/').code, 0);
+    const r = t.run('verify', 'A');
+    assert.equal(r.code, 1); assert.match(r.err, /확인한 내용/);
+    assert.equal(t.run('verify', 'A', '확인').code, 0);
+  } finally { t.cleanup(); }
 });

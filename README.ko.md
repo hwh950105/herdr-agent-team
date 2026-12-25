@@ -119,9 +119,9 @@ Windows PowerShell에서는 `~` 대신 `$HOME`을 씁니다: `node $HOME\herdr-a
 배치한 뒤:
 
 1. `.hc/prompts/project.md`에 기술 스택, 계약 파일, 개발 서버, 검사 명령 같은 프로젝트 설명을 채우고, `.hc/harness.json`의 검사 명령이 맞는지 확인한 뒤 **커밋합니다**. 커밋 전에는 기동 스크립트가 터미널을 띄우지 않습니다.
-2. Herdr 앱에서 프로젝트 폴더를 열고, **앱 안 터미널**에서 `claude`를 실행합니다. PM을 다른 AI로 정했으면 `.hc/up.sh pm`(Windows `.hc\up.ps1 pm`)으로 시작합니다.
+2. Herdr 앱에서 프로젝트 폴더를 열고, **앱 안 터미널**에서 `.hc/up.sh pm`(Windows `.hc\up.ps1 pm`)으로 PM을 시작합니다. 설정에서 고른 AI·모델로 뜹니다. `claude`를 직접 실행해도 PM이 되지만 설정한 모델과 생각 깊이는 적용되지 않습니다.
 3. PM에게 "에이전트 팀 띄워 줘"라고 합니다. 설정에서 켠 풀스택 1·2와 QA가 뜹니다(이번만 QA를 빼려면 `--no-qa`). 첫 실행의 폴더 신뢰·hook·권한 창은 사람이 직접 고릅니다.
-4. (선택, Windows) 관제실 화면 Agent HQ: 템플릿 폴더에서 `powershell -NoProfile -ExecutionPolicy Bypass -File herdr-hq\install.ps1 -Switch` 한 번. 모든 Workspace에 공통으로 적용되며 프로젝트마다 할 필요가 없습니다([herdr-hq/README.md](herdr-hq/README.md)).
+4. (선택) 관제실 화면 Agent HQ: 템플릿 폴더에서 macOS는 `herdr-hq/install.sh --switch`, Windows는 `powershell -NoProfile -ExecutionPolicy Bypass -File herdr-hq\install.ps1 -Switch`를 한 번 실행합니다. 모든 Workspace에 공통으로 적용되며 프로젝트마다 할 필요가 없습니다([herdr-hq/README.md](herdr-hq/README.md)).
 
 ### 업데이트
 
@@ -141,7 +141,7 @@ node ~/herdr-agent-team/init.mjs ~/work/my-app --update
 
 설치하지 않았거나 지금 쓸 수 없는 AI가 있으면 그 역할을 다른 AI로 바꾸거나 역할을 끕니다([역할](#역할)). 어느 역할에도 쓰지 않는 AI는 설치하지 않아도 됩니다.
 
-처음 쓰는 PC라 Herdr·각 CLI 설치부터 필요하면 아래 "빠른 시작"의 문장을 Claude에게 붙여 넣어 셋팅을 맡깁니다.
+**처음 쓰는 PC라** Herdr·각 CLI 설치부터 필요하면 아래 "빠른 시작"의 문장을 Claude에게 붙여 넣어 셋팅을 맡깁니다.
 
 ## 빠른 시작: 에이전트에게 셋팅 맡기기
 
@@ -248,6 +248,8 @@ hc ls --json | ConvertFrom-Json | ForEach-Object terminals | Where-Object parent
 ## 레이아웃 (macOS: bercail, Windows: 기본)
 
 macOS의 Herdr.app에서는 커뮤니티 레이아웃 **bercail**(작성자 simoncrypta)을 쓸 수 있습니다. Windows의 Herdr 앱은 기본 레이아웃을 그대로 씁니다. 레이아웃은 협업 기능에 영향이 없습니다.
+
+이 저장소의 관제실 화면 **Agent HQ**는 두 OS에서 모두 쓸 수 있습니다. 설치 방법은 [herdr-hq/README.md](herdr-hq/README.md#설치)를 보세요.
 
 1. Herdr.app을 연다.
 2. <https://herdr.dev/layouts>에서 **bercail**의 복사 버튼으로 설치 문장을 복사해 Herdr 안의 에이전트에게 붙여 넣는다. `~/.config/herdr-app/layouts/bercail.json`과 mod가 추가된다.

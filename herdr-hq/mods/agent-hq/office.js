@@ -840,7 +840,7 @@ export function officeView(
         div()
           .text_size(12)
           .text_color(muted)
-          .child("Herdr Core가 실행되고 에이전트가 연결되면 사무실이 표시됩니다."),
+          .child("새 프로젝트라면 위의 개발 화면에서 터미널을 열고 .hc/up.sh pm (Windows .hc\\up.ps1 pm)을 실행하세요. PM이 뜨면 사무실이 표시됩니다."),
       );
   }
 

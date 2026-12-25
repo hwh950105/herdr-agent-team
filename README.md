@@ -111,7 +111,7 @@ To update a project later, run `git pull` in the template clone, then `node ~/he
 
 If one of the AIs is not installed or unavailable, give its role to another AI or turn the role off ([Roles](#roles)). An AI that no role uses does not need to be installed.
 
-Then: describe the project in `.hc/prompts/project.md`, check `.hc/harness.json`, commit (the launchers refuse uncommitted script or settings changes), open the folder in the Herdr app, run `claude` in an in-app terminal (or `.hc/up.sh pm` / `.hc\up.ps1 pm` if you chose another AI for the PM) and ask it to start the agent team. Approve first-run trust, hook and permission dialogs yourself. Optional on Windows: install the Agent HQ control-room layout once with `herdr-hq\install.ps1 -Switch` from the template folder.
+Then: describe the project in `.hc/prompts/project.md`, check `.hc/harness.json`, commit (the launchers refuse uncommitted script or settings changes), open the folder in the Herdr app, run `.hc/up.sh pm` (Windows `.hc\up.ps1 pm`) in an in-app terminal and ask the PM to start the agent team. Approve first-run trust, hook and permission dialogs yourself. `up pm` uses the AI, model and effort from the settings; starting `claude` directly also gives you a PM but ignores the configured model. Optional: install the Agent HQ control-room layout once from the template folder with `herdr-hq/install.sh --switch` (macOS) or `herdr-hq\install.ps1 -Switch` (Windows).
 
 ## Quick start
 
@@ -132,7 +132,7 @@ Installing Herdr and logging in to Claude Code, Codex and `agy` must be done by 
 | 1. Check prerequisites | Check Git, Node (`node --version`), your shell and each CLI version. Scope checks require Node 18+; prefer a supported LTS and check each tool's own requirements. The scripts run on Node (called from Bash on macOS, PowerShell on Windows) |
 | 2. Install Herdr | Use the [official Herdr app](https://herdr.dev/), then check `hc --version` inside an app terminal |
 | 3. Install agents and sign in | Follow the official [Claude Code](https://code.claude.com/docs/en/setup), [Codex CLI](https://developers.openai.com/codex/cli/) and [Antigravity](https://antigravity.google/download) instructions. Check `claude --version`, `codex --version`, `agy --version`; complete login yourself. If PowerShell blocks npm/Codex scripts, use `npm.cmd`/`codex.cmd` |
-| 4. Configure your project | Copy tracked template files from a clean checkout, including the tracked `.hc/` files. Do not copy `.git`, local settings, agent credentials, reports or browser sessions from an existing workspace. Keep your project manifests; fill in `.hc/prompts/project.md` with stack, contracts and test commands |
+| 4. Configure your project | Place the files with `node <template>/init.mjs <project>` ([Quick setup](#quick-setup-bring-it-into-a-project)). Do not copy `.git`, local settings, agent credentials, reports or browser sessions from an existing workspace. Keep your project manifests; fill in `.hc/prompts/project.md` with stack, contracts and test commands |
 | 5. Start agents | Start the PM (Claude by default) inside a Herdr terminal in the project folder. It runs the launcher when delegation is needed; small tasks can stay with the PM |
 | 6. Check messaging and permissions | Follow the [dispatch procedure](.hc/docs/lead.md). Start with a read-only task using `담당 파일: 없음`, then check its report and terminal state. Handle trust, login and permission dialogs yourself; keep sandbox defaults |
 | 7. Run a small check | Run `node --test .hc/scope.test.mjs .hc/task.test.mjs` (the second file mocks `hc` for the macOS task script) and record pass/fail/skip. Then try a small task with explicit write paths and a test command. Browser checks require the OS-specific tool and may request approval |
@@ -178,7 +178,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1       # Windows
 
 ## Layout (macOS: bercail, Windows: default)
 
-On Herdr.app you can use the community layout **bercail** (by simoncrypta): copy its install prompt from <https://herdr.dev/layouts>, paste it to an agent inside Herdr, then pick it with `ctrl-shift-l`. On Windows the Herdr app keeps its default layout. The layout does not affect collaboration.
+On Herdr.app you can use the community layout **bercail** (by simoncrypta): copy its install prompt from <https://herdr.dev/layouts>, paste it to an agent inside Herdr, then pick it with `ctrl-shift-l`. On Windows the Herdr app keeps its default layout. The layout does not affect collaboration. The **Agent HQ** control room in this repository works on both OSes; see [herdr-hq/README.md](herdr-hq/README.md) (Korean).
 
 ## ⚠️ Permission modes
 

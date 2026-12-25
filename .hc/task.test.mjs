@@ -16,7 +16,7 @@ function fixture(state = 'idle') {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-task-bin-'));   // 프로젝트 안의 hc는 실행하지 않는다
   fs.writeFileSync(path.join(bin, 'hc'), `#!/bin/bash
 case "$1" in
-  read) [ "$MOCK_READ_FAIL" = yes ] && exit 1; exit 0 ;;
+  read) [ "$MOCK_READ_FAIL" = yes ] && exit 1; echo "$MOCK_SCREEN"; exit 0 ;;
   get)
     if [ "$MOCK_SEND_OK" = working ] && [ -s "$MOCK_CALLS" ]; then MOCK_STATE=working; fi
     printf '{"address":"t1","name":"%s","state":"live","status":{"state":"%s","app":"%s"},"turn":%s}\\n' "$([ "$2" = t2 ] && echo "$MOCK_ME")" "$MOCK_STATE" "$MOCK_APP" "$MOCK_TURN" ;;
@@ -86,7 +86,10 @@ test('제출 미확인이어도 차례가 시작됐으면 wait·nudge가 기록�
   assert.match(fs.readFileSync(env, 'utf8'), /PENDING=1/);
   fs.writeFileSync(path.join(f.dir, 'tasks/abc.scope.json'), '{}');
   fs.writeFileSync(path.join(f.dir, 'scope.mjs'), "import fs from 'node:fs'; fs.appendFileSync(process.env.MOCK_CALLS, process.argv.slice(2).join(' ') + '\\n');");
-  assert.equal(f.run(['wait', 'abc', '0'], { MOCK_TURN: '8' }).status, 2);   // 차례가 끝났는데 보고가 없음
+  // 상대가 다른 일을 시작한 것만으로는 확정하지 않는다(비슷한 작업 ID도 마찬가지).
+  assert.equal(f.run(['wait', 'abc', '0'], { MOCK_TURN: '8', MOCK_SCREEN: '[hc-task] id=abc-2 from=t2' }).status, 4);
+  assert.match(fs.readFileSync(env, 'utf8'), /PENDING=1/); assert.equal(f.calls(), 'send t1\n');
+  assert.equal(f.run(['wait', 'abc', '0'], { MOCK_TURN: '8', MOCK_SCREEN: '[hc-task] id=abc from=t2' }).status, 2);   // 차례가 끝났는데 보고가 없음
   assert.equal(fs.readFileSync(env, 'utf8'), 'TARGET=t1\nTURN=7\nNUDGES=0\n');
   fs.writeFileSync(path.join(f.dir, 'reports/abc.md'), '[hc-report] id=abc status=done\n');
   assert.equal(f.run(['wait', 'abc', '0'], { MOCK_TURN: '8' }).status, 0);
@@ -144,4 +147,15 @@ test('agy 로그는 승인 후 샌드박스 실행과 창 없는 밖 실행을 �
   const result = f.run(['wait', 'abc', '0'], { AGY_LOG_DIR: f.dir, MOCK_APP: 'antigravity' });
   assert.equal(result.status, 0);
   assert.match(result.stdout, /명령 3회, 샌드박스 안 1회, 사람 승인 창 1회, 승인 창 없이 샌드박스 밖 실행 1회/);
+});
+
+test('예약 확정에 실패하면 미확인 기록을 남겨 wait 가 다시 확정한다', () => {
+  const f = fixture(), env = path.join(f.dir, 'tasks/abc.env');
+  const scope = (code) => fs.writeFileSync(path.join(f.dir, 'scope.mjs'), `if (process.argv[2] === 'sent') process.exitCode = ${code};`);
+  scope(1); fs.mkdirSync(path.join(f.dir, 'tasks'), { recursive: true }); fs.writeFileSync(path.join(f.dir, 'tasks/abc.scope.json'), '{}');
+  assert.notEqual(f.run(['send', 'alias', 'abc'], { MOCK_SEND_OK: 'working' }).status, 0);
+  assert.match(fs.readFileSync(env, 'utf8'), /PENDING=1/);
+  scope(0); fs.writeFileSync(path.join(f.dir, 'reports/abc.md'), '[hc-report] id=abc status=done\n');
+  assert.equal(f.run(['wait', 'abc', '0'], { MOCK_TURN: '8' }).status, 0);
+  assert.doesNotMatch(fs.readFileSync(env, 'utf8'), /PENDING/);
 });
