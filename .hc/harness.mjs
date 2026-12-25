@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
+import { system32 } from './hc.mjs';
 import { Refuse } from './team.mjs';
 
 export { Refuse };
@@ -54,7 +55,7 @@ function start(row, root) {
 
 function kill(child, signal) {
   if (!child.pid) return;
-  if (process.platform === 'win32') { spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); return; }
+  if (process.platform === 'win32') { spawnSync(system32('taskkill.exe'), ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); return; }
   try { process.kill(-child.pid, signal); } catch (e) { if (e.code !== 'ESRCH' && e.code !== 'EPERM') throw e; }
 }
 

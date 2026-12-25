@@ -1,7 +1,7 @@
 // up.mjs·task.mjs 공용: Herdr의 hc 명령을 부르고 JSON 결과를 읽는다. 의존성 없음(Node 18+). 직접 실행하지 않는다.
 import { spawnSync } from 'node:child_process';
 import { realpathSync, statSync } from 'node:fs';
-import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, relative, sep, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const WIN = process.platform === 'win32';
@@ -23,6 +23,9 @@ export async function run(main) {
     process.exitCode = e.code > 0 ? e.code : 1;
   }
 }
+
+/** Windows 기본 프로그램의 전체 경로. 이름만 쓰면 작업 폴더(프로젝트)에 심은 같은 이름의 파일이 먼저 실행된다. */
+export const system32 = (name) => win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', name);
 
 /** 실행 파일의 전체 경로. 없으면 null. Windows의 npm 전역 설치는 .cmd 이므로 .exe → .cmd → .bat 순으로 찾는다. */
 export function which(name) {

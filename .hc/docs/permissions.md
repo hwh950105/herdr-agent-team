@@ -14,8 +14,8 @@
 
 - 팀원 Claude는 `--settings .hc/claude-dev-settings.json`(풀스택) 또는 `.hc/claude-qa-settings.json`(QA)으로 뜬다. 둘 다 오토 모드라 승인 창 대신 자동 검토가 판단하고, 금지 목록(commit·push·삭제·상주 프로세스·권한 파일 수정 등)은 그대로 막는다. QA는 파일 수정 명령과 증거 폴더의 코드 실행도 막는다.
 - 금지 목록은 명령 문자열을 비교하므로 스크립트 안의 동작까지 막지는 못한다. 작업 기록을 바꾸는 명령(`send`·`claim`·`verify`·`release`)과 `up`은 팀원 터미널에서 부르면 스크립트도 거부한다. Claude에는 Codex 같은 OS 샌드박스가 걸려 있지 않다.
-- 팀원은 `.claude/settings.local.json`(커밋하지 않는 개인 설정)을 읽지 않는다(`--setting-sources user,project`). 다른 에이전트가 거기에 적은 허용이 팀원에게 번지지 않게 하기 위해서다. 팀원에게 필요한 허용·금지·MCP 승인은 커밋되는 설정이나 사용자 설정 `~/.claude/settings.json`에 둔다.
-- PM 세션은 이 파일을 그대로 읽는다. hook 등 명령을 실행하는 항목이 있으면 `up`이 멈추지만 허용 목록은 막지 않으므로, 직접 넣지 않은 허용이 있는지 가끔 확인한다.
+- 팀원과 `up pm`으로 연 PM은 `.claude/settings.local.json`(커밋하지 않는 개인 설정)을 읽지 않는다(`--setting-sources user,project`). 다른 에이전트가 거기에 적은 허용이 번지지 않게 하기 위해서다. 승인 창의 "항상 허용"도 이 파일에 저장되므로 다음 세션에는 적용되지 않는다. 계속 필요한 허용·금지·MCP 승인은 커밋되는 설정이나 사용자 설정 `~/.claude/settings.json`에 둔다.
+- `claude`를 직접 실행한 PM 세션은 이 파일을 그대로 읽고, 위의 기동 전 확인도 거치지 않는다. 되도록 `node .hc/up.mjs pm`으로 연다.
 - QA를 Codex나 Antigravity가 맡으면 이 금지 목록이 없고 읽기 전용은 지침으로만 지켜진다. 검토 뒤 `task check`로 바뀐 파일이 없는지 확인한다.
 
 ## Codex

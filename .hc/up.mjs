@@ -24,7 +24,12 @@ process.env.PATH = (process.env.PATH ?? '').split(delimiter).filter((d) => isAbs
 // 이 검사를 통과하기 전에는 다른 .hc 스크립트를 불러오지 않는다(아래의 동적 import).
 const GUARDED = ['AGENTS.md', 'claude-qa-settings.json', 'claude-dev-settings.json', 'agy-settings.mac.json', 'agy-settings.win.json', 'harness.json', 'team.json', 'prompts', 'docs',
   'hc.mjs', 'up.mjs', 'task.mjs', 'harness.mjs', 'scope.mjs', 'team.mjs', 'prompts.mjs', 'doctor.mjs', 'up.sh', 'up.ps1', 'task.sh', 'task.ps1']
-  .map((f) => `.hc/${f}`).concat('AGENTS.md', 'CLAUDE.md', '.mcp.json', '.codex', ...['settings.json', 'rules', 'agents', 'skills', 'commands', 'hooks'].map((f) => `.claude/${f}`));
+  .map((f) => `.hc/${f}`).concat('AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md', '.mcp.json', '.codex', '.gemini',
+    ...['CLAUDE.md', 'settings.json', 'rules', 'agents', 'skills', 'commands', 'hooks', 'output-styles', 'workflows'].map((f) => `.claude/${f}`),
+    // .agents 전체는 보지 않는다: 보고서·그림 같은 자료와 agy의 실행 기록도 여기에 쌓인다. AI가 지시·설정으로 읽는 것만 본다.
+    ...['.agents', '.agent'].flatMap((d) => ['AGENTS.md', 'GEMINI.md', 'skills', 'skills.json', 'rules', 'workflows', 'agents', 'commands', 'plugins', 'hooks', 'hooks.json', 'mcp_config.json'].map((f) => `${d}/${f}`)),
+    // Windows의 npm 설치 CLI(.cmd)는 node 를 이름만으로 불러 작업 폴더의 것을 먼저 실행한다.
+    ['com', 'exe', 'bat', 'cmd'].map((ext) => `node.${ext}`));
 // Windows는 PATH보다 작업 폴더의 git.exe 를 먼저 실행하므로 프로젝트 폴더에서 부르지 않고 -C 로 지정한다.
 const git = (...args) => spawnSync('git', ['-C', PROJECT, '-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', ...args], { cwd: dirname(process.execPath), env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8', windowsHide: true });
 // settings.local.json 에 있어도 되는 항목. 나머지는 명령을 실행하거나(hooks·statusLine 등) 환경을 바꿀 수 있어 사람이 확인한다.
@@ -84,7 +89,7 @@ if (changed.length) {
   process.exit(1);
 }
 if (onlyCheck) process.exit(0);
-const { ROOT, WIN, die, findDialog, hc, requireHerdr, run, statusOf, terminal, warn, which } = await import('./hc.mjs');
+const { ROOT, WIN, die, findDialog, hc, requireHerdr, run, statusOf, system32, terminal, warn, which } = await import('./hc.mjs');
 const { AIS, DEFAULT_TEAM, ROLES, loadTeam, roleOf, stateDir } = await import('./team.mjs');
 const { openTaskOf } = await import('./scope.mjs');
 delete process.env.HC_SCOPE_ROOT;   // 띄우는 터미널에 물려주지 않는다
@@ -161,10 +166,11 @@ function commandOf({ role, ai, model, effort }) {
   const program = which(ai);   // 터미널 안에서 PATH를 다시 찾지 않게 찾은 경로를 그대로 넘긴다
   const pick = [...(model ? ['--model', model] : []), ...(effort ? effortArgs(ai, effort) : [])];
   if (ai === 'claude') {
-    if (role === 'pm') return [program, ...pick];
     // CLAUDE.md 는 모든 Claude 세션에 PM 지침을 불러오므로, 팀원 세션에는 PM이 아님을 시스템 프롬프트로 알린다. 권한은 이 세션에만 적용된다.
-    // local(.claude/settings.local.json)은 읽지 않는다: 커밋되지 않고 다른 에이전트가 고칠 수 있어, 거기에 적힌 허용이 팀원의 권한을 넓힌다.
-    return [program, '--setting-sources', 'user,project', '--settings', claudeSettings(role), '--append-system-prompt',
+    // local(.claude/settings.local.json)은 PM도 읽지 않는다: 커밋되지 않고 다른 에이전트가 고칠 수 있어, 거기에 적힌 허용이 이 세션의 권한을 넓힌다.
+    const own = [program, '--setting-sources', 'user,project'];
+    if (role === 'pm') return [...own, ...pick];
+    return [...own, '--settings', claudeSettings(role), '--append-system-prompt',
       `너는 이 프로젝트 에이전트 팀의 ${ROLES[role].label}(${role})이다. PM이 아니다. CLAUDE.md 가 불러온 .hc/prompts/pm.md 는 PM용이므로 따르지 말고 .hc/prompts/${ROLES[role].prompt}.md 를 읽고 따른다. [hc-task] 지시가 없으면 스스로 작업을 시작하지 않는다.`, ...pick];
   }
   if (ai === 'agy') return [program, '--settings', agySettings(), ...(modes.agy === 'bypass' ? ['--dangerously-skip-permissions'] : []), ...pick];
@@ -280,7 +286,7 @@ function startPm(slot) {
   process.on('SIGINT', () => {});   // Ctrl+C는 안에서 도는 CLI가 처리한다
   const [program, ...args] = commandOf(slot);
   // npm이 만든 .cmd 는 cmd.exe 를 거쳐야 실행된다.
-  const r = /\.(cmd|bat)$/i.test(program) ? spawnSync('cmd.exe', ['/d', '/c', program, ...args], { cwd: ROOT, stdio: 'inherit' }) : spawnSync(program, args, { cwd: ROOT, stdio: 'inherit' });
+  const r = /\.(cmd|bat)$/i.test(program) ? spawnSync(system32('cmd.exe'), ['/d', '/c', program, ...args], { cwd: ROOT, stdio: 'inherit' }) : spawnSync(program, args, { cwd: ROOT, stdio: 'inherit' });
   if (r.error) die(`${program} 를 실행하지 못했습니다: ${r.error.message}`);
   return r.status ?? 1;
 }

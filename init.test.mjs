@@ -31,7 +31,7 @@ const linkDir = (target, link) => symlinkSync(target, link, process.platform ===
 const block = (name, body = '팀 규칙 .hc/AGENTS.md') => `<!-- herdr-agent-team:${name} start -->\n${body}\n<!-- herdr-agent-team:${name} end -->\n`;
 function makeTemplate(dir, agents = block('agents')) {
   mkdirSync(join(dir, '.hc'), { recursive: true });
-  for (const file of ['doctor.mjs', 'harness.mjs', 'prompts.mjs', 'scope.mjs', 'team.mjs']) copyFileSync(new URL(`./.hc/${file}`, import.meta.url), join(dir, '.hc', file));
+  for (const file of ['doctor.mjs', 'harness.mjs', 'hc.mjs', 'prompts.mjs', 'scope.mjs', 'team.mjs']) copyFileSync(new URL(`./.hc/${file}`, import.meta.url), join(dir, '.hc', file));
   for (const file of ['AGENTS.md', 'CLAUDE.md', '.claude/skills/hc-qa-review/SKILL.md', '.gitignore']) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), file === 'AGENTS.md' ? agents : file === 'CLAUDE.md' ? block('claude') : '템플릿');

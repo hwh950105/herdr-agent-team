@@ -1,21 +1,15 @@
 #!/usr/bin/env node
 // 에이전트 팀 종합 헬스체크·진단 도구 (Node 18+, 외부 의존성 없음, 읽기 전용)
 // 사용법: node .hc/doctor.mjs [--json] [--root <경로>]
-import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planOf } from './harness.mjs';
+import { which } from './hc.mjs';
 import { AIS, DEFAULT_TEAM, ROLES, describeTeam, loadTeam, recordsDir } from './team.mjs';
 import { DEFAULT_ROOT, isProjectContextCustomized, validatePrompts } from './prompts.mjs';
 
 const STALE_MS = 30 * 60 * 1000; // 30분 이상 미결이면 장기 작업 경고
-
-function hasCommand(cmd) {
-  const checker = process.platform === 'win32' ? 'where' : 'which';
-  const r = spawnSync(checker, [cmd], { stdio: 'ignore', windowsHide: true });
-  return r.status === 0;
-}
 
 function checkTools(root) {
   const checks = [];
@@ -25,7 +19,7 @@ function checkTools(root) {
     ['hc', false],
     ...(process.platform === 'win32' ? [] : [['ego-browser', false]]),   // Windows의 브라우저 검증은 Playwright
   ]) {
-    const found = hasCommand(cmd);
+    const found = Boolean(which(cmd));
     checks.push({
       name: cmd,
       ok: found,
@@ -38,7 +32,7 @@ function checkTools(root) {
   for (const ai of Object.keys(AIS)) {
     const users = Object.keys(roles).filter((r) => roles[r].on && roles[r].ai === ai).map((r) => ROLES[r].label);
     if (!users.length) continue;
-    const ok = hasCommand(ai);
+    const ok = Boolean(which(ai));
     checks.push({ name: ai, ok, level: ok ? 'ok' : 'warn', detail: ok ? '설치됨' : `${users.join('·')} 이(가) 쓰는 ${AIS[ai].label} CLI가 없어 기동이 멈춥니다. 설치하거나 다른 AI로 바꾸세요(team set roles.<역할>.ai <AI>)` });
   }
   return checks;

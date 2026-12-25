@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { judge } from './harness.mjs';
+import { system32 } from './hc.mjs';
 
 delete process.env.HC_TERMINAL_ID;   // 팀원 터미널에서 돌려도 '팀원은 거부' 검사에 걸리지 않게 한다
 
@@ -131,6 +132,10 @@ test('--manual은 사유가 있어야 하고 수동 확인으로 남지만 범�
   p.write('web/b.js', 'b');
   assert.equal(p.run('verify', 'A', '--manual', '문서').code, 0);
   assert.equal(p.row('A'), 'MANUAL');
+});
+
+test('Windows 기본 프로그램은 작업 폴더에서 찾지 않게 전체 경로로 부른다', () => {
+  assert.match(system32('cmd.exe'), /^[A-Za-z]:\\.*\\System32\\cmd\.exe$/i);
 });
 
 test('시간 초과는 하위 프로세스까지 끝내고 TIMEOUT으로 남긴다', { skip: process.platform === 'win32' }, (t) => {

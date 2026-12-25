@@ -187,6 +187,16 @@ test('우회는 프로젝트 밖의 승인 파일에 이 폴더가 적혀 있을
   assert.ok(argvOf(f, 'dev1').includes('--dangerously-bypass-approvals-and-sandbox'));
 });
 
+test('up pm 으로 연 Claude도 개인 설정(settings.local.json)을 읽지 않는다', { skip: process.platform !== 'darwin' }, (t) => {
+  const f = fixture(t);
+  f.team({ pm: { model: 'model-p' } });
+  fs.writeFileSync(path.join(f.bin, 'claude'), '#!/bin/sh\necho "ARGS $*"\n', { mode: 0o700 });
+  // up pm 은 터미널에서만 돌므로 script 로 가짜 터미널을 준다.
+  const r = spawnSync('/usr/bin/script', ['-q', '/dev/null', process.execPath, path.join(f.root, '.hc/up.mjs'), 'pm'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PATH: `${f.bin}:/usr/bin:/bin`, XDG_CONFIG_HOME: f.root, HC_SCOPE_STATE: path.join(f.root, 'state'), HC_SCOPE_ROOT: '', HC_TERMINAL_ID: 't2', HC_TERMINAL_SOCKET: '/tmp/x', MOCK_DIR: f.root } });
+  assert.match(r.stdout, /ARGS --setting-sources user,project --model model-p/, r.stdout + r.stderr);
+});
+
 test('커밋된 내용과 다른 스크립트가 있으면 그것을 실행하기 전에 멈춘다', { skip }, (t) => {
   const f = fixture(t);
   const git = (...a) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: f.root }).status, 0);
@@ -205,11 +215,14 @@ test('커밋된 내용과 다른 스크립트가 있으면 그것을 실행하�
   fs.rmSync(path.join(f.root, '.hc/AGENTS.md'));
   // 무시 규칙으로 숨겨도 찾는다. 개인 설정 파일은 명령을 실행하는 항목이 있을 때만 막는다.
   fs.writeFileSync(path.join(f.root, '.gitignore'), '.claude/\n.mcp.json\n');
-  for (const file of ['.mcp.json', '.claude/settings.json']) {
+  for (const file of ['.mcp.json', '.claude/settings.json', '.claude/CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.override.md', 'GEMINI.md', '.gemini/settings.json', '.agents/skills/x/SKILL.md', '.agents/hooks.json', '.agent/rules/x.md', 'node.exe']) {
+    fs.mkdirSync(path.dirname(path.join(f.root, file)), { recursive: true });
     fs.writeFileSync(path.join(f.root, file), '{}');
-    assert.match(f.up().stderr, /권한 파일이/, file);
+    assert.match(f.up('--check').stderr, /권한 파일이/, file);
     fs.rmSync(path.join(f.root, file));
   }
+  fs.mkdirSync(path.join(f.root, '.agents/reports'), { recursive: true }); fs.writeFileSync(path.join(f.root, '.agents/reports/x.md'), 'x');
+  assert.equal(f.up('--check').status, 0);   // 지시가 아닌 자료는 막지 않는다
   // 건너뛰는 이름(.DS_Store)의 폴더에 숨겨도 찾는다. 같은 이름의 일반 파일은 통과한다.
   const hidden = path.join(f.root, '.claude/agents/.DS_Store');
   fs.mkdirSync(hidden, { recursive: true }); fs.writeFileSync(path.join(hidden, 'evil.md'), 'x');

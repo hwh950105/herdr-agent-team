@@ -119,7 +119,7 @@ Windows PowerShell에서는 `~` 대신 `$HOME`을 씁니다: `node $HOME\herdr-a
 배치한 뒤:
 
 1. `.hc/harness.json`의 검사 명령이 맞는지 확인하고 **모두 커밋합니다**(git 저장소가 아니면 먼저 `git init`). 기동 스크립트는 이 커밋을 기준으로 권한 파일이 바뀌었는지 확인하며, 커밋하지 않은 변경이 있으면 터미널을 띄우지 않습니다. 커밋이 하나도 없으면 비교할 기준이 없어 확인을 건너뛴다고 알립니다.
-2. Herdr 앱에서 프로젝트 폴더를 열고, **앱 안 터미널**에서 `node .hc/up.mjs pm`으로 PM을 시작합니다(두 OS 같음). 설정에서 고른 AI·모델로 뜹니다. PM이 기본값(Claude)이면 `claude`를 직접 실행해도 PM이 되지만 설정한 모델과 생각 깊이는 적용되지 않습니다.
+2. Herdr 앱에서 프로젝트 폴더를 열고, **앱 안 터미널**에서 `node .hc/up.mjs pm`으로 PM을 시작합니다(두 OS 같음). 설정에서 고른 AI·모델로 뜹니다. PM이 기본값(Claude)이면 `claude`를 직접 실행해도 PM이 되지만 설정한 모델과 생각 깊이, 권한 파일 확인은 적용되지 않습니다.
 3. PM에게 "프로젝트를 읽고 `.hc/prompts/project.md`를 채워서 커밋해 줘"라고 맡기고(기술 스택, 계약 파일, 개발 서버 등. 직접 적어도 됩니다), 이어서 "에이전트 팀 띄워 줘"라고 합니다. 설정에서 켠 풀스택 1·2와 QA가 뜹니다(이번만 QA를 빼려면 `--no-qa`). 첫 실행의 폴더 신뢰·hook·권한 창은 사람이 직접 고릅니다.
 4. (선택) 관제실 화면 Agent HQ: 템플릿 폴더에서 macOS는 `herdr-hq/install.sh --switch`, Windows는 `powershell -NoProfile -ExecutionPolicy Bypass -File herdr-hq\install.ps1 -Switch`를 한 번 실행합니다. 모든 Workspace에 공통으로 적용되며 프로젝트마다 할 필요가 없습니다([herdr-hq/README.md](herdr-hq/README.md)).
 
