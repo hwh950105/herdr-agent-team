@@ -2,7 +2,7 @@
 
 **English** | [한국어](README.ko.md)
 
-![Agent HQ control room in use: PM office, Git workroom, server room, dev room with a working Codex bot, lounge, and the team/task panel](docs/images/agent-hq.png)
+![Agent HQ pixel office with sample data: task board, check light and Git screen on the wall, desks for each role, server room, café](docs/images/agent-hq.png)
 
 *Agent HQ, the optional control-room layout for the Herdr app ([herdr-hq/](herdr-hq/README.md)). Bots move between rooms from real agent states.*
 

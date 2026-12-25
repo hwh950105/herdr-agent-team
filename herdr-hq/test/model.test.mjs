@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { agyModels, codexModels } from '../mods/agent-hq/catalog.mjs';
 import { agyLimits, claudeLimits, codexLimits } from '../mods/agent-hq/limits.mjs';
-import { buildModel, deliveriesOf, restartReason, STATES, UNSUPPORTED } from '../mods/agent-hq/model.js';
+import { boardOf, buildModel, deliveriesOf, restartReason, STATES, suiteLight, UNSUPPORTED } from '../mods/agent-hq/model.js';
 import { AIS } from '../mods/agent-hq/team.mjs';
 
 const roles = JSON.parse(readFileSync(new URL('../mods/agent-hq/roles.json', import.meta.url), 'utf8'));
@@ -339,4 +339,23 @@ test('CLI마다 다른 한도 표시를 남은 비율과 초기화 시각으로 
     { group: 'Gemini', label: '5시간', left: 100, resets_ms: null }, { group: 'Gemini', label: '주간', left: 98, resets_ms: 1000 },
   ]);
   assert.deepEqual(agyLimits({}), []);
+});
+
+test('작업 보드는 닫지 않은 보고를 검토에, 하루 안에 닫은 것만 완료에 둔다', () => {
+  const day = 86_400_000;
+  const board = boardOf([
+    task({ id: 'sent', state: 'pending' }), task({ id: 'claim', state: 'pending', kind: 'claim' }), task({ id: 'run' }),
+    task({ id: 'old', state: 'done', last_ms: now - 5000 }), task({ id: 'failed', state: 'failed' }),
+    task({ id: 'today', state: 'verified', closed: { ms: now - day } }), task({ id: 'past', state: 'released', closed: { ms: now - day - 1 } }),
+  ], now);
+  assert.deepEqual(Object.fromEntries(Object.entries(board).map(([key, list]) => [key, list.map(({ id }) => id)])),
+    { pending: ['sent'], working: ['claim', 'run'], review: ['failed', 'old'], closed: ['today'] });
+});
+
+test('신호등은 통과 뒤에 새 커밋이 없을 때만 초록이다', () => {
+  const light = (status, commit = 1) => suiteLight({ suite: { status, ms: 5 }, git: { commits: [{ ms: commit }] } })[0];
+  assert.equal(suiteLight({ suite: null })[0], 'off');
+  assert.deepEqual([light('pass'), light('pass', 6), light('fail'), light('timeout'), light('cancelled'), light('unfinished'), light('unknown')],
+    ['green', 'yellow', 'red', 'red', 'yellow', 'yellow', 'yellow']);
+  assert.equal(suiteLight({ suite: { status: 'pass', ms: 5 }, git: null })[0], 'green');
 });

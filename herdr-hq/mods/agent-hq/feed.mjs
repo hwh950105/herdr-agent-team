@@ -63,6 +63,7 @@ function optional(read) {
 function readChecks(hc) {
   const last = new Map();
   const runs = new Map();
+  let suite = null; // 마지막 통합 검사(작업 ID 없는 full 실행)
   for (const line of (optional(() => readFile(join(hc, 'results.jsonl')))?.text ?? '').split('\n')) {
     if (!line.trim()) continue;
     let row = null;
@@ -70,13 +71,17 @@ function readChecks(hc) {
     if (row?.event === 'start') {
       runs.set(row.run, row.id);
       last.set(row.id, 'unfinished');
+      if (row.id === null && row.scope === 'full') suite = { run: row.run, status: 'unfinished', ms: row.at ?? null };
     } else if (row?.event === 'end') {
-      if (runs.has(row.run)) last.set(runs.get(row.run), ['pass', 'fail', 'timeout', 'cancelled'].includes(row.status) ? row.status : 'unknown');
+      const status = ['pass', 'fail', 'timeout', 'cancelled'].includes(row.status) ? row.status : 'unknown';
+      if (runs.has(row.run)) last.set(runs.get(row.run), status);
+      if (suite?.run === row.run) suite = { run: row.run, status, ms: row.at ?? null };
     } else {
       for (const id of last.keys()) last.set(id, 'unknown'); // 어느 작업의 결과였는지 알 수 없다
+      if (suite) suite.status = 'unknown';
     }
   }
-  return last;
+  return { last, suite: suite && { status: suite.status, ms: suite.ms } };
 }
 
 /** 운영 설정과, 커밋하지 않은 변경이 있는지(있으면 기동 스크립트가 터미널을 띄우지 않는다). git이 없으면 null. */
@@ -153,7 +158,7 @@ function readTasks(hc, limit) {
   const tasks = [];
   const events = [];
   const ids = new Set();
-  const checks = readChecks(hc);
+  const { last: checks, suite } = readChecks(hc);
   for (const dir of new Set([join(hc, 'tasks'), recordsDir(dirname(hc))])) {
     try {
       for (const name of readdirSync(dir).sort()) {
@@ -173,7 +178,7 @@ function readTasks(hc, limit) {
   tasks.sort((a, b) => b.last_ms - a.last_ms);
   events.sort((a, b) => b.ms - a.ms);
   const openTasks = tasks.slice(limit).filter(({ state, report }) => state === 'working' || state === 'pending' || (state === 'done' && report?.verdict === '불합격'));
-  return { tasks: tasks.slice(0, limit), open_tasks: openTasks, events: events.slice(0, 60) };
+  return { tasks: tasks.slice(0, limit), open_tasks: openTasks, events: events.slice(0, 60), suite };
 }
 
 function readGit(cwd) {
@@ -264,7 +269,7 @@ function buildFeed([dir, ...options]) {
   }
   const hcDir = join(project, '.hc');
   const hc = statSync(hcDir, { throwIfNoEntry: false })?.isDirectory() ?? false;
-  const records = hc ? readTasks(hcDir, limit) : { tasks: [], open_tasks: [], events: [] };
+  const records = hc ? readTasks(hcDir, limit) : { tasks: [], open_tasks: [], events: [], suite: null };
   return { ok: true, hc, project, generated_ms: Date.now(), git: readGit(project), agents, team: hc ? readTeam(project) : null, ...records };
 }
 

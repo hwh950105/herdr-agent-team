@@ -191,8 +191,30 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
     space: active ? { id: active.id, name: active.name } : null,
     git: (ok ? feed?.git : null) ?? null,
     team: (ok ? feed?.team : null) ?? null,
+    suite: (ok ? feed?.suite : null) ?? null, board: boardOf(taskRecords, now),
     members, tasks, events, links, counts, alerts: alerts.map(({ rank, ...alert }) => alert), unsupported: UNSUPPORTED,
   };
+}
+
+/** 사무실 작업 보드의 네 칸(최신순). review는 보고가 왔지만 아직 확정·해제하지 않은 것, closed는 오늘(24시간) 끝난 것. */
+export function boardOf(tasks, now) {
+  const board = { pending: [], working: [], review: [], closed: [] };
+  for (const task of [...tasks].sort((a, b) => b.last_ms - a.last_ms)) {
+    if (task.state === 'pending' && task.kind !== 'claim') board.pending.push(task);
+    else if (isOpen(task)) board.working.push(task);
+    else if (!task.closed) board.review.push(task);
+    else if (isRecent(task.closed.ms, now, 86_400_000)) board.closed.push(task);
+  }
+  return board;
+}
+
+/** 마지막 통합 검사 → [켤 불, 설명]. 통과 뒤에 새 커밋이 있으면 다시 검사해야 한다. */
+export function suiteLight(model) {
+  const suite = model?.suite;
+  if (!suite) return ['off', '검사 기록 없음'];
+  if (suite.status === 'fail' || suite.status === 'timeout') return ['red', suite.status === 'fail' ? '검사 실패' : '검사 시간 초과'];
+  if (suite.status === 'pass') return (model.git?.commits?.[0]?.ms ?? 0) > suite.ms ? ['yellow', '새 커밋 · 다시 검사'] : ['green', '검사 통과 기록'];
+  return ['yellow', suite.status === 'unfinished' ? '검사 중이거나 중단' : suite.status === 'cancelled' ? '검사 취소' : '검사 기록 확인 불가'];
 }
 
 /** 사무실에 그릴 서류. 작업마다 가장 최근 것만 남겨 보고가 오면 지시 서류를 대신한다. slot은 같은 자리에 쌓이는 순서(최대 4장). */

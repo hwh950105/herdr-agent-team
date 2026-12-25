@@ -274,6 +274,21 @@ test('작업별 검사 표시는 확정 증거와 단순 실행 기록을 구분
   assert.equal(checks().proved, '확정 PASS');
 });
 
+test('마지막 통합 검사만 신호등 값으로 넘긴다', (t) => {
+  const dir = project(t);
+  const log = (...rows) => fixture(dir, 'results.jsonl', rows.map((row) => JSON.stringify(row)).join('\n'));
+  const full = { event: 'start', run: 'a', id: null, scope: 'full', at: 1 };
+  assert.equal(runFeed(dir).suite, null);
+  log({ ...full, scope: 'quick' }, { ...full, id: 'job' });
+  assert.equal(runFeed(dir).suite, null);
+  log(full);
+  assert.deepEqual(runFeed(dir).suite, { status: 'unfinished', ms: 1 });
+  log(full, { event: 'start', run: 'b', id: 'job', scope: 'full', at: 2 }, { event: 'end', run: 'b', status: 'fail', at: 3 }, { event: 'end', run: 'a', status: 'pass', at: 4 });
+  assert.deepEqual(runFeed(dir).suite, { status: 'pass', ms: 4 });
+  appendFileSync(join(dir, '.hc', 'results.jsonl'), '\n{"event":"e');
+  assert.deepEqual(runFeed(dir).suite, { status: 'unknown', ms: 4 });
+});
+
 test('운영 설정을 검증해 읽고, 잘못됐거나 읽지 못해도 feed는 유지한다', (t) => {
   const dir = project(t);
   fixture(dir, 'team.json', JSON.stringify({ roles: { dev1: { model: 'm-1' } } }));

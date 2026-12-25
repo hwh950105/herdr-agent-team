@@ -2,7 +2,7 @@
 
 [English](README.md) | **한국어**
 
-![사용 중인 Agent HQ 관제실: PM 사무실, Git 작업실, 서버·인프라실, 작업 중인 Codex가 앉은 개발실, 휴게 공간, 팀원·작업 현황 패널](docs/images/agent-hq.png)
+![예시 데이터로 그린 Agent HQ 사무실: 벽의 작업 보드·검사 신호등·Git 화면, 역할별 책상, 서버실, 카페](docs/images/agent-hq.png)
 
 *Herdr 앱용 선택 레이아웃 Agent HQ([herdr-hq/](herdr-hq/README.md)). 봇은 실제 에이전트 상태에 따라 방을 옮겨 다닙니다.*
 
