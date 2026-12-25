@@ -37,34 +37,15 @@ export function topView(
         ? "연결 대기 중"
         : "");
 
-  // 왼쪽: 타이틀 + 프로젝트명
-  const left = h_flex()
+  // 왼쪽: 프로젝트 폴더 이름
+  const left = div()
     .flex_none()
-    .items_center()
-    .gap(8)
-    .child(
-      div()
-        .text_size(12)
-        .font_bold()
-        .text_color(fg)
-        .child("AI 개발팀 관제실"),
-    )
-    .when(Boolean(projectName), (el) =>
-      el.child(
-        div()
-          .px(6)
-          .py(2)
-          .max_w(160)
-          .rounded(4)
-          .bg(raised)
-          .border(1)
-          .border_color(border)
-          .text_size(11)
-          .text_color(model?.ok === false ? "#EF4444" : muted)
-          .truncate()
-          .child(projectName),
-      ),
-    );
+    .max_w(240)
+    .text_size(12)
+    .font_bold()
+    .text_color(model?.ok === false ? "#EF4444" : fg)
+    .truncate()
+    .child(projectName);
 
   // 가운데: 상태별 인원 칩 (0명은 숨김)
   const counts = model?.counts ?? {};
