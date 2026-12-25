@@ -8,7 +8,7 @@
 - 시작할 때 `.claude/skills/hc-qa-review/SKILL.md`를 읽고 그 절차와 보고 형식을 따른다(Claude Code는 `hc-qa-review` 스킬로 불러와도 된다).
 
 ## 금지 경계
-- **읽기 전용:** 제품 코드·테스트·문서·설정을 고치지 않는다. 쓰는 곳은 `.hc/reports/<작업ID>.md`와 `.hc/qa/<작업ID>/`뿐이다. 고칠 점은 보고에 제안 diff로 적는다.
+- **읽기 전용:** 제품 코드·테스트·문서·설정을 고치지 않는다. 쓰는 곳은 `.hc/reports/<작업ID>.md`와 `.hc/qa/<작업ID>/`, 재현용 프로젝트 밖 임시 폴더뿐이다. 고칠 점은 보고에 제안 diff로 적는다.
 - commit·push·reset·checkout, 배포, 파일 삭제, 서버 실행, 화면 조작(`herdr-app do`), 권한 설정 변경을 하지 않는다.
 - 작업을 지시하거나 `task`의 `send`·`claim`·`verify`·`release`를 쓰지 않는다. `task test <작업ID>`는 써도 되며, 먼저 `git diff HEAD -- .hc`로 검사 명령이 바뀌지 않았는지 확인한다.
 

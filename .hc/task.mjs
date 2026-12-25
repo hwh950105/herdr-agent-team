@@ -108,13 +108,13 @@ function confirmReservation(id) {
   const { code } = node('scope.mjs', ['sent', id]);
   if (code) throw new Stop(`전송은 됐지만 예약 확정에 실패했습니다: ${id}. 중복 전송하지 말고 기록과 화면을 확인하세요`, code);
 }
-/** 제출 미확인 기록을 다시 판정한다. 상대가 다른 일을 시작한 것일 수 있으므로 차례가 시작됐고 화면이나 보고에 이 작업 ID가 있을 때만 기록과 예약을 확정한다. */
+/** 제출 미확인 기록을 다시 판정한다. 상대가 다른 일을 시작한 것일 수 있으므로 차례가 시작됐고 화면에 이 작업의 머리줄이나 보고가 있을 때만 기록과 예약을 확정한다. */
 function resolvePending(id) {
   const env = readEnv(id);
   if (!env.pending) return true;
   const data = terminal(env.target);
   if (!data || (statusOf(data) !== 'working' && (data.turn ?? 0) <= env.turn)) return false;
-  if (!hasReport(id) && !hc('read', env.target, '--lines', '400').text?.split(/[^\w.-]+/).includes(id)) return false;
+  if (!hasReport(id) && !hc('read', env.target, '--lines', '3000').text?.replace(/\s+/g, '').includes(`[hc-task]id=${id}from=`)) return false;   // 좁은 화면의 줄바꿈은 무시한다
   confirmReservation(id);
   writeEnv(id, { ...env, pending: false });
   return true;
@@ -154,12 +154,15 @@ async function wait(args) {
   if (args.length < 1 || args.length > 2 || !/^\d+$/.test(args[1] ?? '0')) die(`사용법: ${CMD} wait <작업ID> [초]`);
   const id = checkId(args[0]);
   const { target } = readEnv(id);
-  if (!resolvePending(id)) {
+  const deadline = Date.now() + Number(args[1] ?? 1800) * 1000;
+  while (!resolvePending(id)) {
+    // 머리줄이 화면에서 밀려났을 수 있으니, 일하는 중이면 끝나거나 보고가 생길 때까지 기다렸다가 다시 본다.
+    const left = Math.ceil((deadline - Date.now()) / 1000);
+    if (left > 0 && statusOf(terminal(target)) === 'working') { hc('wait', target, '--timeout', String(Math.min(left, 300))); await sleep(500); continue; }
     console.log(`점검 필요: ${id} 제출 여부 미확인. ${reportFile(id)} 및 hc read ${target} --lines 40 을 확인하세요. 미실행이 확실하면 ${CMD} release ${id} 미전송 후 새 ID로 보내세요`);
     return 4;
   }
   const { turn } = readEnv(id);
-  const deadline = Date.now() + Number(args[1] ?? 1800) * 1000;
   for (;;) {
     const data = terminal(target), status = statusOf(data);
     // 보고 파일이 먼저 생겨도 그 차례가 끝날 때까지는 기다린다(마무리 중일 수 있음).

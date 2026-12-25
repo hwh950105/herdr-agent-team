@@ -111,7 +111,7 @@ To update a project later, run `git pull` in the template clone, then `node ~/he
 
 If one of the AIs is not installed or unavailable, give its role to another AI or turn the role off ([Roles](#roles)). An AI that no role uses does not need to be installed.
 
-Then: describe the project in `.hc/prompts/project.md`, check `.hc/harness.json`, commit (the launchers refuse uncommitted script or settings changes), open the folder in the Herdr app, run `.hc/up.sh pm` (Windows `.hc\up.ps1 pm`) in an in-app terminal and ask the PM to start the agent team. Approve first-run trust, hook and permission dialogs yourself. `up pm` uses the AI, model and effort from the settings; starting `claude` directly also gives you a PM but ignores the configured model. Optional: install the Agent HQ control-room layout once from the template folder with `herdr-hq/install.sh --switch` (macOS) or `herdr-hq\install.ps1 -Switch` (Windows).
+Then: describe the project in `.hc/prompts/project.md`, check `.hc/harness.json`, commit (the launchers refuse uncommitted script or settings changes), open the folder in the Herdr app, run `node .hc/up.mjs pm` (same on both OSes) in an in-app terminal and ask the PM to start the agent team. Approve first-run trust, hook and permission dialogs yourself. `up pm` uses the AI, model and effort from the settings; if the PM is Claude (the default), starting `claude` directly also works but ignores the configured model. Optional: install the Agent HQ control-room layout once from the template folder with `herdr-hq/install.sh --switch` (macOS) or `powershell -NoProfile -ExecutionPolicy Bypass -File herdr-hq\install.ps1 -Switch` (Windows).
 
 ## Quick start
 

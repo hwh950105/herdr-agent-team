@@ -128,6 +128,7 @@ export function topView(
           .id("top-alert-0")
           .flex_none()
           .max_w(220)
+          .overflow_hidden()
           .px(7)
           .py(2)
           .gap(5)
@@ -144,6 +145,7 @@ export function topView(
           .child(div().w(6).h(6).rounded(3).bg(alertColor).flex_none())
           .child(
             div()
+              .min_w(0)
               .text_size(11)
               .font_semibold()
               .text_color(alertColor)

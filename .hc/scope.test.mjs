@@ -700,10 +700,12 @@ test('불합격 판정은 release 할 때까지 열린 작업으로 남아 경�
   const review = (id, verdict) => { assert.equal(t.start(id, '없음').code, 0); t.sent(id); fs.writeFileSync(path.join(t.root, '.hc/reports', `${id}.md`), `[hc-report] id=${id} status=done\n\n## 요약\n${verdict}\n\n## 상세\n판정: 불합격 이라고 쓴 예시\n`); return t.run('settle', id).out; };
   try {
     assert.match(review('BAD', '**판정: 불합격**'), /예약 유지.*불합격/);
+    assert.match(review('BAD2', '### 최종 판정: 불합격'), /예약 유지.*불합격/);
+    assert.equal(t.run('verify', 'BAD2', '확인').code, 6); assert.equal(t.run('release', 'BAD2', 'x').code, 0);
     assert.match(review('OK', '판정: 조건부'), /예약 닫음/);
     const open = t.run('status').out;
     assert.match(open, /BAD\tt9\tdone\t불합격/); assert.doesNotMatch(open, /OK\t/);
-    assert.match(open, /끝난 작업 1개/); assert.match(open, /해결하지 않은 불합격.*BAD/);
+    assert.match(open, /끝난 작업 2개/); assert.match(open, /해결하지 않은 불합격.*BAD/);
     assert.match(t.run('status', '--all').out, /OK\tt9\treleased\t조건부/);
     assert.equal(t.run('release', 'BAD', '재검토 통과').code, 0);
     assert.doesNotMatch(t.run('status').out, /불합격/);
@@ -717,8 +719,12 @@ test('읽기 전용 지시에는 기준 커밋과 커밋하지 않은 추적 파
     assert.doesNotMatch(start('A'), /기준 커밋/);
     git('init', '-q', '-b', 'work'); git('add', 'src'); git('commit', '-qm', 'x');
     assert.ok(start('B').includes(`[기준 커밋] ${git('rev-parse', 'HEAD')} (work)`));
-    t.write('src/a.js');
-    assert.match(start('C'), /추적 파일 1개.*src\/a\.js/);
+    // 저장소 설정에 적힌 필터를 실행하지 않는다.
+    git('config', 'filter.e.clean', 'touch ran; cat'); fs.writeFileSync(path.join(t.root, '.gitattributes'), '* filter=e\n'); t.write('src/a.js', 'SRC/a.js');
+    assert.match(start('C'), /기준 커밋/); assert.ok(!fs.existsSync(path.join(t.root, 'ran')));
+    // 검토 보고에 판정이 없으면 닫지 않는다.
+    t.sent('C'); t.report('C', 'done');
+    assert.match(t.run('settle', 'C').out, /예약 유지.*판정/);
   } finally { t.cleanup(); }
 });
 
