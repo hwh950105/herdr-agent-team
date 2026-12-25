@@ -2,7 +2,7 @@
 
 **English** | [한국어](README.ko.md)
 
-![Agent HQ pixel office with sample data: task board, check light and Git screen on the wall, desks for each role, server room, café](docs/images/agent-hq.png)
+![Agent HQ pixel office with sample data: night window, task board and Git panel on the wall, PM studio, library, dev and QA island, server room, café lounge](docs/images/agent-hq.png)
 
 *Agent HQ, the optional control-room layout for the Herdr app ([herdr-hq/](herdr-hq/README.md)). Bots move between rooms from real agent states.*
 

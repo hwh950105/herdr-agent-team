@@ -274,7 +274,7 @@ test('작업별 검사 표시는 확정 증거와 단순 실행 기록을 구분
   assert.equal(checks().proved, '확정 PASS');
 });
 
-test('마지막 통합 검사만 신호등 값으로 넘긴다', (t) => {
+test('마지막 통합 검사만 검사 배지 값으로 넘긴다', (t) => {
   const dir = project(t);
   const log = (...rows) => fixture(dir, 'results.jsonl', rows.map((row) => JSON.stringify(row)).join('\n'));
   const full = { event: 'start', run: 'a', id: null, scope: 'full', at: 1 };

@@ -352,7 +352,7 @@ test('작업 보드는 닫지 않은 보고를 검토에, 하루 안에 닫은 �
     { pending: ['sent'], working: ['claim', 'run'], review: ['failed', 'old'], closed: ['today'] });
 });
 
-test('신호등은 통과 뒤에 새 커밋이 없을 때만 초록이다', () => {
+test('검사 배지는 통과 뒤에 새 커밋이 없을 때만 초록이다', () => {
   const light = (status, commit = 1) => suiteLight({ suite: { status, ms: 5 }, git: { commits: [{ ms: commit }] } })[0];
   assert.equal(suiteLight({ suite: null })[0], 'off');
   assert.deepEqual([light('pass'), light('pass', 6), light('fail'), light('timeout'), light('cancelled'), light('unfinished'), light('unknown')],

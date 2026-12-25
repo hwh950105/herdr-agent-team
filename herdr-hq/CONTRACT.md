@@ -140,7 +140,7 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
 - `match`: `{lead:true}`는 팀 리더(아래 3절), `{suffix}`는 터미널 `name`이 그 문자열로 끝남, `{app}`은 에이전트 `app`과 같음.
   위에서부터 첫 일치. 아무것도 안 맞는 팀원은 `fallback`.
 - `seat: true`인 역할은 터미널이 없어도 빈 자리(`OFFLINE`)로 그린다. 역할 개수는 정해져 있지 않다.
-- `zone`: `pm` `dev1` `dev2` `qa` `art` `lounge` `server` 중 하나. 화면은 한 공간이고 작업석은 `zone`이 아니라 역할 `key`(`pm` `dev1` `dev2` `qa` `art`)로 정한다(office.js `SEATS`). `zone`은 `server`(서버실 랙)와 `qa`(테스트 중 판정)만 구분에 쓴다. 자리가 없는 팀원은 카페에 앉는다.
+- `zone`: `pm` `dev1` `dev2` `qa` `art` `lounge` `server` 중 하나. 화면은 한 공간이고 작업석은 `zone`이 아니라 역할 `key`(`pm` `dev1` `dev2` `qa` `art`)로 정한다(office.js `DESKS`). `zone`은 `server`(서버실 랙)와 `qa`(테스트 중 판정)만 구분에 쓴다. 자리가 없는 팀원은 라운지에 앉는다.
 - `species`: duck.js의 `crab` `bot` `arch` `penguin` `pi` `sheep` `herald`. 몸 색은 `color`로 칠한다.
 
 ## 3. model.js (순수 함수)
@@ -189,7 +189,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
   "space": { "id": "...", "name": "..." } | null,
   "git": <feed.git> | null,
   "team": <feed.team> | null,
-  "suite": <feed.suite> | null,         // 벽 신호등. 색은 model.js suiteLight: 통과 초록, 통과 뒤 새 커밋·중단·확인 불가 노랑, 실패·시간 초과 빨강
+  "suite": <feed.suite> | null,         // 보드 오른쪽 위 검사 배지. 색은 model.js suiteLight: 통과 초록, 통과 뒤 새 커밋·중단·확인 불가 노랑, 실패·시간 초과 빨강
   "board": { "pending": [], "working": [], "review": [], "closed": [] }, // 벽 작업 보드(feed task 항목). review는 보고가 왔지만 닫지 않은 것, closed는 24시간 안에 닫은 것
   "members": [{
     "id": "t3g" | "seat:qa",            // 주소, 빈 자리면 "seat:<role.key>"(운영 설정에서 끈 역할의 빈 자리는 넣지 않는다)
