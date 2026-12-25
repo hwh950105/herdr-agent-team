@@ -16,7 +16,7 @@ import { settingsView } from "./settings.js";
 
 const K = { feed: "agent-hq.feed", roles: "agent-hq.roles", sel: "agent-hq.selected", totoName: "agent-hq.totoName", limits: "agent-hq.limits" };
 const FALLBACK_ROLES = {
-  roles: [{ key: "pm", label: "PM · 총괄", color: "#F59E0B", prompt: ".hc/prompts/pm.md", zone: "pm", seat: true, match: { lead: true } }],
+  roles: [{ key: "pm", name: "PM", label: "PM · 총괄", color: "#F59E0B", prompt: ".hc/prompts/pm.md", zone: "pm", seat: true, match: { lead: true } }],
   fallback: { key: "guest", label: "게스트", agent: "기타", color: "#94A3B8", species: "sheep", zone: "lounge", seat: false },
 };
 const LIMITS_MS = 300000; // 한도는 CLI를 띄워 묻기 때문에 5분마다만 읽는다.

@@ -209,7 +209,7 @@ PowerShell 기준입니다. Claude Code는 **Herdr 앱 안의 터미널**에서 
 | 8 | 로그인 | `agy models` (모델 목록). Codex는 사용자에게 묻는다 | **사용자 조치.** 별도 터미널에서 `codex`, `agy`를 한 번씩 실행해 로그인 |
 | 9 | Codex 권한 모드 | 조치 없음 | macOS 9단계와 같다 |
 | 10 | 하위 터미널 기동 | `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\up.ps1; "exit=$LASTEXITCODE"` (`exit=0`, 모두 `idle`) | 아래 "문제 해결". **첫 실행은** 폴더 신뢰 창 때문에 `exit=1`이 정상이다. 샌드박스 모드의 Codex는 이어서 권한 선택 창(`Update Model Permissions`)을 띄우는데, 상태가 `idle`로 보여도 스크립트가 화면 문구로 감지해 멈춘다. 사용자가 직접 고른다. |
-| 11 | 통신 확인 | 풀스택 담당에게 `task.ps1 send`로 `$env:HC_TERMINAL_ID` 출력 같은 짧은 작업을 보내고(`.hc/docs/lead.md` 3절) `task.ps1 wait`가 0인지 본다 | `hc read <이름> --lines 100`으로 화면을 보고 사용자에게 보고. 승인 창이 뜨면 사용자에게 알린다. 반복 허용이 필요하면 사용자가 프로젝트 밖 `%APPDATA%\hc-agents\agy-settings.win.json`에 직접 추가한다(`.hc/docs/permissions.md`) |
+| 11 | 통신 확인 | 풀스택 담당에게 `task.ps1 send`로 `담당 파일: 없음`인 짧은 작업(예: `$env:HC_TERMINAL_ID` 출력)을 보내고(`.hc/docs/lead.md` 3절) `task.ps1 wait`가 0인지 본다 | `hc read <이름> --lines 100`으로 화면을 보고 사용자에게 보고. 승인 창이 뜨면 사용자에게 알린다. 반복 허용이 필요하면 사용자가 프로젝트 밖 `%APPDATA%\hc-agents\agy-settings.win.json`에 직접 추가한다(`.hc/docs/permissions.md`) |
 | 12 | 브라우저 확인 | 풀스택이나 QA 담당에게 `브라우저: 필요`, `대상 URL: https://example.com`으로 Playwright 스크립트를 `.hc/qa/<작업ID>/`에 만들어 `page.title()`이 `Example Domain`인지 확인하고 스크린샷을 저장하게 한다. 본문에는 그 문구가 없을 수 있으므로 제목으로 판정한다 | 실패하면 화면을 사용자에게 보고 |
 
 #### 기동 스크립트 문제 해결 (공통)

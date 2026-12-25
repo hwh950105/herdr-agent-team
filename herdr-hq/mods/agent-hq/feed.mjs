@@ -172,7 +172,7 @@ function readTasks(hc, limit) {
   }
   tasks.sort((a, b) => b.last_ms - a.last_ms);
   events.sort((a, b) => b.ms - a.ms);
-  const openTasks = tasks.slice(limit).filter(({ state }) => state === 'working' || state === 'pending');
+  const openTasks = tasks.slice(limit).filter(({ state, report }) => state === 'working' || state === 'pending' || (state === 'done' && report?.verdict === '불합격'));
   return { tasks: tasks.slice(0, limit), open_tasks: openTasks, events: events.slice(0, 60) };
 }
 

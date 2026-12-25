@@ -6,7 +6,7 @@
 //   test|check|verify|release|claim|status ...   검사 실행·범위 검사·확정(scope.mjs)
 //   prompts | team | doctor ...                  프롬프트·운영 설정·진단. Herdr 앱 밖에서도 된다
 // wait 종료 코드: 0 보고 있음 / 2 보고 누락(차례는 끝남) / 3 시간 초과(아직 작업 중) / 4 점검 필요(승인 창·종료 등. 보고가 있어도 같다) / 1 오류
-// send·nudge 종료 코드: 0 보냄(차례 시작 확인) / 5 제출 여부 확인 필요 / 6 보내지 않음(범위 겹침·수정 한도·작업 방식 등, scope.mjs) / 1 오류
+// send·nudge 종료 코드: 0 보냄(차례 시작 확인) / 5 제출 여부 확인 필요 / 6 보내지 않음(범위 겹침·수정 한도·작업 방식 등, scope.mjs) / 8 보내지 않음(담당 파일 줄이 없거나 해석 불가) / 1 오류
 // 보고 메시지(hc send)는 빠질 수 있으므로 완료 판단은 보고 파일(.hc/reports/<작업ID>.md)로 한다.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';

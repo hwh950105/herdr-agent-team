@@ -103,6 +103,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { 
 
 function complete(first, last) {
   const groups = first.groups ?? (first.scope === 'full' ? ['quick', 'full'] : ['quick']);   // groups: 그때 실행하기로 한 묶음
+  if (!Array.isArray(groups) || groups[0] !== 'quick') return false;   // quick 은 항상 있다
   if (last.code !== 0 || !Array.isArray(last.checks) || last.checks.length !== last.planned) return false;
   let at = 0;
   for (const group of groups) {

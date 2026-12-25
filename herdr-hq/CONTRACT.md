@@ -16,7 +16,7 @@ herdr-hq/
     team.mjs             .hc/team.mjs의 사본: 운영 설정 검증·저장
     catalog.mjs          고를 수 있는 역할·AI·모델·생각 깊이(JSON 한 줄). 읽기 전용
     apply.mjs            적용 버튼: team.json만 커밋하고 프로젝트의 `up --apply` 실행
-    git-env.mjs          git을 부를 때 저장소 설정의 필터·hook·서명 프로그램과 원격 통신을 끄는 환경 변수(feed·apply 공용). 필터를 끄므로 Git LFS 파일은 시각만 바뀌어도 수정됨으로 보일 수 있고, 필요한 내용이 없는 partial clone은 git 정보가 비어 보인다
+    git-env.mjs          git을 부를 때 저장소 설정의 필터·hook·서명 프로그램과 원격 통신을 끄는 환경 변수(feed·git-detail·apply 공용). 필터를 끄므로 Git LFS 파일은 시각만 바뀌어도 수정됨으로 보일 수 있고, 필요한 내용이 없는 partial clone은 git 정보가 비어 보인다
     git-detail.mjs       Git 화면의 커밋·파일 상세(git show·diff). 화면 코드는 git을 직접 부르지 않는다
     limits.mjs           AI별 남은 한도(JSON 한 줄). 각 CLI의 조회 명령만 쓰고 읽기 전용
     limits-view.js       왼쪽 하단 한도 줄과 설정 화면의 한도 카드
@@ -102,7 +102,7 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
       "last_ms": 1796910000000        // sent_ms, report.ms, closed.ms 중 최대
     }
   ],
-  "open_tasks": [],                   // tasks 한도 밖의 working·pending 전체(같은 항목 형식과 정렬, tasks와 중복 없음)
+  "open_tasks": [],                   // tasks 한도 밖의 working·pending과 닫지 않은 불합격 검토 전체(같은 항목 형식과 정렬, tasks와 중복 없음)
   "events": [                         // 모든 task에서 만든 이벤트, ms 내림차순, 최대 60개
     { "ms": 1796900000000, "type": "assign", "id": "rv1124-a1", "from": "t2",  "to": "t1f", "text": "<goal>" },
     { "ms": 1796910000000, "type": "report", "id": "rv1124-a1", "from": "t1f", "to": "t2",  "status": "done", "text": "<summary>" },
@@ -214,7 +214,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
   "counts": { "total": 4, "OFFLINE": 1, "WORKING": 2, … },   // STATES 모든 키 포함(0 포함)
   "alerts": [{ "level": "error" | "warn", "text": "…", "member": "t3g" | null }],
                                          // 순서: BLOCKED → ERROR·feed 실패 → working인데 max(since, activity) 이후 10분 이상 무활동(활동 시각을 모르면 판정 안 함)
-                                         // → working 30분 이상(무활동과 겹치면 무활동만) → 보고 누락 의심(열린 작업인데 대상이 idle이고 sent 5분 경과) → 모델 불일치. 모두 안내만 한다
+                                         // → working 30분 이상(무활동과 겹치면 무활동만) → 보고 누락 의심(열린 작업인데 대상이 idle이고 sent 5분 경과)·닫지 않은 불합격 검토 → 모델 불일치. 모두 안내만 한다
   "unsupported": [ … ]
 }
 ```

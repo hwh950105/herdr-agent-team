@@ -94,6 +94,7 @@ test('검토 판정을 따로 읽고, 받았는지 확인하지 못한 첫 전�
   fixture(dir, 'tasks/c.env', 'TARGET=t2\nTURN=1\nNUDGES=0\n');
   const { tasks, events } = runFeed(dir), by = Object.fromEntries(tasks.map((x) => [x.id, x]));
   assert.equal(by.a.report.verdict, '불합격');
+  assert.ok(runFeed(dir, [dir, '--limit', '1']).open_tasks.length === 2);   // 목록 한도 밖의 불합격도 잃지 않는다
   assert.deepEqual([by.b.state, by.c.state], ['pending', 'working']);
   assert.deepEqual(events.filter((e) => e.type === 'assign').map((e) => e.id).sort(), ['a', 'c']);
 });

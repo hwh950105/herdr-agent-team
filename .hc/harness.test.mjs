@@ -180,6 +180,7 @@ test('기록 판정: 불완전한 성공, 깨진 줄, 다시 실행한 뒤의 �
   assert.equal(put(start('1'), end('1', good, { planned: 3 })), 'NOT_VERIFIED');
   assert.equal(put(start('1'), end('1', good, { code: 1 })), 'NOT_VERIFIED');
   assert.equal(put({ ...start('1'), groups: ['quick'] }, end('1', [check('quick', 1)])), 'PASS');
+  for (const groups of [[], 1, null, ['full']]) assert.equal(put({ ...start('1'), groups }, end('1', groups === null ? [check('quick', 1)] : [])), 'NOT_VERIFIED');
   assert.equal(put({ ...start('1'), groups: ['quick', 'full'] }, end('1', [check('quick', 1)])), 'NOT_VERIFIED');
   assert.equal(put({ ...start('1'), key: null }, end('1', good, { key: null })), 'NOT_VERIFIED');
   assert.equal(put(start('1'), end('1', good), '{"event":'), 'NOT_VERIFIED');
