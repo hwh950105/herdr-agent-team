@@ -36,19 +36,21 @@ You need the [Herdr app](https://herdr.dev), Git, Node 18+, and at least [Claude
 git clone https://github.com/hwh950105/herdr-agent-team.git ~/herdr-agent-team
 ```
 
-**2. Add it to your project** (new or existing). It lists the changes and asks before writing. Your existing files are not overwritten; `AGENTS.md`, `CLAUDE.md` and `.gitignore` only get lines added.
+**2. Set up your project** (new or existing). Run this in a terminal **inside the Herdr app**:
 
 ```bash
 node ~/herdr-agent-team/init.mjs ~/work/my-app
 ```
 
-**3. Check and commit.** Look at the test commands in `.hc/harness.json`, then commit everything. The launcher refuses to start agents while team scripts or settings have uncommitted changes.
+It asks one thing at a time:
 
-**4. Start the PM.** Open the project in the Herdr app and run this in a terminal **inside the app**:
+1. **Apply?** It lists the changes first. Your files are not overwritten; `AGENTS.md`, `CLAUDE.md` and `.gitignore` only get lines added.
+2. **Reply language:** Korean or English.
+3. **Missing AI:** if a role uses an AI you have not installed, it offers one you have.
+4. **Commit:** only the team files. The team does not start while its files have uncommitted changes.
+5. **Start the PM** in this terminal.
 
-```bash
-node .hc/up.mjs pm
-```
+If you skip a step, it prints what is left to do. To start the PM later, run `node .hc/up.mjs pm` in your project, inside the app. The test commands it found are in `.hc/harness.json`; check that they are right.
 
 On Windows PowerShell, write `$HOME\herdr-agent-team` instead of `~/herdr-agent-team`. Trouble? See [Setup](docs/setup.md).
 

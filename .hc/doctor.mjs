@@ -24,7 +24,8 @@ function checkTools(root) {
       name: cmd,
       ok: found,
       level: found ? 'ok' : required ? 'error' : 'warn',
-      detail: found ? '설치됨' : required ? '필수 명령 없음' : '미설치(해당 기능 사용 시 필요)',
+      start: cmd === 'hc',
+      detail: found ? '설치됨' : required ? '필수 명령 없음' : cmd === 'hc' ? 'Herdr 앱이 없습니다. https://herdr.dev 에서 설치하세요' : '미설치(브라우저 검증을 할 때만 필요)',
     });
   }
   let roles = DEFAULT_TEAM.roles;
@@ -33,7 +34,7 @@ function checkTools(root) {
     const users = Object.keys(roles).filter((r) => roles[r].on && roles[r].ai === ai).map((r) => ROLES[r].label);
     if (!users.length) continue;
     const ok = Boolean(which(ai));
-    checks.push({ name: ai, ok, level: ok ? 'ok' : 'warn', detail: ok ? '설치됨' : `${users.join('·')} 이(가) 쓰는 ${AIS[ai].label} CLI가 없어 기동이 멈춥니다. 설치하거나 다른 AI로 바꾸세요(team set roles.<역할>.ai <AI>)` });
+    checks.push({ name: ai, ok, level: ok ? 'ok' : 'warn', start: true, detail: ok ? '설치됨' : `${users.join('·')} 이(가) 쓰는 ${AIS[ai].label} CLI가 없어 기동이 멈춥니다. 설치하거나 다른 AI로 바꾸세요(team set roles.<역할>.ai <AI>)` });
   }
   return checks;
 }
@@ -162,6 +163,7 @@ export function runDoctor(root = DEFAULT_ROOT, now = Date.now()) {
     root,
     prompts: promptValidation,
     tools,
+    toInstall: tools.filter((t) => t.start && !t.ok).map((t) => t.name),   // 없으면 팀이 뜨지 않는다
     configs,
     projectPrompt: existsSync(join(root, '.hc', 'prompts', 'project.md')) && isProjectContextCustomized(readFileSync(join(root, '.hc', 'prompts', 'project.md'), 'utf8')),
     tasks,
@@ -213,7 +215,7 @@ if (isMain) {
       );
     }
     console.log(`6) 운영 설정: ${report.configs.team}`);
-    console.log(`결론: ${report.ok ? '정상 (협업 준비 완료)' : '조치 필요 (위 오류 항목을 확인하세요)'}`);
+    console.log(`결론: ${!report.ok ? '조치 필요 (위 오류 항목을 확인하세요)' : report.toInstall.length ? `설치 필요 (팀을 띄우려면 ${report.toInstall.join(', ')} 가 있어야 합니다)` : '정상 (협업 준비 완료)'}`);
   }
   if (!report.ok) process.exitCode = 1;
 }

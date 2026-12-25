@@ -63,4 +63,7 @@ test('Herdr 앱 밖에서도 prompts·doctor를 실행할 수 있다', () => {
   const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./task.mjs', import.meta.url)), ...args], { env, encoding: 'utf8' });
   assert.match(run('prompts', 'validate').stdout, /프롬프트 검증 통과/);
   assert.equal(JSON.parse(run('doctor', '--json').stdout).prompts.checked, 5);
+  env.PATH = '';
+  assert.deepEqual(JSON.parse(run('doctor', '--json').stdout).toInstall.includes('hc'), true);
+  assert.doesNotMatch(run('doctor').stdout, /협업 준비 완료/);   // 팀을 띄울 도구가 없으면 준비됐다고 하지 않는다
 });

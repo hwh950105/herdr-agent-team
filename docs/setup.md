@@ -8,7 +8,8 @@ The short version is in the [README](../README.md#install). Use this page when s
 
 - It places `AGENTS.md`, `CLAUDE.md`, `.hc/` (launch/task scripts for both OSes, scope checks, permission defaults, procedure docs) and the QA procedure (`.claude/skills/hc-qa-review/`). `.gitignore` is created from the template, or only the missing run-record/local-settings lines are appended.
 - An existing `AGENTS.md` or `CLAUDE.md` keeps its content; only a marked block that loads the team rules is appended. Check commands found in `package.json`, `go.mod`, `Cargo.toml` or pytest config are written to `.hc/harness.json` when it does not exist.
-- In a terminal it lists the changes and asks first (`--yes` skips the question), then reports whether the project is ready.
+- In a terminal it lists the changes and asks first. It then offers to set the reply language, replace AIs that are not installed, commit the team files and start the PM (inside the Herdr app). With `--yes`, or when it is not run in a terminal, it only places the files.
+- It does not offer to commit when one of those files already had uncommitted changes. Other changes, staged ones included, are never part of the commit.
 - **Other existing files are never overwritten**; differing files are reported as skipped. Re-running is safe. Run records, `.hc/local.env`, `herdr-hq/` and this README are not copied.
 
 ## Install the tools

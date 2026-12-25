@@ -1,7 +1,7 @@
 // init.mjs 시험: 실제 임시 폴더에 배치해 복사·비덮어쓰기·제외·.gitignore 병합을 확인한다.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
@@ -68,7 +68,7 @@ test('기존 지침에는 관리 블록만, .gitignore에는 빠진 줄만 한 �
     assert.ok(agents.startsWith('# 내 프로젝트 규칙\n\n<!-- herdr-agent-team:agents start'));
     assert.doesNotMatch(agents, /프로젝트별 설정\n/);
     assert.match(r.stdout, /팀 규칙 연결: AGENTS\.md/);
-    assert.match(r.stdout, /준비 상태: 정상/);
+    assert.match(r.stdout, /준비 상태: (정상|설치 필요)/);
     const gi = readFileSync(join(dir, '.gitignore'), 'utf8');
     assert.equal(gi.split('\n').filter((l) => l === '.hc/tasks/').length, 1);
     assert.match(gi, /\.hc\/reports\//);
@@ -337,4 +337,66 @@ test('대상 .gitignore의 외부 링크를 따라가 덧붙이지 않는다', (
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /거부.*\.gitignore/);
   assert.equal(readFileSync(outside, 'utf8'), '기존 내용\n');
+});
+
+// 실제 터미널(python3 의 pty)에서 질문에 답한다. 도구는 가짜 hc·claude 만 있고 codex 는 없다.
+const PTY = `
+import json, os, pty, select, sys, time
+argv, replies = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+pid, fd = pty.fork()
+if pid == 0: os.environ['PATH'] = os.environ.pop('FAKE_PATH'); os.execv(argv[0], argv)
+out, seen, end, code = b'', 0, time.time() + 30, 97
+while time.time() < end:
+    if not select.select([fd], [], [], 1)[0]: continue
+    try: data = os.read(fd, 65536)
+    except OSError: data = b''
+    if not data: code = 0; break
+    out += data
+    if replies and replies[0][0].encode() in out[seen:]:
+        seen = len(out); os.write(fd, replies.pop(0)[1].encode() + b'\\r')
+if code: os.kill(pid, 9)
+status = os.waitpid(pid, 0)[1]
+sys.stdout.buffer.write(out)
+sys.exit(code or (98 if replies else status >> 8))
+`;
+function answer(t, prepare, replies, { herdr = true, args = [] } = {}) {
+  const base = mkdtempSync(join(tmpdir(), 'hc-init-tty-')), dir = join(base, 'app'), bin = join(base, 'bin'), home = join(base, 'home');
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  for (const d of [dir, bin, home]) mkdirSync(d);
+  symlinkSync(process.execPath, join(bin, 'node'));
+  for (const [name, body] of [['hc', 'echo "{}"'], ['claude', 'echo "PM-STARTED $PWD"']]) { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); }
+  const env = { HOME: home, TERM: 'xterm', LANG: 'en_US.UTF-8', PATH: `${bin}:/usr/bin:/bin`, HC_SCOPE_STATE: join(base, 'state'), GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@example.com', ...(herdr ? { HC_TERMINAL_ID: 't1', HC_TERMINAL_SOCKET: '/tmp/x' } : {}) };
+  const git = (...a) => spawnSync('git', a, { cwd: dir, env, encoding: 'utf8' }).stdout.trim();
+  prepare?.(dir, git);
+  const r = spawnSync('python3', ['-c', PTY, JSON.stringify([process.execPath, INIT, dir, ...args]), JSON.stringify(replies)], { env: { ...env, PATH: process.env.PATH, FAKE_PATH: env.PATH }, encoding: 'utf8' });
+  return { dir, git, status: r.status, out: r.stdout + r.stderr };
+}
+const tty = { skip: (process.platform === 'win32' || spawnSync('python3', ['-c', 'import pty']).status !== 0) && 'python3 의 pty 없음' };
+
+test('터미널에서는 언어·없는 AI·커밋·PM 시작까지 이어서 묻는다', tty, (t) => {
+  const r = answer(t, null, [['Apply?', 'y'], ['Reply language', '2'], ['not installed', ''], ['Create a git repository', ''], ['Start the PM', '']]);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /folder-trust dialog[\s\S]*PM-STARTED .*app/);
+  const team = JSON.parse(readFileSync(join(r.dir, '.hc/team.json'), 'utf8'));
+  assert.deepEqual([team.lang, team.roles.dev1.ai], ['en', 'claude']);
+  assert.equal(r.git('status', '--porcelain'), '');
+  assert.equal(r.git('log', '--format=%s'), 'Add herdr-agent-team');
+});
+
+test('사용자의 다른 변경은 커밋하지 않고, 이미 고치던 파일이 섞이면 커밋을 묻지 않는다', tty, (t) => {
+  const start = (dir, git) => { git('init', '-q'); writeFileSync(join(dir, 'a.txt'), '1'); writeFileSync(join(dir, 'CLAUDE.md'), '# 내 규칙\n'); git('add', '-A'); git('commit', '-qm', 'first'); };
+  const other = answer(t, (dir, git) => { start(dir, git); writeFileSync(join(dir, 'a.txt'), '2'); git('add', 'a.txt'); }, [['Apply?', 'y'], ['Reply language', ''], ['설치되지 않은 AI', 'n'], ['커밋할까요', '']]);
+  assert.equal(other.status, 0, other.out);
+  assert.equal(other.git('status', '--porcelain'), 'M  a.txt');   // 스테이징한 채 그대로
+  assert.match(other.out, /설치 필요\(codex\)/);   // 바꾸지 않으면 PM 시작을 묻지 않는다
+  const mixed = answer(t, (dir, git) => { start(dir, git); writeFileSync(join(dir, 'CLAUDE.md'), '# 고치는 중\n'); }, [['Apply?', 'y'], ['Reply language', ''], ['설치되지 않은 AI', '']], { herdr: false });
+  assert.equal(mixed.status, 0, mixed.out);
+  assert.match(mixed.out, /커밋은 직접 하세요/);
+  assert.equal(mixed.git('log', '--format=%s'), 'first');
+});
+
+test('커밋이 실패하면 이유와 함께 직접 커밋하라고 알린다', tty, (t) => {
+  const r = answer(t, (dir, git) => { git('init', '-q'); writeFileSync(join(dir, '.git/hooks/pre-commit'), '#!/bin/sh\necho HOOK-NO >&2\nexit 1\n'); chmodSync(join(dir, '.git/hooks/pre-commit'), 0o755); }, [['Apply?', 'y'], ['Reply language', ''], ['설치되지 않은 AI', ''], ['커밋할까요', '']]);
+  assert.match(r.out, /커밋하지 못했습니다[\s\S]*HOOK-NO[\s\S]*모두 커밋한다/);
+  assert.doesNotMatch(r.out, /PM-STARTED/);
 });

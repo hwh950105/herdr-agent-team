@@ -5,7 +5,8 @@
 //   --update: 직접 고치지 않은 템플릿 파일만 새 내용으로 바꾸고, 템플릿에서 없어진 파일을 지운다. 고친 파일은 두고 알린다.
 //             핵심 스크립트(.hc/*.mjs|sh|ps1)를 직접 고쳤으면 아무것도 바꾸지 않고 고친 부분을 보여 준다.
 //             '고치지 않은 파일' = 내용이 이 저장소의 Git 기록(HEAD까지)에 있는 그 파일의 어느 버전과 같은 것.
-//   터미널에서 실행하면 바꿀 내용을 보여 주고 묻는다(--yes 면 묻지 않음). --dry-run 은 보여 주기만 한다.
+//   터미널에서 실행하면 바꿀 내용을 보여 주고 묻는다. 이어서 답변 언어, 없는 AI 바꾸기, 커밋, PM 시작까지 하나씩 묻는다.
+//   --yes 나 터미널이 아닌 곳에서는 묻지 않고 파일 배치만 한다. --dry-run 은 보여 주기만 한다.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -339,29 +340,82 @@ if (dryRun) {
   console.log('[미리보기] 실제로 쓰지 않았습니다.');
   process.exit();
 }
-if (writes.length && process.stdin.isTTY && !yes) {
+const asking = Boolean(process.stdin.isTTY) && !yes;
+/** 한 줄을 묻는다. Ctrl+C·Ctrl+D 는 null. */
+function ask(question) {
   const io = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = await io.question('적용할까요? [y/N] ').catch(() => '');   // Ctrl+C·Ctrl+D 는 취소
-  io.close();
-  if (!/^y(es)?$/i.test(answer.trim())) {
+  return new Promise((done) => { io.once('close', () => done(null)); io.question(question).then((text) => { done(text.trim()); io.close(); }, () => done(null)); });
+}
+const agree = async (question) => { const text = await ask(`${question} [Y/n] `); return text !== null && /^(y(es)?)?$/i.test(text); };
+if (writes.length && asking) {
+  if (!/^y(es)?$/i.test(await ask('적용할까요? / Apply? [y/N] ') ?? '')) {
     console.log('취소했습니다. 바꾼 것은 없습니다.');
     process.exit(1);
   }
 }
+// 커밋에 사용자의 작업이 섞이지 않게, 쓰기 전에 이미 바뀌어 있던 파일을 봐 둔다.
+const inDst = (...a) => spawnSync('git', ['-c', 'core.quotepath=false', ...a], { cwd: DST, encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
+const fresh = result.copied.includes('.hc/team.json');
+const touched = [...new Set([...result.copied, ...result.linked, ...result.updated, ...result.removed, ...(checks ? ['.hc/harness.json'] : []), ...(giDst && !/거부|변경 없음/.test(giNote) ? ['.gitignore'] : [])])];
+const repoTop = () => { const r = inDst('rev-parse', '--show-toplevel'); return r.status === 0 ? r.stdout.trim() : null; };
+const dirtyBefore = writes.length && existsSync(DST) && repoTop() ? inDst('status', '--porcelain', '--untracked-files=all', '--', ...touched).stdout.trim() : '';
 for (const write of writes) write();
 if (reports) mkdirSync(reports, { recursive: true });
 
 console.log(result.refused.length ? '일부 항목을 배치하지 않았습니다.' : !writes.length ? '바꿀 것이 없습니다.' : update ? '업데이트 완료.' : '배치 완료.');
+
+// ---------- 이어서 물어보기: 언어 → 없는 AI → 커밋 ----------
+let say = (ko) => ko, committed = false;
+if (asking && writes.length && !result.refused.length) {
+  const { AIS, ROLES, loadTeam, setTeam } = await import(pathToFileURL(join(SRC, '.hc', 'team.mjs')));
+  const { which } = await import(pathToFileURL(join(SRC, '.hc', 'hc.mjs')));
+  if (fresh && await ask('에이전트 답변 언어 / Reply language: 1) 한국어  2) English [1] ') === '2') setTeam(DST, 'lang', 'en');
+  if (loadTeam(DST)?.lang === 'en') say = (ko, en) => en;
+  const have = Object.keys(AIS).filter((ai) => which(ai));
+  const lacking = fresh ? Object.entries(loadTeam(DST).roles).filter(([, r]) => r.on && !have.includes(r.ai)) : [];
+  if (lacking.length && have.length) {
+    const names = lacking.map(([role, r]) => `${say(ROLES[role].label, role)}(${AIS[r.ai].label})`).join(', ');
+    if (await agree(say(`설치되지 않은 AI를 쓰는 역할이 있습니다: ${names}. ${AIS[have[0]].label}(으)로 바꿀까요?`, `Some roles use an AI that is not installed: ${names}. Use ${AIS[have[0]].label} instead?`))) {
+      for (const [role] of lacking) setTeam(DST, `roles.${role}.ai`, have[0]);
+    }
+  }
+  if (dirtyBefore) console.log(say(`커밋하지 않은 변경이 있던 파일이 섞여 있어 커밋은 직접 하세요:\n${dirtyBefore}`, `Some of these files already had uncommitted changes, so please commit yourself:\n${dirtyBefore}`));
+  else {
+    const repo = repoTop();
+    const where = repo && realpathSync.native(repo) !== realpathSync.native(DST) ? ` (${repo})` : '';   // 상위 폴더의 저장소면 어디에 커밋되는지 보인다
+    if (await agree(say(`${repo ? '' : 'git 저장소를 만들고 '}팀 파일 ${touched.length}개만 커밋할까요? 커밋해야 팀을 띄울 수 있습니다.${where}`, `${repo ? 'Commit' : 'Create a git repository and commit'} only the ${touched.length} team files? The team starts only after a commit.${where}`))) {
+      let bad = null;
+      for (const step of [...(repo ? [] : [['init', '-q']]), ['add', '--', ...touched], ['commit', '-q', '-m', update ? 'Update herdr-agent-team' : 'Add herdr-agent-team', '--', ...touched]]) {
+        const r = inDst(...step);
+        if (r.status !== 0) { bad = r; break; }
+      }
+      committed = !bad;
+      console.log(committed ? say('커밋했습니다.', 'Committed.') : `${say('커밋하지 못했습니다. 아래를 해결한 뒤 직접 커밋하세요.', 'Commit failed. Fix the problem below, then commit yourself.')}\n${(bad.stderr || bad.stdout || bad.error?.message || '').trim()}`);
+    }
+  }
+}
 const state = runDoctor(DST);
 const problems = [...state.prompts.errors, ...state.configs.errors, ...state.tools.filter((t) => t.level === 'error').map((t) => `${t.name}: ${t.detail}`)];
-console.log(problems.length ? `준비 상태: 조치 필요\n${problems.map((p) => `  - ${p}`).join('\n')}` : '준비 상태: 정상');
+console.log(problems.length ? `준비 상태: 조치 필요\n${problems.map((p) => `  - ${p}`).join('\n')}` : state.toInstall.length ? `준비 상태: 설치 필요(${state.toInstall.join(', ')})` : '준비 상태: 정상');
 const missing = state.tools.filter((t) => t.level === 'warn');
 if (missing.length) console.log(`아직 없는 도구:\n${missing.map((t) => `  - ${t.name}: ${t.detail}`).join('\n')}`);
 const path = (rel) => posix(relative(process.cwd(), join(DST, rel))) || rel;
-console.log(update ? `다음 단계:
-  1. git diff 로 확인하고 커밋한다. 커밋 전에는 기동 스크립트가 터미널을 띄우지 않는다.
-  2. 떠 있던 하위 터미널은 작업이 없을 때 닫고 다시 띄운다.` : `다음 단계:
-  1. ${path('.hc/harness.json')} 의 검사 명령이 맞는지 확인한다. 역할별 AI를 바꾸려면 ${process.platform === 'win32' ? 'powershell -NoProfile -ExecutionPolicy Bypass -File .hc\\task.ps1' : '.hc/task.sh'} team set roles.dev2.ai codex 처럼 정한다(기본: PM·풀스택 2·QA는 Claude, 풀스택 1은 Codex).
-  2. 모두 커밋한다(git 저장소가 아니면 먼저 git init). 기동 스크립트는 이 커밋을 기준으로 권한 파일이 바뀌었는지 확인하고, 커밋하지 않은 변경이 있으면 터미널을 띄우지 않는다.
-  3. Herdr 앱에서 이 폴더를 열고, 앱 안 터미널에서 node .hc/up.mjs pm으로 PM을 시작한다.
-  4. PM에게 "프로젝트를 읽고 .hc/prompts/project.md를 채워서 커밋해 줘", 이어서 "에이전트 팀 띄워 줘"라고 요청한다.`);
+const [taskCmd, upCmd] = process.platform === 'win32' ? ['powershell -NoProfile -ExecutionPolicy Bypass -File .hc\\task.ps1', 'node .hc\\up.mjs pm'] : ['.hc/task.sh', 'node .hc/up.mjs pm'];
+const first = say('PM에게 "프로젝트를 읽고 .hc/prompts/project.md를 채워서 커밋해 줘", 이어서 "에이전트 팀 띄워 줘"라고 요청한다.', 'Tell the PM: "Read the project, fill in .hc/prompts/project.md and commit it", then "Start the agent team".');
+const steps = update ? [
+  ...(committed ? [] : [say('git diff 로 확인하고 커밋한다. 커밋 전에는 기동 스크립트가 터미널을 띄우지 않는다.', 'Check git diff and commit. The team does not start before that.')]),
+  say('떠 있던 하위 터미널은 작업이 없을 때 닫고 다시 띄운다.', 'Close team terminals that are idle and start them again.'),
+] : [
+  ...(state.toInstall.length ? [say(`없는 도구를 설치한다: ${state.toInstall.join(', ')}. AI는 한 번 실행해 로그인한다.`, `Install what is missing: ${state.toInstall.join(', ')}. Run each AI once to sign in.`)] : []),
+  say(`${path('.hc/harness.json')} 의 검사 명령이 맞는지 확인한다. 역할별 AI는 ${taskCmd} team set roles.dev2.ai codex 처럼 바꾼다.`, `Check the test commands in ${path('.hc/harness.json')}. Change a role's AI with ${taskCmd} team set roles.dev2.ai codex.`),
+  ...(committed ? [] : [say('모두 커밋한다(git 저장소가 아니면 먼저 git init). 커밋하지 않은 변경이 있으면 팀이 뜨지 않는다.', 'Commit everything (run git init first if needed). The team does not start with uncommitted changes.')]),
+  say(`Herdr 앱에서 이 폴더를 열고, 앱 안 터미널에서 ${upCmd} 을 실행해 PM을 시작한다.`, `Open this folder in the Herdr app and run ${upCmd} in a terminal inside the app.`),
+  first,
+];
+// Herdr 앱 안에서 모두 준비됐으면 바로 PM을 시작할 수 있다.
+if (!update && committed && !problems.length && !state.toInstall.length && process.env.HC_TERMINAL_ID
+  && await agree(say('준비됐습니다. 지금 이 터미널에서 PM을 시작할까요?', 'Ready. Start the PM in this terminal now?'))) {
+  console.log(say('폴더를 믿는지 묻는 창이 뜨면 "Yes, I trust this folder"처럼 허용하는 쪽을 직접 고르세요(기본 선택은 종료일 수 있습니다).', 'If a folder-trust dialog appears, pick the "Yes, I trust this folder" option yourself (the default may be to exit).'));
+  console.log(first);
+  process.exitCode = spawnSync(process.execPath, [join(DST, '.hc', 'up.mjs'), 'pm'], { cwd: DST, stdio: 'inherit' }).status ?? 1;
+} else console.log(`${say('다음 단계', 'Next steps')}:\n${steps.map((s, i) => `  ${i + 1}. ${s}`).join('\n')}`);

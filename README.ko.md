@@ -36,19 +36,21 @@
 git clone https://github.com/hwh950105/herdr-agent-team.git ~/herdr-agent-team
 ```
 
-**2. 프로젝트에 넣기** (새 폴더든 기존 프로젝트든). 바뀔 내용을 보여 주고 물어본 뒤에 씁니다. 이미 있는 파일은 덮어쓰지 않고, `AGENTS.md`·`CLAUDE.md`·`.gitignore`에는 필요한 줄만 덧붙입니다.
+**2. 프로젝트에 설치하기** (새 폴더든 기존 프로젝트든). **Herdr 앱 안의 터미널**에서 실행합니다.
 
 ```bash
 node ~/herdr-agent-team/init.mjs ~/work/my-app
 ```
 
-**3. 확인하고 커밋하기.** `.hc/harness.json`의 검사 명령이 맞는지 보고 모두 커밋합니다. 팀 스크립트나 설정에 커밋하지 않은 변경이 있으면 에이전트를 띄우지 않습니다.
+하나씩 물어봅니다.
 
-**4. PM 시작하기.** Herdr 앱에서 프로젝트를 열고 **앱 안의 터미널**에서 실행합니다.
+1. **적용할까요?** 바뀔 내용을 먼저 보여 줍니다. 이미 있는 파일은 덮어쓰지 않고, `AGENTS.md`·`CLAUDE.md`·`.gitignore`에는 필요한 줄만 덧붙입니다.
+2. **답변 언어:** 한국어나 영어.
+3. **없는 AI:** 설치하지 않은 AI를 쓰는 역할이 있으면 설치된 AI로 바꿀지 묻습니다.
+4. **커밋:** 팀 파일만 커밋합니다. 팀 파일에 커밋하지 않은 변경이 있으면 팀이 뜨지 않습니다.
+5. **PM 시작:** 그 터미널에서 바로 시작합니다.
 
-```bash
-node .hc/up.mjs pm
-```
+건너뛴 단계가 있으면 남은 할 일을 알려 줍니다. PM을 나중에 시작하려면 앱 안에서 프로젝트 폴더로 가 `node .hc/up.mjs pm`을 실행합니다. 자동으로 찾은 검사 명령은 `.hc/harness.json`에 있으니 맞는지 확인하세요.
 
 Windows PowerShell에서는 `~/herdr-agent-team` 대신 `$HOME\herdr-agent-team`으로 씁니다. 잘 안 되면 [설치 안내](docs/setup.ko.md)를 보세요.
 
