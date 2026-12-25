@@ -4,8 +4,9 @@
 // 이 프로그램은 샌드박스 밖에서 돈다. 프로젝트 폴더의 스크립트는 에이전트가 고칠 수 있으므로 실행하지 않고, 커밋된 .hc/*.mjs 를 프로젝트 밖에 꺼내 그 사본을 실행한다.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { devNull, homedir } from 'node:os';
+import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { gitEnv } from './git-env.mjs';
 import { loadTeam } from './team.mjs';
 
 const stop = (message) => { console.error(message); process.exit(1); };
@@ -18,14 +19,9 @@ const SAFE_CWD = dirname(process.execPath);
 const outside = (d) => { try { d = realpathSync.native(d); } catch { return false; } const rel = relative(root, d); return isAbsolute(rel) || rel === '..' || rel.startsWith(`..${sep}`); };
 const env = { ...process.env, LC_ALL: 'C', PATH: (process.env.PATH ?? '').split(delimiter).filter((d) => isAbsolute(d) && outside(d)).join(delimiter) };
 const call = (command, list, timeout = 20000, more = {}) => spawnSync(command, list, { cwd: SAFE_CWD, env: { ...env, ...more }, encoding: 'utf8', timeout, windowsHide: true });
-// hook은 프로젝트 안의 파일일 수 있어(husky 등) 실행하지 않는다.
-const GIT = ['-C', root, '--no-replace-objects', '-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${devNull}`];
+const GIT = ['-C', root, '--no-replace-objects'];
 const git = (...list) => call('git', [...GIT, ...list]);
-// 저장소 설정의 필터(filter.*.clean 등)는 임의의 프로그램이고, git은 파일 목록을 저장할 때도 부른다. 모두 빈 값으로 덮어 끈다.
-const filters = git('config', '-z', '--name-only', '--get-regexp', '^filter\\.');
-if (![0, 1].includes(filters.status)) stop(`git 설정을 읽지 못했습니다: ${(filters.stderr || filters.error?.message || '').trim().slice(0, 200)}`);
-const keys = [...new Set(filters.stdout.split('\0').filter(Boolean))];
-Object.assign(env, { GIT_CONFIG_COUNT: String(keys.length) }, ...keys.map((k, i) => ({ [`GIT_CONFIG_KEY_${i}`]: k, [`GIT_CONFIG_VALUE_${i}`]: k.endsWith('.required') ? 'false' : '' })));
+try { Object.assign(env, gitEnv(root, env)); } catch (e) { stop(`git 설정을 읽지 못했습니다: ${e.message.slice(0, 200)}`); }
 
 const TEAM = '.hc/team.json';
 const text = (r, message) => { if (r.status !== 0) stop(`${message}: ${(r.stderr || r.error?.message || '응답 없음').trim().slice(0, 200)}`); return r.stdout.trim(); };

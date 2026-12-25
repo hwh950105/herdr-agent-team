@@ -8,6 +8,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_TEAM, loadTeam, roleOf } from './team.mjs';
 
+delete process.env.HC_TERMINAL_ID;   // 팀원 터미널에서 돌려도 '팀원은 거부' 검사에 걸리지 않게 한다
+
 const roles = (over = {}) => Object.fromEntries(Object.entries(DEFAULT_TEAM.roles).map(([r, v]) => [r, { ...v, ...over[r] }]));
 
 const SCOPE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'scope.mjs');
@@ -151,13 +153,15 @@ test('터미널 이름에서 역할을 찾고, 비슷한 이름은 역할로 보
 test('Claude 팀원의 금지 목록은 위험한 명령과 설정을 바꾸는 모든 호출 형태에 걸리고, 읽기와 test는 막지 않는다', () => {
   for (const file of ['qa', 'dev']) {
   const { deny } = JSON.parse(fs.readFileSync(new URL(`./claude-${file}-settings.json`, import.meta.url), 'utf8')).permissions;
-  for (const rule of ['Bash(git push:*)', 'Bash(git commit:*)', 'Bash(rm:*)', 'Bash(hc kill:*)', 'Edit(.hc/*.mjs)', 'Edit(.claude/**)', 'Edit(~/.config/hc-agents/**)', 'Edit(.hc/docs/**)', 'Bash(hc keys:*)', 'Bash(git update-index:*)', 'Bash(git -* push *)', 'Bash(git -* commit *)', 'Bash(.hc/task.sh send:*)', 'Bash(node .hc/up.mjs:*)']) assert.ok(deny.includes(rule), `${file} ${rule}`);
-  const rules = deny.filter((r) => /team/.test(r)).map((r) => r.match(/^(\w+)\((.*)\)$/));
+  for (const rule of ['Bash(git push:*)', 'Bash(git commit:*)', 'Bash(rm:*)', 'Bash(hc kill:*)', 'Edit(.hc/*.mjs)', 'Edit(.claude/**)', 'Edit(~/.config/hc-agents/**)', 'Edit(.hc/docs/**)', 'Bash(hc keys:*)', 'Bash(git update-index:*)', 'Bash(git -* push *)', 'Bash(git -* commit *)', 'Bash(node .hc/up.mjs:*)']) assert.ok(deny.includes(rule), `${file} ${rule}`);
+  const rules = deny.filter((r) => /team|task\.|scope\./.test(r)).map((r) => r.match(/^(\w+)\((.*)\)$/));
   const denied = (tool, command) => rules.some(([, t, glob]) => t === tool &&
     new RegExp(`^${glob.split('*').map((s) => s.replace(/[.\\/]/g, '\\$&')).join('.*')}$`).test(command));
   for (const command of ['node .hc/team.mjs set mode solo', 'node .hc/team.mjs --root . set mode solo', 'node ./.hc/team.mjs "set" mode solo',
     'node herdr-hq/mods/agent-hq/team.mjs set mode solo --root .', '.hc/task.sh team set mode solo', 'bash .hc/task.sh team --root . set mode solo']) assert.ok(denied('Bash', command), command);
   for (const command of ['node .hc\\team.mjs set mode solo', 'powershell -File .hc\\task.ps1 team set mode solo', '& .hc/task.ps1 team --root . set mode solo']) assert.ok(denied('PowerShell', command), command);
-  for (const command of ['node .hc/team.mjs', '.hc/task.sh team', 'node --test .hc/team.test.mjs', '.hc/task.sh test mm1']) assert.ok(!denied('Bash', command), command);
+  for (const command of ['.hc/task.sh verify a ok', 'bash ./.hc/task.sh verify a ok', 'node /p/.hc/task.mjs release a x', 'node .hc/scope.mjs verify a --manual x', 'cd .hc && node scope.mjs claim a b', 'env -u X bash .hc/task.sh send t a']) assert.ok(denied('Bash', command), command);
+  for (const command of ['node .hc\\scope.mjs verify a x', 'pwsh -File .hc\\task.ps1 send t a']) assert.ok(denied('PowerShell', command), command);
+  for (const command of ['.hc/task.sh status', '.hc/task.sh check a', 'node --test .hc/scope.test.mjs', 'node .hc/team.mjs', '.hc/task.sh team', 'node --test .hc/team.test.mjs', '.hc/task.sh test mm1']) assert.ok(!denied('Bash', command), command);
   }
 });

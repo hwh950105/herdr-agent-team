@@ -8,6 +8,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseScope, overlaps, scan } from './scope.mjs';
 
+delete process.env.HC_TERMINAL_ID;   // 팀원 터미널에서 돌려도 '팀원은 거부' 검사에 걸리지 않게 한다
+
 const SCOPE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'scope.mjs');
 
 function runScope(root, args, nodeArgs = []) {
@@ -675,4 +677,17 @@ test('기록은 프로젝트 밖에 두고, 처음 쓸 때 옛 기록을 옮겨 
   fs.writeFileSync(path.join(tasks, 'NEW.released.json'), JSON.stringify({ at: new Date().toISOString(), reason: '위조', hashes: {} }));
   assert.equal(run('claim', 'X', 'b.js').status, 6);
   fs.rmSync(base, { recursive: true, force: true });
+});
+
+test('팀원 터미널에서는 작업 기록을 바꾸는 명령을 거부하고, 조회와 PM의 명령은 받는다', { skip: process.platform === 'win32' }, () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-caller-'))), root = path.join(base, 'proj'), bin = path.join(base, 'bin');
+  for (const d of [path.join(root, '.hc'), bin]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'hc'), '#!/bin/sh\nprintf \'{"address":"%s","name":"%s"}\' "$2" "$CALLER"\n', { mode: 0o700 });
+  const run = (caller, ...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./scope.mjs', import.meta.url)), ...args],
+    { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:/usr/bin:/bin`, CALLER: caller, HC_TERMINAL_ID: 't9', HC_SCOPE_ROOT: root, HC_SCOPE_STATE: path.join(base, 'state') } });
+  for (const args of [['claim', 'A', 'a.js'], ['verify', 'A', 'x'], ['release', 'A', 'x']]) { const r = run('repo-dev1', ...args); assert.equal(r.status, 1); assert.match(r.stderr, /PM만/); }
+  assert.equal(run('repo-dev1', 'status').status, 0);
+  const pm = run('', 'claim', 'A', 'a.js');
+  assert.equal(pm.status, 0, pm.stderr);
+  fs.rmSync(base, { recursive: true });
 });

@@ -79,7 +79,7 @@ if (changed.length) {
   process.exit(1);
 }
 const { ROOT, WIN, die, findDialog, hc, requireHerdr, run, statusOf, terminal, warn, which } = await import('./hc.mjs');
-const { AIS, DEFAULT_TEAM, ROLES, loadTeam, stateDir } = await import('./team.mjs');
+const { AIS, DEFAULT_TEAM, ROLES, loadTeam, roleOf, stateDir } = await import('./team.mjs');
 const { openTaskOf } = await import('./scope.mjs');
 delete process.env.HC_SCOPE_ROOT;   // 띄우는 터미널에 물려주지 않는다
 
@@ -157,7 +157,8 @@ function commandOf({ role, ai, model, effort }) {
   if (ai === 'claude') {
     if (role === 'pm') return [program, ...pick];
     // CLAUDE.md 는 모든 Claude 세션에 PM 지침을 불러오므로, 팀원 세션에는 PM이 아님을 시스템 프롬프트로 알린다. 권한은 이 세션에만 적용된다.
-    return [program, '--settings', claudeSettings(role), '--append-system-prompt',
+    // local(.claude/settings.local.json)은 읽지 않는다: 커밋되지 않고 다른 에이전트가 고칠 수 있어, 거기에 적힌 허용이 팀원의 권한을 넓힌다.
+    return [program, '--setting-sources', 'user,project', '--settings', claudeSettings(role), '--append-system-prompt',
       `너는 이 프로젝트 에이전트 팀의 ${ROLES[role].label}(${role})이다. PM이 아니다. CLAUDE.md 가 불러온 .hc/prompts/pm.md 는 PM용이므로 따르지 말고 .hc/prompts/${ROLES[role].prompt}.md 를 읽고 따른다. [hc-task] 지시가 없으면 스스로 작업을 시작하지 않는다.`, ...pick];
   }
   if (ai === 'agy') return [program, '--settings', agySettings(), ...(modes.agy === 'bypass' ? ['--dangerously-skip-permissions'] : []), ...pick];
@@ -197,6 +198,7 @@ function launchProblem(data, slot) {
     if (!samePath(valueOf('--settings'), agySettings())) return '지금 쓰는 허용 목록(--settings)과 다른 파일로 떠 있음';
   } else {
     if (!samePath(valueOf('--settings'), claudeSettings(slot.role)) || !args.includes('--append-system-prompt')) return '이 역할의 권한 파일(--settings)·역할 안내(--append-system-prompt)로 떠 있지 않음';
+    if (valueOf('--setting-sources') !== 'user,project') return '개인 설정(settings.local.json)을 읽는 옛 방식으로 떠 있음';
     if (args.includes('--dangerously-skip-permissions') || args.includes('--permission-mode')) return '권한 우회·모드 변경 인자로 떠 있음';
   }
   return null;
@@ -281,6 +283,8 @@ await run(async () => {
   const options = parseArgs(argv);
   ME = requireHerdr();
   if (!process.env.HC_TERMINAL_SOCKET) die('HC_TERMINAL_SOCKET 없음: Herdr 앱 실행 환경을 확인하세요');
+  const caller = roleOf(terminal(ME)?.name);
+  if (caller && caller !== 'pm') die(`팀원(${caller}) 터미널에서는 팀을 띄우거나 바꾸지 않습니다. PM에게 요청하세요.`);
   mkdirSync(join(ROOT, '.hc', 'reports'), { recursive: true });
   modes = readModes();
   const slots = slotsOf(options);

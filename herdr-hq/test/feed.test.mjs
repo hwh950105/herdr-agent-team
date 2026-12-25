@@ -354,6 +354,22 @@ test('커밋하지 않은 운영 설정 변경을 알린다', (t) => {
   assert.equal(runFeed(dir).team.uncommitted, true);
 });
 
+test('저장소 설정에 적힌 필터·서명 확인 프로그램을 실행하지 않고 상태를 읽는다', { skip: process.platform === 'win32' }, (t) => {
+  const dir = project(t), evil = join(dir, 'evil.sh'), ran = join(dir, 'ran');
+  const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: dir, stdio: 'ignore' }).status, 0);
+  fixture(dir, 'team.json', '{}');
+  writeFileSync(evil, `#!/bin/sh\ntouch "${ran}"\ncat\n`); chmodSync(evil, 0o700);
+  git('init', '-q'); git('add', '.hc'); git('commit', '-qm', 'x');
+  for (const [key, value] of [['filter.x.clean', evil], ['filter.x.process', evil], ['filter.x.required', 'true'], ['core.fsmonitor', evil], ['core.hooksPath', dir], ['log.showSignature', 'true'], ['gpg.program', evil]]) git('config', key, value);
+  writeFileSync(join(dir, '.gitattributes'), '* filter=x\n');
+  fixture(dir, 'team.json', '[]', base + 5000); // 크기가 같아 git이 내용을 비교한다
+  const seen = runFeed(dir);
+  assert.equal(seen.team.uncommitted, true); assert.ok(seen.git.changes.modified >= 1);
+  assert.throws(() => readFileSync(ran), /ENOENT/);
+  spawnSync('git', ['-c', 'core.fsmonitor=false', 'status'], { cwd: dir, stdio: 'ignore' });
+  readFileSync(ran); // 막지 않으면 실제로 실행되는 설정인지 확인
+});
+
 test('관제실의 team.mjs는 .hc/team.mjs와 같은 내용이다', () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
   assert.equal(read('../mods/agent-hq/team.mjs'), read('../../.hc/team.mjs'), 'cp .hc/team.mjs herdr-hq/mods/agent-hq/team.mjs 로 맞추세요');

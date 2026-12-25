@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { gitEnv } from './git-env.mjs';
 import { APPS, readSession } from './session.mjs';
 import { loadTeam, recordsDir } from './team.mjs';
 
@@ -83,8 +84,8 @@ function readTeam(project) {
   let uncommitted = null;
   try { settings = loadTeam(project); } catch (e) { error = truncate(e.message, 200); }
   try {
-    uncommitted = execFileSync('git', ['-C', project, '--no-optional-locks', '-c', 'core.fsmonitor=false', 'status', '--porcelain', '--', '.hc/team.json'], {
-      cwd: SAFE_CWD, encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+    uncommitted = execFileSync('git', ['-C', project, '--no-optional-locks', 'status', '--porcelain', '--', '.hc/team.json'], {
+      cwd: SAFE_CWD, env: gitEnv(project), encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     }) !== '';
   } catch { /* 저장소가 아님 */ }
   return { settings, error, uncommitted };
@@ -173,9 +174,11 @@ function readTasks(hc, limit) {
 }
 
 function readGit(cwd) {
+  let env = null;
   function git(...args) {
-    return execFileSync('git', ['-C', cwd, '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', ...args], {
-      cwd: SAFE_CWD, encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+    env ??= gitEnv(cwd);
+    return execFileSync('git', ['-C', cwd, '--no-optional-locks', '-c', 'core.quotepath=false', ...args], {
+      cwd: SAFE_CWD, env, encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     });
   }
 
@@ -196,7 +199,8 @@ function readGit(cwd) {
       // 업스트림을 읽을 수 없으면 차이는 null로 유지한다.
     }
 
-    const records = git('status', '--porcelain', '-z').split('\0');
+    // 서브모듈 안의 변경은 보지 않는다: 그 안에서 도는 git에는 env의 필터 차단이 전달되지 않는다.
+    const records = git('status', '--porcelain', '-z', '--ignore-submodules=dirty').split('\0');
     const files = [];
     const changes = { modified: 0, added: 0, deleted: 0, untracked: 0, conflicted: 0 };
     for (let i = 0; i < records.length; i++) {

@@ -61,6 +61,7 @@ test('역할마다 설정한 AI·모델·생각 깊이로 띄우고, 같으면 �
   const qa = argvOf(f, 'qa');
   assert.equal(qa[qa.indexOf('--effort') + 1], 'max');
   assert.match(qa[qa.indexOf('--settings') + 1], /claude-qa-settings\.json$/);
+  assert.equal(qa[qa.indexOf('--setting-sources') + 1], 'user,project');   // 개인 설정(local)의 허용은 팀원에게 주지 않는다
   assert.match(qa[qa.indexOf('--append-system-prompt') + 1], /QA\(qa\)이다\. PM이 아니다/);
   const again = f.up();
   assert.equal(again.status, 0, again.stderr); assert.equal(f.terminals().length, 3);
@@ -119,6 +120,17 @@ test('--apply는 하나를 닫거나 띄우지 못해도 나머지를 계속하�
   assert.match(f.up('--apply').stdout, /작업 t-1 의 보고 전/); fs.rmSync(env);
   fs.writeFileSync(db, JSON.stringify(f.terminals().map((x) => ({ ...x, foreground: { ...x.foreground, cwd: os.tmpdir() } }))));
   assert.match(f.up('--apply').stdout, /이 프로젝트 폴더에서 도는 터미널이 아니라/); assert.deepEqual(names(f), ['dev1', 'qa']);
+});
+
+test('개인 설정을 읽는 옛 방식의 팀원은 새로 띄우고, 팀원 터미널에서는 팀을 바꾸지 못한다', { skip }, (t) => {
+  const f = fixture(t), db = path.join(f.root, 'terminals.json');
+  f.team({}); assert.equal(f.up().status, 0);
+  const old = f.terminals().map((x) => ({ ...x, argv: x.argv.filter((a, i, all) => a !== '--setting-sources' && all[i - 1] !== '--setting-sources') }));
+  fs.writeFileSync(db, JSON.stringify(old));
+  assert.match(f.up().stderr, /settings\.local\.json/);
+  assert.match(f.up('--apply').stdout, /풀스택 2.*새로 띄웠습니다/);
+  fs.writeFileSync(db, JSON.stringify([...f.terminals(), { address: 't2', name: 'repo-qa', state: 'live' }]));
+  for (const args of [[], ['--apply']]) { const r = f.up(...args); assert.equal(r.status, 1); assert.match(r.stderr, /팀원\(qa\) 터미널/); }
 });
 
 test('team.json이 없으면 기본 팀을 띄우고, 잘못된 설정이면 아무것도 띄우지 않는다', { skip }, (t) => {

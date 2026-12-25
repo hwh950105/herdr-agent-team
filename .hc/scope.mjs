@@ -17,6 +17,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { terminal, which } from './hc.mjs';
 import { Refuse, configText, judge, planOf, runChecks } from './harness.mjs';
 import { LEVELS, loadTeam, recordsDir, roleOf, stateDir } from './team.mjs';
 
@@ -502,6 +503,11 @@ function main(argv) {
     if (!validId(a[0])) throw new Refuse('작업ID는 영문·숫자·._- 조합이어야 합니다.', 1);
     const fixIndex = a.indexOf('--fix-of');
     if (fixIndex >= 0 && !validId(a[fixIndex + 1])) throw new Refuse('--fix-of 작업ID가 올바르지 않습니다.', 1);
+  }
+  // 작업 기록은 PM만 바꾼다. shortcut: 팀원이 HC_TERMINAL_ID 를 지우고 부르면 알아채지 못한다. 실수와 우회 표기를 막는 용도이고, 확실히 막으려면 OS 샌드박스가 필요하다.
+  if (['start', 'claim', 'sent', 'verify', 'release'].includes(cmd) && process.env.HC_TERMINAL_ID && which('hc')) {
+    const role = roleOf(terminal(process.env.HC_TERMINAL_ID)?.name);
+    if (role && role !== 'pm') throw new Refuse(`${cmd} 는 PM만 실행합니다(지금 터미널: ${role}). 필요하면 보고에 적어 PM에게 요청하세요.`, 1);
   }
   const need = (n, u) => { if (a.length < n) throw new Refuse(`사용법: scope.mjs ${u}`, 1); };
   switch (cmd) {
