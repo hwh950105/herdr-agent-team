@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { recordsDir } from './team.mjs';
+import { recordsDir, roleOf } from './team.mjs';
 import { ROOT, WIN, Stop, die, findDialog, hc, requireHerdr, run, sleep, statusOf, terminal } from './hc.mjs';
 
 const TASKS = join(ROOT, '.hc', 'tasks');
@@ -254,6 +254,8 @@ await run(async () => {
   const command = { send, wait, nudge }[cmd];
   if (!command) die(`사용법: ${CMD} send <대상> <작업ID> [지시문파일] [--fix-of <이전ID>] | wait <작업ID> [초] | nudge <작업ID> | test|check|verify|release|claim|status ... | prompts [list|validate|show <역할>] | team | doctor [--json]`);
   ME = requireHerdr();
+  const role = command === wait ? null : roleOf(terminal(ME)?.name);   // 금지 목록은 실행 표기를 다 막지 못하므로 여기서도 거부한다
+  if (role && role !== 'pm') die(`${cmd} 는 PM만 실행합니다(지금 터미널: ${role}). 필요하면 보고에 적어 PM에게 요청하세요.`);
   for (const dir of [TASKS, REPORTS]) mkdirSync(dir, { recursive: true });
   return command(args);
 });

@@ -19,7 +19,7 @@ case "$1" in
   read) [ "$MOCK_READ_FAIL" = yes ] && exit 1; exit 0 ;;
   get)
     if [ "$MOCK_SEND_OK" = working ] && [ -s "$MOCK_CALLS" ]; then MOCK_STATE=working; fi
-    printf '{"address":"t1","state":"live","status":{"state":"%s","app":"%s"},"turn":%s}\\n' "$MOCK_STATE" "$MOCK_APP" "$MOCK_TURN" ;;
+    printf '{"address":"t1","name":"%s","state":"live","status":{"state":"%s","app":"%s"},"turn":%s}\\n' "$([ "$2" = t2 ] && echo "$MOCK_ME")" "$MOCK_STATE" "$MOCK_APP" "$MOCK_TURN" ;;
   send)
     printf 'send %s\\n' "$2" >> "$MOCK_CALLS"
     [ -n "$MOCK_SEND_OK" ] || exit 1
@@ -68,6 +68,15 @@ test('제출 확인이 지연되면 Enter를 보내지 않고 점검 상태를 �
   assert.equal(f.run(['send', 'alias', 'abc'], { MOCK_SEND_OK: 'yes' }).status, 5);
   assert.equal(f.run(['nudge', 'abc']).status, 1);
   assert.equal(f.calls(), 'send t1\n');
+});
+
+test('팀원 터미널에서는 send·nudge를 보내지 않는다', () => {
+  const f = fixture();
+  for (const args of [['send', 't1', 'abc'], ['nudge', 'abc']]) {
+    const r = f.run(args, { MOCK_ME: 'repo-dev2' });
+    assert.equal(r.status, 1); assert.match(r.stderr, /PM만/);
+  }
+  assert.doesNotMatch(f.calls(), /send/);
 });
 
 test('제출 미확인이어도 차례가 시작됐으면 wait·nudge가 기록과 예약을 확정한다', () => {
