@@ -370,6 +370,28 @@ test('저장소 설정에 적힌 필터·서명 확인 프로그램을 실행하
   readFileSync(ran); // 막지 않으면 실제로 실행되는 설정인지 확인
 });
 
+test('일부만 받은 저장소의 원격 명령과 설정 파일 자리에 놓인 서브모듈의 필터를 실행하지 않는다', { skip: process.platform === 'win32' }, (t) => {
+  const dir = project(t), ran = join(dir, 'ran'), source = join(dir, 'source'), clone = join(dir, 'clone'), inner = join(clone, '.hc/team.json');
+  const git = (cwd, ...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'protocol.file.allow=always', ...args], { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  const reset = () => writeFileSync(ran, ''), count = () => readFileSync(ran, 'utf8').length;
+  mkdirSync(source); writeFileSync(join(source, 'a.txt'), 'x');
+  git(source, 'init', '-q'); git(source, 'add', '.'); git(source, 'commit', '-qm', 'x'); git(source, 'config', 'uploadpack.allowFilter', 'true'); git(source, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
+  git(dir, 'clone', '-q', '--no-checkout', '--filter=tree:0', `file://${source}`, clone);
+  git(clone, 'config', 'remote.origin.uploadpack', `echo ran >> "${ran}"; git-upload-pack`);
+  mkdirSync(join(clone, '.hc'));
+  reset(); runFeed(clone); assert.equal(count(), 0);
+  spawnSync('git', ['status'], { cwd: clone, stdio: 'ignore' }); assert.ok(count() > 0); // 막지 않으면 실행되는 설정인지 확인
+
+  git(clone, 'config', '--unset', 'remote.origin.uploadpack'); git(clone, 'checkout', '-q', 'HEAD');
+  mkdirSync(inner); writeFileSync(join(inner, 'b.txt'), 'x');
+  git(inner, 'init', '-q'); git(inner, 'add', '.'); git(inner, 'commit', '-qm', 'x');
+  git(clone, 'add', '.hc/team.json');
+  git(inner, 'config', 'filter.e.clean', `echo ran >> "${ran}"; cat`);
+  writeFileSync(join(inner, '.git/info/attributes'), '* filter=e\n'); utimesSync(join(inner, 'b.txt'), new Date(base), new Date(base));
+  reset(); runFeed(clone); assert.equal(count(), 0);
+  spawnSync('git', ['status'], { cwd: clone, stdio: 'ignore' }); assert.ok(count() > 0);
+});
+
 test('관제실의 team.mjs는 .hc/team.mjs와 같은 내용이다', () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
   assert.equal(read('../mods/agent-hq/team.mjs'), read('../../.hc/team.mjs'), 'cp .hc/team.mjs herdr-hq/mods/agent-hq/team.mjs 로 맞추세요');

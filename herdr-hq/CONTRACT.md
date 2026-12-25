@@ -16,7 +16,7 @@ herdr-hq/
     team.mjs             .hc/team.mjs의 사본: 운영 설정 검증·저장
     catalog.mjs          고를 수 있는 역할·AI·모델·생각 깊이(JSON 한 줄). 읽기 전용
     apply.mjs            적용 버튼: team.json만 커밋하고 프로젝트의 `up --apply` 실행
-    git-env.mjs          git을 부를 때 저장소 설정의 필터·hook·서명 프로그램을 끄는 환경 변수(feed·apply 공용)
+    git-env.mjs          git을 부를 때 저장소 설정의 필터·hook·서명 프로그램과 원격 통신을 끄는 환경 변수(feed·apply 공용). 필터를 끄므로 Git LFS 파일은 시각만 바뀌어도 수정됨으로 보일 수 있고, 필요한 내용이 없는 partial clone은 git 정보가 비어 보인다
     limits.mjs           AI별 남은 한도(JSON 한 줄). 각 CLI의 조회 명령만 쓰고 읽기 전용
     limits-view.js       왼쪽 하단 한도 줄과 설정 화면의 한도 카드
     settings.js          에이전트 설정 화면

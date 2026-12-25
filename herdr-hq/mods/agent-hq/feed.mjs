@@ -84,7 +84,7 @@ function readTeam(project) {
   let uncommitted = null;
   try { settings = loadTeam(project); } catch (e) { error = truncate(e.message, 200); }
   try {
-    uncommitted = execFileSync('git', ['-C', project, '--no-optional-locks', 'status', '--porcelain', '--', '.hc/team.json'], {
+    uncommitted = execFileSync('git', ['-C', project, '--no-optional-locks', 'status', '--porcelain', '--ignore-submodules=dirty', '--', '.hc/team.json'], {
       cwd: SAFE_CWD, env: gitEnv(project), encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     }) !== '';
   } catch { /* 저장소가 아님 */ }

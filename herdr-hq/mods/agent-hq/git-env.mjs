@@ -13,5 +13,6 @@ export function gitEnv(root, env = process.env) {
   }
   const off = [['core.fsmonitor', 'false'], ['core.hooksPath', devNull], ['log.showSignature', 'false'],
     ...[...new Set(names.split('\0').filter(Boolean))].map((name) => [name, name.endsWith('.required') ? 'false' : ''])];
-  return { ...env, GIT_CONFIG_COUNT: String(off.length), ...Object.fromEntries(off.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])) };
+  // 일부만 받은 저장소(partial clone)는 없는 내용을 받으려고 remote.*.uploadpack 등에 적힌 명령을 실행한다. 옛 git은 첫 변수를 모르므로 통신 자체도 막는다.
+  return { ...env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '', GIT_CONFIG_COUNT: String(off.length), ...Object.fromEntries(off.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])) };
 }
