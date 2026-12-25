@@ -1,6 +1,6 @@
-# Agent HQ 계약 (Claude 소유)
+# Agent HQ 계약
 
-Herdr Desktop용 커스텀 레이아웃 `agent-hq`의 데이터 계약이다. 이 파일은 Claude만 고친다.
+Herdr Desktop용 커스텀 레이아웃 `agent-hq`의 데이터 계약이다. 이 파일은 PM만 고친다(역할을 맡은 AI는 `.hc/team.json`이 정한다). 나머지 파일의 담당은 작업마다 지시문의 `담당 파일:`로 정한다.
 다른 담당자는 계약과 다른 점을 찾으면 고치지 말고 `blocked`로 보고한다.
 
 ## 0. 폴더와 실행 환경
@@ -8,11 +8,11 @@ Herdr Desktop용 커스텀 레이아웃 `agent-hq`의 데이터 계약이다. �
 ```
 herdr-hq/
   CONTRACT.md            이 파일
-  layouts/agent-hq.json  레이아웃 (Claude)
+  layouts/agent-hq.json  레이아웃
   mods/agent-hq/         mod 하나 (props.view로 화면 구분)
-    mod.json, main.js    진입점·데이터 적재·공유 상태 (Claude)
-    roles.json           역할 설정 (Claude) — 역할 추가·제거는 이 파일만 고친다
-    feed.mjs             Node CLI: .hc·git 읽기 (Codex)
+    mod.json, main.js    진입점·데이터 적재·공유 상태
+    roles.json           역할의 화면 표시(이름·색·자리). 역할 종류와 고를 수 있는 AI는 .hc/team.mjs의 ROLES가 정한다
+    feed.mjs             Node CLI: .hc·git 읽기
     team.mjs             .hc/team.mjs의 사본: 운영 설정 검증·저장
     catalog.mjs          고를 수 있는 역할·AI·모델·생각 깊이(JSON 한 줄). 읽기 전용
     apply.mjs            적용 버튼: team.json만 커밋하고 프로젝트의 `up --apply` 실행
@@ -21,13 +21,13 @@ herdr-hq/
     limits-view.js       왼쪽 하단 한도 줄과 설정 화면의 한도 카드
     settings.js          에이전트 설정 화면
     session.mjs          feed.mjs가 쓰는 세션 기록 읽기: 실제 모델·최근 사용량·활동 시각
-    model.js             순수 함수: 상태 판정 (Codex)
-    office.js            픽셀 사무실 화면 (Antigravity)
-    panel.js, top.js     우측 패널·상단 바 (Antigravity)
-    git-view.js          Git 히스토리·인라인 diff 화면 (Antigravity)
+    model.js             순수 함수: 상태 판정
+    office.js            픽셀 사무실 화면
+    panel.js, top.js     우측 패널·상단 바
+    git-view.js          Git 히스토리·인라인 diff 화면
     duck.js              Pixel HQ에서 복사한 MIT 그림 코드 (NOTICE.md 참고)
-  test/                  feed·model 테스트 (Codex)
-  fixtures/              화면 개발용 예시 모델 (Claude)
+  test/                  feed·model 테스트
+  fixtures/              화면 개발용 예시 모델
 ```
 
 - mod 코드는 Herdr의 gpui-kit JavaScript다. HTML·CSS·DOM·Node API·`setTimeout`이 없다.
@@ -109,7 +109,7 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
 }
 ```
 
-- `kind:"claim"`(Claude 직접 작업 예약)은 `from`을 scope.json target으로, 빈 `goal`을 `"직접 작업: <scope>"`로 채우고 assign 이벤트를 만들지 않는다.
+- `kind:"claim"`(PM 직접 작업 예약)은 `from`을 scope.json target으로, 빈 `goal`을 `"직접 작업: <scope>"`로 채우고 assign 이벤트를 만들지 않는다.
 - 이벤트 `type`: `assign`(일반 지시), `fix`(fix_of가 있는 재작업 지시), `qa`(browser가 true인 지시),
   `report`(보고 도착), `verify`(verified.json), `release`(released.json). 우선순위 fix > qa > assign.
 - 파일은 BOM을 제거하고 CRLF·LF 모두 읽는다. 깨진 JSON·없는 파일은 그 항목만 건너뛴다.
@@ -124,9 +124,9 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
 ```jsonc
 {
   "roles": [
-    { "key": "pm", "label": "PM · 총괄", "agent": "Claude Code", "color": "#F59E0B",
+    { "key": "pm", "label": "PM · 총괄", "color": "#F59E0B",
       "zone": "pm", "seat": true, "match": { "lead": true } },
-    { "key": "dev1", "label": "풀스택 1", "agent": "풀스택 1", "color": "#22C55E",
+    { "key": "dev1", "label": "풀스택 1", "color": "#22C55E",
       "zone": "dev1", "seat": true, "match": { "suffix": "-dev1" } }
   ],
   "fallback": { "key": "guest", "label": "게스트", "agent": "기타", "color": "#94A3B8", "species": "sheep", "zone": "lounge", "seat": false }
@@ -136,7 +136,7 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
 - `match`: `{lead:true}`는 팀 리더(아래 3절), `{suffix}`는 터미널 `name`이 그 문자열로 끝남, `{app}`은 에이전트 `app`과 같음.
   위에서부터 첫 일치. 아무것도 안 맞는 팀원은 `fallback`.
 - `seat: true`인 역할은 터미널이 없어도 빈 자리(`OFFLINE`)로 그린다. 역할 개수는 정해져 있지 않다.
-- `zone`: `pm` `backend` `frontend` `qa` `art` `lounge` `server` 중 하나. 화면에서는 `backend`·`frontend`·`qa`·`art`를 하나의 개발실(`dev`, 팀별 열 좌석 6개)에 모아 그린다(office.js `ZONE_ALIAS`). 회의실은 없앴고 그 자리는 `git` 데이터(브랜치·원격 차이·변경 수·수정 중인 파일 목록)를 그리는 Git 작업실(`git`, 사람 배치 없음)이다.
+- `zone`: `pm` `dev1` `dev2` `qa` `art` `lounge` `server` 중 하나. 화면에서는 `dev1`·`dev2`·`qa`·`art`를 하나의 개발실(`dev`, 팀별 열 좌석 6개)에 모아 그린다(office.js `ZONE_ALIAS`). 회의실은 없앴고 그 자리는 `git` 데이터(브랜치·원격 차이·변경 수·수정 중인 파일 목록)를 그리는 Git 작업실(`git`, 사람 배치 없음)이다.
 - `species`: duck.js의 `crab` `bot` `arch` `penguin` `pi` `sheep` `herald`. 몸 색은 `color`로 칠한다.
 
 ## 3. model.js (순수 함수)
@@ -248,7 +248,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
 - Dock 배지(`setBadge`, macOS만): loader가 모든 Workspace의 `blocked` 터미널 수를 표시한다. 다른 mod가 배지를 쓰면 마지막 값이 이긴다.
 - feed 실패는 팀원이 있으면 `ok:true` + `alerts`의 error로 바꿔 터미널 상태를 계속 그린다. Core 연결은 `machines()`로 판단한다.
 
-## 6. 화면 함수 (Antigravity)
+## 6. 화면 함수
 
 ```js
 // office.js

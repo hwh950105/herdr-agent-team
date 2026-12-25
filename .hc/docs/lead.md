@@ -145,7 +145,7 @@ Claude Code의 셸이 Git Bash여도 위 `powershell ...` 명령을 그대로 �
 
 ## 5. 이미지 (아트)
 
-1. 이미지마다 Codex(OpenAI 이미지 모델)와 Antigravity(Gemini 이미지 모델) 중 무엇으로 만들지 사용자에게 묻는다.
-2. `up --art codex` 또는 `up --art agy`로 띄운다. 이름은 `<접두사>-art`다. 다른 AI로 떠 있으면 작업이 없을 때 `hc kill` 후 다시 띄운다.
+1. 만들 AI는 `.hc/team.json`의 `roles.art.ai`를 따른다(codex=OpenAI, agy=Gemini 이미지 모델). 매번 묻지 않는다.
+2. `up --art`로 띄운다. 사용자가 이번만 다른 AI를 원하면 `up --art codex` 또는 `up --art agy`로 띄운다. 이름은 `<접두사>-art`다. 다른 AI로 떠 있으면 작업이 없을 때 `hc kill` 후 다시 띄운다.
 3. 지시문에 용도, 크기·비율, 스타일, 장 수, 형식, 저장 경로(`담당 파일:`)를 적는다. 경로를 정하지 않으면 `.hc/art/<작업ID>/`(git 제외)에 두고, 쓸 이미지는 PM이 옮긴다.
 4. `wait` 0이면 이미지를 직접 열어 본다. 고칠 점은 새 작업 ID로 지시한다.
