@@ -329,7 +329,7 @@ for (const rel of result.updated) console.log(`  갱신: ${rel}`);
 for (const rel of result.removed) console.log(`  삭제: ${rel}  (템플릿에서 없어짐)`);
 for (const rel of result.skipped) console.log(`  건너뜀: ${rel}  (${update ? '직접 고친 파일이라 유지. 필요하면 템플릿과 비교' : '기존 파일 유지. 템플릿 갱신은 --update'})`);
 console.log(`- ${giNote}`);
-if (checks) for (const group of ['quick', 'full']) console.log(`- 검사(${group}): ${checks[group].map((row) => row.join(' ')).join(' → ')}`);
+if (checks) for (const group of ['quick', 'full']) console.log(`- 검사(${group}): ${checks[group].map((row) => row.join(' ')).join(' → ') || '추가 검사 없음'}`);
 else if (harness && !existsSync(harness)) console.log('- 검사 명령을 찾지 못했습니다. .hc/harness.example.json 을 .hc/harness.json 으로 복사해 적기 전에는 검사 증거 없이 확정됩니다.');
 for (const note of notes) console.log(`- 확인 필요: ${note}`);
 for (const item of result.refused) console.error(`  거부: ${item}`);
