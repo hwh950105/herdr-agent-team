@@ -11,7 +11,8 @@ English or Korean is fine for issues and pull requests. · 이슈와 PR은 영�
 
 - Node 18+ and **no dependencies**. Scripts must work on macOS and Windows.
 - Add or change a test with every behaviour change.
-- `.hc/team.mjs` and `herdr-hq/mods/agent-hq/team.mjs` must stay identical (a test checks this).
+- `.hc/team.mjs` and `.hc/messages.mjs` must stay identical to their copies in `herdr-hq/mods/agent-hq/` (a test checks this).
+- Script output is written in Korean as tr`…` and needs its English text in `.hc/messages.mjs` (a test checks this).
 - Do not widen the default permissions in `.hc/*settings*.json`.
 - Keep `README.md` and `README.ko.md`, and each `docs/*.md` / `docs/*.ko.md` pair, in step.
 - Do not commit secrets, personal paths, reports or screenshots of private projects.

@@ -7,4 +7,4 @@ Use **Security → Report a vulnerability** on the GitHub repository page. Engli
 
 Only the latest `main` is supported. Useful reports include: a way for an agent to run commands or change files that the defaults should block, a way to get past the launcher's permission-file check, or project files that make Agent HQ run a program.
 
-Known limits, which are not vulnerabilities by themselves: allow and deny lists are not a sandbox, Claude team members have no OS sandbox, and bypass mode removes the tool limits. See [permissions](.hc/docs/permissions.md) (Korean).
+Known limits, which are not vulnerabilities by themselves: allow and deny lists are not a sandbox, Claude team members have no OS sandbox, and bypass mode removes the tool limits. See [permissions](.hc/docs/permissions.md).

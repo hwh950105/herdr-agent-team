@@ -12,7 +12,7 @@ function fixture(state = 'idle') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-task-test-'));
   const dir = path.join(root, '.hc');
   fs.mkdirSync(path.join(dir, 'reports'), { recursive: true });
-  for (const f of ['task.sh', 'task.mjs', 'hc.mjs', 'team.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(dir, f));
+  for (const f of ['task.sh', 'task.mjs', 'hc.mjs', 'messages.mjs', 'team.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(dir, f));
   for (const f of ['scope.mjs', 'prompts.mjs']) fs.writeFileSync(path.join(dir, f), '');
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-task-bin-'));   // 프로젝트 안의 hc는 실행하지 않는다
   fs.writeFileSync(path.join(bin, 'hc'), `#!/bin/bash
@@ -181,4 +181,17 @@ test('제출 미확인인데 상대가 일하는 중이면 기다렸다가 보�
   assert.match(fs.readFileSync(env, 'utf8'), /PENDING=1/);
   f.run(['wait', 'abc', '2'], { MOCK_STATE: 'working', MOCK_TURN: '8', MOCK_REPORT: path.join(f.dir, 'reports/abc.md') });
   assert.doesNotMatch(fs.readFileSync(env, 'utf8'), /PENDING/);
+});
+
+test('영어 팀: 보낸 지시의 마무리 안내와 전송·대기 출력이 영어다', { skip }, () => {
+  const f = fixture(), hangul = /[가-힣]/;
+  fs.writeFileSync(path.join(f.dir, 'team.json'), '{"lang":"en"}');
+  const sent = f.run(['send', 'alias', 'abc'], { MOCK_SEND_OK: 'working' });
+  assert.equal(sent.status, 0, sent.stderr);
+  assert.match(sent.stdout, /^Sent: /m); assert.doesNotMatch(sent.stdout + sent.stderr, hangul);
+  const body = fs.readFileSync(path.join(f.dir, 'tasks/abc.md'), 'utf8').replace('담당 파일: 없음', '');
+  assert.match(body, /\[Required finish[\s\S]*\[hc-report\] id=abc status=done\|failed\|blocked[\s\S]*'## Summary'/); assert.doesNotMatch(body, hangul);
+  fs.writeFileSync(path.join(f.dir, 'reports/abc.md'), '[hc-report] id=abc status=done\n');
+  const got = f.run(['wait', 'abc', '0'], { MOCK_TURN: '8' });
+  assert.equal(got.status, 0, got.stderr); assert.match(got.stdout, /^Report received: /m); assert.doesNotMatch(got.stdout + got.stderr, hangul);
 });

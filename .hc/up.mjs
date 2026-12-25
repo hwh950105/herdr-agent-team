@@ -23,13 +23,16 @@ process.env.PATH = (process.env.PATH ?? '').split(delimiter).filter((d) => isAbs
 // 몰래 넓힌 허용 목록이나 hook이 샌드박스 밖에서 실행되는 것을 막는다. git 저장소가 아니거나 첫 커밋 전이면 검사하지 않는다.
 // 이 검사를 통과하기 전에는 다른 .hc 스크립트를 불러오지 않는다(아래의 동적 import).
 const GUARDED = ['AGENTS.md', 'claude-qa-settings.json', 'claude-dev-settings.json', 'agy-settings.mac.json', 'agy-settings.win.json', 'harness.json', 'team.json', 'prompts', 'docs',
-  'hc.mjs', 'up.mjs', 'task.mjs', 'harness.mjs', 'scope.mjs', 'team.mjs', 'prompts.mjs', 'doctor.mjs', 'up.sh', 'up.ps1', 'task.sh', 'task.ps1']
+  'hc.mjs', 'messages.mjs', 'up.mjs', 'task.mjs', 'harness.mjs', 'scope.mjs', 'team.mjs', 'prompts.mjs', 'doctor.mjs', 'up.sh', 'up.ps1', 'task.sh', 'task.ps1']
   .map((f) => `.hc/${f}`).concat('AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md', '.mcp.json', '.codex',
     ...['CLAUDE.md', 'settings.json', 'rules', 'agents', 'skills', 'commands', 'hooks', 'output-styles', 'workflows', 'loop.md', 'scheduled_tasks.json'].map((f) => `.claude/${f}`),
     // .agents 전체는 보지 않는다: 보고서·그림 같은 자료와 agy의 실행 기록도 여기에 쌓인다. AI가 지시·설정으로 읽는 것만 본다.
     ...['.agents', '.agent', '_agents', '_agent', '.gemini'].flatMap((d) => ['AGENTS.md', 'GEMINI.md', 'settings.json', 'config', 'extensions', 'skills', 'skills.json', 'rules', 'rules.json', 'workflows', 'agents', 'commands', 'plugins', 'plugins.json', 'hooks', 'hooks.json', 'mcp_config.json'].map((f) => `${d}/${f}`)),
     // Windows의 npm 설치 CLI(.cmd)는 node 를 이름만으로 불러 작업 폴더의 것을 먼저 실행한다(PATHEXT 순서. .js 는 npm이 뺀다).
     ['com', 'exe', 'bat', 'cmd', 'vbs', 'vbe', 'jse', 'wsf', 'wsh', 'msc', 'py', 'pyw'].map((ext) => `node.${ext}`));
+// 아래 검사를 통과하기 전에는 messages.mjs 도 실행할 수 없어 설정의 글자만 읽어 언어를 고른다.
+const english = (() => { try { return /"lang"\s*:\s*"en"/.test(readFileSync(join(PROJECT, '.hc', 'team.json'), 'utf8')); } catch { return false; } })();
+const say = (ko, en) => (english ? en : ko);
 // Windows는 PATH보다 작업 폴더의 git.exe 를 먼저 실행하므로 프로젝트 폴더에서 부르지 않고 -C 로 지정한다.
 const git = (...args) => spawnSync('git', ['-C', PROJECT, '-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', ...args], { cwd: dirname(process.execPath), env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8', windowsHide: true });
 // settings.local.json 에 있어도 되는 항목. 나머지는 명령을 실행하거나(hooks·statusLine 등) 환경을 바꿀 수 있어 사람이 확인한다.
@@ -40,12 +43,12 @@ function changedGuarded() {
   // HEAD가 없는 브랜치를 가리켜도 1이므로, 커밋이 하나도 없는지까지 본다.
   const all = git('rev-list', '--all', '--max-count=1');
   if (noRepo || (head.status === 1 && all.status === 0 && !all.stdout.trim())) {
-    console.error('참고: 첫 커밋이 없어 권한 파일이 바뀌었는지 확인하지 못했습니다. 템플릿 파일을 커밋하면 다음부터 확인합니다.');
+    console.error(say('참고: 첫 커밋이 없어 권한 파일이 바뀌었는지 확인하지 못했습니다. 템플릿 파일을 커밋하면 다음부터 확인합니다.', 'Note: there is no first commit yet, so changes to permission files could not be checked. Commit the template files to enable the check.'));
     return [];
   }
   // 커밋된 내용의 해시와 파일의 원래 바이트를 직접 비교한다. git diff는 .gitattributes(인코딩·필터·ident)로 바꾼 뒤 비교하므로 고친 파일도 같다고 할 수 있다.
   const tree = git('--no-replace-objects', 'ls-tree', '-r', '-z', 'HEAD', '--', ...GUARDED);
-  if (head.status !== 0 || tree.status !== 0) return ['(git 으로 확인하지 못함)'];
+  if (head.status !== 0 || tree.status !== 0) return [say('(git 으로 확인하지 못함)', '(git could not check)')];
   const committed = new Map(tree.stdout.split('\0').filter(Boolean).map((l) => { const [, mode, id, file] = l.match(/^(\d+) \w+ (\w+)\t([^]*)$/); return [file.normalize('NFC'), { link: mode === '120000', id }]; }));
   const changed = [];
   const visit = (file) => {
@@ -63,13 +66,13 @@ function changedGuarded() {
     if (!same(raw) && (saved.link || !same(Buffer.from(raw.toString('latin1').replaceAll('\r\n', '\n'), 'latin1')))) changed.push(file);
   };
   GUARDED.forEach(visit);
-  changed.push(...[...committed.keys()].map((file) => `${file} (없어짐)`));
+  changed.push(...[...committed.keys()].map((file) => `${file} ${say('(없어짐)', '(missing)')}`));
   // 개인 설정이라 커밋하지 않는 파일. 명령을 실행하는 항목이 있으면 사람이 확인해야 한다.
   const local = join(PROJECT, '.claude', 'settings.local.json');
   if (existsSync(local)) {
     let extra;
-    try { extra = Object.keys(JSON.parse(readFileSync(local, 'utf8').replace(/^\uFEFF/, ''))).filter((k) => !LOCAL_KEYS.includes(k)); } catch { extra = ['해석할 수 없음']; }
-    if (extra.length) changed.push(`.claude/settings.local.json (확인이 필요한 항목: ${extra.join(', ')}. 직접 넣은 것이면 사용자 설정 ~/.claude/settings.json 으로 옮기세요)`);
+    try { extra = Object.keys(JSON.parse(readFileSync(local, 'utf8').replace(/^\uFEFF/, ''))).filter((k) => !LOCAL_KEYS.includes(k)); } catch { extra = [say('해석할 수 없음', 'cannot be parsed')]; }
+    if (extra.length) changed.push(`.claude/settings.local.json ${say(`(확인이 필요한 항목: ${extra.join(', ')}. 직접 넣은 것이면 사용자 설정 ~/.claude/settings.json 으로 옮기세요)`, `(entries to review: ${extra.join(', ')}. If you added them, move them to your user settings ~/.claude/settings.json)`)}`);
   }
   return changed;
 }
@@ -85,10 +88,11 @@ if (argv.length === 1 && argv[0] === '--prefix') {
 const onlyCheck = argv.length === 1 && argv[0] === '--check';
 const changed = changedGuarded().filter((file) => !onlyCheck || file !== '.hc/team.json');
 if (changed.length) {
-  console.error(`경고: 권한 파일이 커밋된 내용과 다릅니다: ${changed.join(', ')}. 누가 왜 바꿨는지 git diff 로 확인하고, 맞으면 커밋한 뒤 다시 실행하세요. 커밋하지 않을 개인 파일이면 프로젝트 밖의 사용자 설정(~/.claude, ~/.gemini 등)으로 옮기세요.`);
+  console.error(say(`경고: 권한 파일이 커밋된 내용과 다릅니다: ${changed.join(', ')}. 누가 왜 바꿨는지 git diff 로 확인하고, 맞으면 커밋한 뒤 다시 실행하세요. 커밋하지 않을 개인 파일이면 프로젝트 밖의 사용자 설정(~/.claude, ~/.gemini 등)으로 옮기세요.`, `Warning: permission files differ from the committed version: ${changed.join(', ')}. Check with git diff who changed them and why. If the change is right, commit it and run this again. Move personal files you will not commit to your user settings outside the project (~/.claude, ~/.gemini, ...).`));
   process.exit(1);
 }
 if (onlyCheck) process.exit(0);
+const { tr } = await import('./messages.mjs');
 const { ROOT, WIN, die, findDialog, hc, requireHerdr, run, statusOf, system32, terminal, warn, which } = await import('./hc.mjs');
 const { AIS, DEFAULT_TEAM, ROLES, loadTeam, roleOf, stateDir } = await import('./team.mjs');
 const { openTaskOf } = await import('./scope.mjs');
@@ -106,7 +110,7 @@ function parseArgs(args) {
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--no-qa') options.qa = false;
     else if (args[i] === '--art' && !options.art) options.art = ROLES.art.ais.includes(args[i + 1]) ? args[++i] : 'default';
-    else die('사용법: up [pm | --prefix | --apply | [--art [codex|agy]] [--no-qa]]');
+    else die(tr`사용법: up [pm | --prefix | --apply | [--art [codex|agy]] [--no-qa]]`);
   }
   return options;
 }
@@ -125,7 +129,7 @@ function readModes() {
   const old = join(ROOT, '.hc', 'local.env');
   for (const [, key] of existsSync(old) ? readFileSync(old, 'utf8').matchAll(/^(CODEX|AGY)_MODE=bypass\r?$/gm) : []) {
     const ai = key.toLowerCase();
-    if (modes[ai] !== 'bypass') warn(`.hc/local.env 의 ${key}_MODE=bypass 는 더 이상 쓰지 않습니다(에이전트가 고칠 수 있는 위치). 샌드박스로 띄웁니다. 우회를 유지하려면 사용자가 직접 ${dir && join(dir, `${ai}-bypass.txt`)} 에 이 프로젝트 경로를 한 줄로 적으세요: ${ROOT}`);
+    if (modes[ai] !== 'bypass') warn(tr`.hc/local.env 의 ${key}_MODE=bypass 는 더 이상 쓰지 않습니다(에이전트가 고칠 수 있는 위치). 샌드박스로 띄웁니다. 우회를 유지하려면 사용자가 직접 ${dir && join(dir, `${ai}-bypass.txt`)} 에 이 프로젝트 경로를 한 줄로 적으세요: ${ROOT}`);
   }
   return modes;
 }
@@ -152,10 +156,10 @@ function agySettings() {
   try {
     const text = readFileSync(mine, 'utf8');
     JSON.parse(text.replace(/^\uFEFF/, ''));
-    if (/command\(\*\)|regex:\.\*\)/.test(text)) problem = '전체 허용 항목(command(*) 등)이 있어';
-  } catch { problem = '읽거나 해석할 수 없어'; }
-  if (problem) { warn(`${mine} 을 ${problem} 쓰지 않습니다. 기본 목록으로 띄웁니다.`); return fallback; }
-  console.error(`참고: agy 허용 목록으로 사용자 설정 ${mine} 를 씁니다.`);
+    if (/command\(\*\)|regex:\.\*\)/.test(text)) problem = tr`전체 허용 항목(command(*) 등)이 있어`;
+  } catch { problem = tr`읽거나 해석할 수 없어`; }
+  if (problem) { warn(tr`${mine} 을 ${problem} 쓰지 않습니다. 기본 목록으로 띄웁니다.`); return fallback; }
+  console.error(tr`참고: agy 허용 목록으로 사용자 설정 ${mine} 를 씁니다.`);
   return mine;
 }
 
@@ -171,7 +175,7 @@ function commandOf({ role, ai, model, effort }) {
     const own = [program, '--setting-sources', 'user,project'];
     if (role === 'pm') return [...own, ...pick];
     return [...own, '--settings', claudeSettings(role), '--append-system-prompt',
-      `너는 이 프로젝트 에이전트 팀의 ${ROLES[role].label}(${role})이다. PM이 아니다. CLAUDE.md 가 불러온 .hc/prompts/pm.md 는 PM용이므로 따르지 말고 .hc/prompts/${ROLES[role].prompt}.md 를 읽고 따른다. [hc-task] 지시가 없으면 스스로 작업을 시작하지 않는다.`, ...pick];
+      tr`너는 이 프로젝트 에이전트 팀의 ${tr(ROLES[role].label)}(${role})이다. PM이 아니다. CLAUDE.md 가 불러온 .hc/prompts/pm.md 는 PM용이므로 따르지 말고 .hc/prompts/${ROLES[role].prompt}.md 를 읽고 따른다. [hc-task] 지시가 없으면 스스로 작업을 시작하지 않는다.`, ...pick];
   }
   if (ai === 'agy') return [program, '--settings', agySettings(), ...(modes.agy === 'bypass' ? ['--dangerously-skip-permissions'] : []), ...pick];
   const args = modes.codex === 'bypass' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['-s', 'workspace-write', '-a', role === 'pm' ? 'on-request' : 'never', '-c', 'sandbox_workspace_write.network_access=true'];
@@ -195,23 +199,23 @@ const runningAi = ({ argv: a = [] }) => a.slice(0, 4).map((p) => basename(p).rep
 /** 띄울 때의 실행 인자(hc가 기록한 argv)가 지금 설정과 같은지 본다. 다르면 이유, 같으면 null. */
 function launchProblem(data, slot) {
   const args = data.argv ?? [];
-  if (!args.length) return '실행 인자를 읽지 못함';
+  if (!args.length) return tr`실행 인자를 읽지 못함`;
   const valueOf = (flag) => { const i = args.indexOf(flag); return i < 0 ? null : args[i + 1] ?? null; };
   const model = valueOf('--model');
-  if (model !== slot.model) return `모델이 .hc/team.json 과 다름: 실행 ${model ?? 'CLI 기본값'}, 설정 ${slot.model ?? 'CLI 기본값'}`;
+  if (model !== slot.model) return tr`모델이 .hc/team.json 과 다름: 실행 ${model ?? tr`CLI 기본값`}, 설정 ${slot.model ?? tr`CLI 기본값`}`;
   const effort = slot.ai === 'codex' ? args.map((a) => a.match(/^model_reasoning_effort="(.*)"$/)?.[1]).find(Boolean) ?? null : valueOf('--effort');
-  if (effort !== slot.effort) return `생각 깊이가 .hc/team.json 과 다름: 실행 ${effort ?? 'CLI 기본값'}, 설정 ${slot.effort ?? 'CLI 기본값'}`;
+  if (effort !== slot.effort) return tr`생각 깊이가 .hc/team.json 과 다름: 실행 ${effort ?? tr`CLI 기본값`}, 설정 ${slot.effort ?? tr`CLI 기본값`}`;
   if (slot.ai === 'codex') {
     const bypass = args.includes('--dangerously-bypass-approvals-and-sandbox');
-    if (bypass !== (modes.codex === 'bypass')) return `승인된 권한 모드(${modes.codex})와 실행 인자의 우회 여부가 다름`;
-    if (!bypass && !args.includes('workspace-write')) return 'sandbox 설정인데 샌드박스 인자(-s workspace-write)로 떠 있지 않음';
+    if (bypass !== (modes.codex === 'bypass')) return tr`승인된 권한 모드(${modes.codex})와 실행 인자의 우회 여부가 다름`;
+    if (!bypass && !args.includes('workspace-write')) return tr`sandbox 설정인데 샌드박스 인자(-s workspace-write)로 떠 있지 않음`;
   } else if (slot.ai === 'agy') {
-    if (args.includes('--dangerously-skip-permissions') !== (modes.agy === 'bypass')) return `승인된 권한 모드(${modes.agy})와 실행 인자의 우회 여부가 다름`;
-    if (!samePath(valueOf('--settings'), agySettings())) return '지금 쓰는 허용 목록(--settings)과 다른 파일로 떠 있음';
+    if (args.includes('--dangerously-skip-permissions') !== (modes.agy === 'bypass')) return tr`승인된 권한 모드(${modes.agy})와 실행 인자의 우회 여부가 다름`;
+    if (!samePath(valueOf('--settings'), agySettings())) return tr`지금 쓰는 허용 목록(--settings)과 다른 파일로 떠 있음`;
   } else {
-    if (!samePath(valueOf('--settings'), claudeSettings(slot.role)) || !args.includes('--append-system-prompt')) return '이 역할의 권한 파일(--settings)·역할 안내(--append-system-prompt)로 떠 있지 않음';
-    if (valueOf('--setting-sources') !== 'user,project') return '개인 설정(settings.local.json)을 읽는 옛 방식으로 떠 있음';
-    if (args.includes('--dangerously-skip-permissions') || args.includes('--permission-mode')) return '권한 우회·모드 변경 인자로 떠 있음';
+    if (!samePath(valueOf('--settings'), claudeSettings(slot.role)) || !args.includes('--append-system-prompt')) return tr`이 역할의 권한 파일(--settings)·역할 안내(--append-system-prompt)로 떠 있지 않음`;
+    if (valueOf('--setting-sources') !== 'user,project') return tr`개인 설정(settings.local.json)을 읽는 옛 방식으로 떠 있음`;
+    if (args.includes('--dangerously-skip-permissions') || args.includes('--permission-mode')) return tr`권한 우회·모드 변경 인자로 떠 있음`;
   }
   return null;
 }
@@ -225,44 +229,44 @@ function usable(target, slot, reason) {
   const reused = reason === '재사용';
   const no = (message) => { warn(`${target} ${message}`); return false; };
   const data = terminal(target);
-  if (!data) return no(`조회 실패 (${reason})`);
+  if (!data) return no(tr`조회 실패 (${tr(reason)})`);
   const status = statusOf(data), fg = data.foreground ?? {};
   const cwd = fg.cwd ?? (reused ? null : data.cwd);
   const summary = `state=${data.state} cwd=${cwd ?? '-'} app=${data.status?.app ?? '-'} fg=${fg.name ?? '-'} status=${status}`;
-  const look = `${status === '-' ? '신뢰·권한 창일 수 있음. ' : ''}hc read ${target} --lines 60 으로 확인하세요.`;
+  const look = tr`${status === '-' ? tr`신뢰·권한 창일 수 있음. ` : ''}hc read ${target} --lines 60 으로 확인하세요.`;
   // 앱 감지가 늦으면 앞에서 도는 프로그램으로 본다. Windows의 npm 설치 Codex는 node.exe로 보이므로 인자도 본다.
   const program = (fg.name ?? '').replace(/\.(exe|cmd)$/i, '').toLowerCase();
   const matches = data.status?.app ? data.status.app === APPS[slot.ai]
     : slot.ai === 'codex' && (program === 'codex' || /@openai[\\/]codex|[\\/]codex(\.js|\.exe)?(\s|$)/.test((fg.argv ?? []).join(' ')));
-  if (data.state === 'live' && data.status?.app && !matches) return no(`는 ${slot.role} 의 설정(${AIS[slot.ai].label})과 다른 AI입니다 (${reason}; ${summary}). 자기가 띄운 터미널이면 작업이 없을 때 hc kill ${target} 후 다시 실행하세요.`);
-  if (data.state !== 'live' || !samePath(cwd, ROOT) || !matches) return no(`재사용·준비 조건 불일치 (${reason}; ${summary}). ${look}`);
+  if (data.state === 'live' && data.status?.app && !matches) return no(tr`는 ${slot.role} 의 설정(${AIS[slot.ai].label})과 다른 AI입니다 (${tr(reason)}; ${summary}). 자기가 띄운 터미널이면 작업이 없을 때 hc kill ${target} 후 다시 실행하세요.`);
+  if (data.state !== 'live' || !samePath(cwd, ROOT) || !matches) return no(tr`재사용·준비 조건 불일치 (${tr(reason)}; ${summary}). ${look}`);
   const problem = launchProblem(data, slot);
-  if (problem) return no(`실행 인자가 지금 설정과 다릅니다 (${reason}; ${problem}). 자기가 띄운 터미널이면 작업이 없을 때 hc kill ${target} 후 다시 실행하세요.`);
+  if (problem) return no(tr`실행 인자가 지금 설정과 다릅니다 (${tr(reason)}; ${problem}). 자기가 띄운 터미널이면 작업이 없을 때 hc kill ${target} 후 다시 실행하세요.`);
   if (slot.ai === 'codex') {
     // 주입한 주소가 하나 이상 있고 모두 지금 통신 대상과 같아야 한다. 다르면 보고가 엉뚱한 곳으로 간다.
     if (!WIN) for (const [key, value] of [['HC_TERMINAL_ID', data.address], ['HC_TERMINAL_SOCKET', process.env.HC_TERMINAL_SOCKET]]) {
       const start = `shell_environment_policy.set.${key}=`;
       const set = (fg.argv ?? []).filter((a, i, all) => all[i - 1] === '-c' && a.startsWith(start));
-      if (!set.length || set.some((a) => a !== `${start}"${value}"`)) return no(`의 ${key} 주입값 불일치 (${reason}). Codex 보고가 엉뚱한 곳으로 갈 수 있습니다.`);
+      if (!set.length || set.some((a) => a !== `${start}"${value}"`)) return no(tr`의 ${key} 주입값 불일치 (${tr(reason)}). Codex 보고가 엉뚱한 곳으로 갈 수 있습니다.`);
     }
     // 권한 창에서 Full Access가 골라지면 샌드박스 인자와 달리 제한 없이 돈다. 화면 기록의 마지막 선택으로 확인한다.
     // 기록이 --lines 범위 밖으로 밀려나면 찾지 못한다(permissions.md).
     if (modes.codex === 'sandbox') {
       const screen = hc('read', target, '--lines', '3000');
-      if (!screen.ok) return no(`화면 기록을 읽지 못해 Full Access 여부를 확인할 수 없습니다 (${reason}). ${look}`);
+      if (!screen.ok) return no(tr`화면 기록을 읽지 못해 Full Access 여부를 확인할 수 없습니다 (${tr(reason)}). ${look}`);
       const choice = [...screen.text.matchAll(/^\s*•\s+Permission selection requested: (.*\S)\s*$/gm)].at(-1)?.[1];
-      if (choice === 'Full Access') return no(`은(는) Full Access로 바뀌어 있습니다 (${reason}). 샌드박스 인자와 달리 제한 없이 실행됩니다. 작업이 없으면 hc kill ${target} 후 다시 실행하고, 권한 창에서는 Full Access를 고르지 마세요.`);
+      if (choice === 'Full Access') return no(tr`은(는) Full Access로 바뀌어 있습니다 (${tr(reason)}). 샌드박스 인자와 달리 제한 없이 실행됩니다. 작업이 없으면 hc kill ${target} 후 다시 실행하고, 권한 창에서는 Full Access를 고르지 마세요.`);
     }
   }
   if (status === 'working') {
-    if (!reused) return no(`신규 기동 준비 미완료 (${reason}; ${summary}). ${look}`);
-    console.error(`${target} 사용 중 (${reason})`);
+    if (!reused) return no(tr`신규 기동 준비 미완료 (${tr(reason)}; ${summary}). ${look}`);
+    console.error(tr`${target} 사용 중 (${tr(reason)})`);
     return true;
   }
-  if (!['idle', 'done'].includes(status)) return no(`점검 필요 (${reason}; ${summary}). ${look}`);
+  if (!['idle', 'done'].includes(status)) return no(tr`점검 필요 (${tr(reason)}; ${summary}). ${look}`);
   let dialog;
-  try { dialog = findDialog(target); } catch (e) { return no(`${e.message} (${reason})`); }
-  if (dialog) return no(`화면에 '${dialog}' 창이 떠 있습니다 (${reason}). 사용자가 그 터미널에서 직접 고른 뒤 다시 실행하세요.`);
+  try { dialog = findDialog(target); } catch (e) { return no(`${e.message} (${tr(reason)})`); }
+  if (dialog) return no(tr`화면에 '${dialog}' 창이 떠 있습니다 (${tr(reason)}). 사용자가 그 터미널에서 직접 고른 뒤 다시 실행하세요.`);
   return true;
 }
 
@@ -276,40 +280,40 @@ function settle(name) {
     if (!r.ok) return 'wait_failed';
     if (typeof r.json?.reason !== 'string') return 'invalid_wait_result';
     if (!['message', 'timeout'].includes(r.json.reason)) return r.json.reason;
-    try { const dialog = findDialog(name); if (dialog) return `'${dialog}' 창`; } catch { /* 아직 화면이 없음 */ }
+    try { const dialog = findDialog(name); if (dialog) return tr`'${dialog}' 창`; } catch { /* 아직 화면이 없음 */ }
   }
 }
 
 /** 지금 터미널을 PM으로 쓴다. 끝날 때까지 기다린다. */
 function startPm(slot) {
-  if (!process.stdin.isTTY) die('up pm 은 사용자가 Herdr 앱의 터미널에서 직접 실행합니다');
+  if (!process.stdin.isTTY) die(tr`up pm 은 사용자가 Herdr 앱의 터미널에서 직접 실행합니다`);
   process.on('SIGINT', () => {});   // Ctrl+C는 안에서 도는 CLI가 처리한다
   const [program, ...args] = commandOf(slot);
   // npm이 만든 .cmd 는 cmd.exe 를 거쳐야 실행된다.
   const r = /\.(cmd|bat)$/i.test(program) ? spawnSync(system32('cmd.exe'), ['/d', '/c', program, ...args], { cwd: ROOT, stdio: 'inherit' }) : spawnSync(program, args, { cwd: ROOT, stdio: 'inherit' });
-  if (r.error) die(`${program} 를 실행하지 못했습니다: ${r.error.message}`);
+  if (r.error) die(tr`${program} 를 실행하지 못했습니다: ${r.error.message}`);
   return r.status ?? 1;
 }
 
 await run(async () => {
   const options = parseArgs(argv);
   ME = requireHerdr();
-  if (!process.env.HC_TERMINAL_SOCKET) die('HC_TERMINAL_SOCKET 없음: Herdr 앱 실행 환경을 확인하세요');
+  if (!process.env.HC_TERMINAL_SOCKET) die(tr`HC_TERMINAL_SOCKET 없음: Herdr 앱 실행 환경을 확인하세요`);
   const caller = roleOf(terminal(ME)?.name);
-  if (caller && caller !== 'pm') die(`팀원(${caller}) 터미널에서는 팀을 띄우거나 바꾸지 않습니다. PM에게 요청하세요.`);
+  if (caller && caller !== 'pm') die(tr`팀원(${caller}) 터미널에서는 팀을 띄우거나 바꾸지 않습니다. PM에게 요청하세요.`);
   mkdirSync(join(ROOT, '.hc', 'reports'), { recursive: true });
   modes = readModes();
   const slots = slotsOf(options);
   for (const { role, ai, on } of slots) {
     if (options.apply && !on) continue;
-    if (!which(ai)) die(`필요한 명령 없음: ${ai} (${ROLES[role].label}. 다른 AI를 쓰려면 task team set roles.${role}.ai <claude|codex|agy>)`);
-    if (ai === 'claude' && role !== 'pm' && !existsSync(claudeSettings(role))) die(`권한 파일 없음: ${claudeSettings(role)}`);
+    if (!which(ai)) die(tr`필요한 명령 없음: ${ai} (${tr(ROLES[role].label)}. 다른 AI를 쓰려면 task team set roles.${role}.ai <claude|codex|agy>)`);
+    if (ai === 'claude' && role !== 'pm' && !existsSync(claudeSettings(role))) die(tr`권한 파일 없음: ${claudeSettings(role)}`);
   }
   if (options.pm) return startPm(slots[0]);
-  if (!WIN && !which('ego-browser')) warn('ego-browser 없음. 브라우저 QA 전에 설치하세요.');
+  if (!WIN && !which('ego-browser')) warn(tr`ego-browser 없음. 브라우저 QA 전에 설치하세요.`);
 
   const listed = hc('ls');
-  if (!listed.ok || !Array.isArray(listed.json?.terminals)) die(`hc ls 조회 실패: ${listed.err}`);
+  if (!listed.ok || !Array.isArray(listed.json?.terminals)) die(tr`hc ls 조회 실패: ${listed.err}`);
   let { terminals } = listed.json;
   // 이름이 겹치면 '-<내 주소>'(그래도 겹치면 '-2'…)를 붙인다. 붙은 이름도 다음 실행에서 재사용한다.
   const mine = (base) => terminals.filter((t) => t.parent === ME && t.name && (t.name === base || new RegExp(`^${base}-${ME}(-\\d+)?$`).test(t.name)));
@@ -317,7 +321,7 @@ await run(async () => {
     const taken = new Set(terminals.map((t) => t.name));
     let name = base;
     for (let i = 1; taken.has(name); i++) name = `${base}-${ME}${i > 1 ? `-${i}` : ''}`;
-    if (name.length > 32) die(`터미널 이름이 32자를 초과함: ${name}`);
+    if (name.length > 32) die(tr`터미널 이름이 32자를 초과함: ${name}`);
     return name;
   };
   const where = terminal(ME)?.labels?.where;
@@ -330,47 +334,47 @@ await run(async () => {
   };
   let closed = 0, kept = 0;
   if (options.apply) {
-    const found = slots.map((slot) => ({ slot, label: ROLES[slot.role].label, list: mine(`${PREFIX}-${slot.role}`) }));
-    for (const { label, list } of found) if (list.length > 1) die(`${label} 터미널이 여러 개입니다 (${list.map((t) => t.address).join(' ')}). 하나만 남기고 다시 실행하세요.`);
+    const found = slots.map((slot) => ({ slot, label: tr(ROLES[slot.role].label), list: mine(`${PREFIX}-${slot.role}`) }));
+    for (const { label, list } of found) if (list.length > 1) die(tr`${label} 터미널이 여러 개입니다 (${list.map((t) => t.address).join(' ')}). 하나만 남기고 다시 실행하세요.`);
     // 한 명씩 닫고 바로 띄운다. 하나가 실패해도 나머지는 계속한다.
     for (const { slot, label, list } of found) {
       const data = list.length ? terminal(list[0].address) : null;
       if (!data || data.state !== 'live' || (slot.role === 'art' && !slot.on)) continue;   // 아트는 꺼 두어도 PM이 필요할 때 띄운 것일 수 있다
-      const why = !slot.on ? '사용 끔' : runningAi(data) !== slot.ai ? '다른 AI' : launchProblem(data, slot);
+      const why = !slot.on ? tr`사용 끔` : runningAi(data) !== slot.ai ? tr`다른 AI` : launchProblem(data, slot);
       if (!why) continue;
       const task = openTaskOf(data.address), here = samePath(data.foreground?.cwd ?? data.cwd, ROOT);
       let dialog = null;   // 상태가 idle 로 보여도 권한·신뢰 창이 떠 있을 수 있다
-      try { dialog = findDialog(data.address); } catch { dialog = '읽을 수 없는'; }
+      try { dialog = findDialog(data.address); } catch { dialog = tr`읽을 수 없는`; }
       if (!here || task || dialog || !['idle', 'done'].includes(statusOf(data))) {
-        console.log(`${label}: ${!here ? '이 프로젝트 폴더에서 도는 터미널이 아니라' : task ? `작업 ${task} 의 보고 전이라` : statusOf(data) === 'working' ? '작업 중이라' : dialog ? `화면에 '${dialog}' 창이 있어` : '화면에 확인할 창이 있을 수 있어'} 그대로 두었습니다. ${here ? '끝난 뒤 다시 적용하세요.' : ''}`);
+        console.log(tr`${label}: ${!here ? tr`이 프로젝트 폴더에서 도는 터미널이 아니라` : task ? tr`작업 ${task} 의 보고 전이라` : statusOf(data) === 'working' ? tr`작업 중이라` : dialog ? tr`화면에 '${dialog}' 창이 있어` : tr`화면에 확인할 창이 있을 수 있어`} 그대로 두었습니다. ${here ? tr`끝난 뒤 다시 적용하세요.` : ''}`);
         kept++;
         continue;
       }
       const kill = hc('kill', data.address);
-      if (!kill.ok) { lost.push(`${label} 터미널(${data.address})을 닫지 못해 예전 설정으로 남아 있습니다: ${kill.err}`); continue; }
+      if (!kill.ok) { lost.push(tr`${label} 터미널(${data.address})을 닫지 못해 예전 설정으로 남아 있습니다: ${kill.err}`); continue; }
       closed++;
       terminals = terminals.filter((t) => t.address !== data.address);   // 닫은 터미널의 이름을 다시 쓴다
-      if (!slot.on) { console.log(`${label}: 사용을 꺼서 닫았습니다.`); continue; }
+      if (!slot.on) { console.log(tr`${label}: 사용을 꺼서 닫았습니다.`); continue; }
       const r = start(slot);
-      if (r.ok) console.log(`${label}: ${AIS[slot.ai].label} ${slot.model ?? '기본 모델'}(으)로 새로 띄웠습니다.`);
-      else lost.push(`${label}을(를) 닫은 뒤 다시 띄우지 못했습니다: ${r.err}. 적용을 다시 눌러도 열리지 않으니 PM 터미널에서 .hc/up.sh(Windows .hc\\up.ps1)를 실행하세요.`);
+      if (r.ok) console.log(tr`${label}: ${AIS[slot.ai].label} ${slot.model ?? tr`기본 모델`}(으)로 새로 띄웠습니다.`);
+      else lost.push(tr`${label}을(를) 닫은 뒤 다시 띄우지 못했습니다: ${r.err}. 적용을 다시 눌러도 열리지 않으니 PM 터미널에서 .hc/up.sh(Windows .hc\\up.ps1)를 실행하세요.`);
     }
   }
   const missing = options.apply ? [] : slots.filter((slot) => {
     const found = mine(`${PREFIX}-${slot.role}`);
-    if (found.length > 1) die(`${slot.role} 하위 터미널이 여러 개입니다 (${found.map((t) => t.address).join(' ')}). 하나만 남기고 다시 실행하세요.`);
-    if (found.length && !usable(found[0].address, slot, '재사용')) die('기존 터미널에 문제가 있어 아무것도 새로 띄우지 않았습니다.');
+    if (found.length > 1) die(tr`${slot.role} 하위 터미널이 여러 개입니다 (${found.map((t) => t.address).join(' ')}). 하나만 남기고 다시 실행하세요.`);
+    if (found.length && !usable(found[0].address, slot, '재사용')) die(tr`기존 터미널에 문제가 있어 아무것도 새로 띄우지 않았습니다.`);
     return !found.length;
   });
 
   for (const slot of missing) {
     const r = start(slot);
-    if (!r.ok) die(`${slot.role} 기동 실패: ${r.err}. 이번 실행에서 이미 띄운 터미널: ${started.map((s) => s.name).join(' ') || '없음'}`);
+    if (!r.ok) die(tr`${slot.role} 기동 실패: ${r.err}. 이번 실행에서 이미 띄운 터미널: ${started.map((s) => s.name).join(' ') || tr`없음`}`);
   }
   const failed = started.filter(({ name, slot }) => !usable(name, slot, settle(name)));
   if (options.apply) {
     lost.forEach(warn);
-    if (!closed && !kept && !lost.length) console.log('새로 띄울 봇이 없습니다. 봇 안에서 직접 바꾼 모델은 그 봇을 닫고 다시 띄워야 바뀝니다.');
+    if (!closed && !kept && !lost.length) console.log(tr`새로 띄울 봇이 없습니다. 봇 안에서 직접 바꾼 모델은 그 봇을 닫고 다시 띄워야 바뀝니다.`);
     return failed.length || lost.length ? 1 : 0;
   }
   for (const t of hc('ls').json?.terminals ?? []) if (t.parent === ME) console.log(`${t.address} ${t.name} ${t.agent} ${t.status?.state ?? t.status ?? '-'}`);

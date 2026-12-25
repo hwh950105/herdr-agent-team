@@ -10,6 +10,7 @@ import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSy
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tr, useLang } from './messages.mjs';
 
 export class Refuse extends Error { constructor(m, code = 6) { super(m); this.code = code; } }
 
@@ -44,19 +45,19 @@ const isMap = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
 /** 역할별 설정을 검사하고 빠진 값을 채운다. */
 function checkRoles(given) {
-  const bad = (what) => { throw new Refuse(`.hc/team.json 의 roles${what}`, 1); };
-  if (!isMap(given)) bad(' 는 객체여야 합니다');
-  for (const role of Object.keys(given)) if (!Object.hasOwn(ROLES, role)) bad(`에 모르는 역할이 있습니다: ${role} (사용 가능: ${Object.keys(ROLES).join(', ')})`);
+  const bad = (what) => { throw new Refuse(tr`.hc/team.json 의 roles${what}`, 1); };
+  if (!isMap(given)) bad(tr` 는 객체여야 합니다`);
+  for (const role of Object.keys(given)) if (!Object.hasOwn(ROLES, role)) bad(tr`에 모르는 역할이 있습니다: ${role} (사용 가능: ${Object.keys(ROLES).join(', ')})`);
   return Object.fromEntries(Object.entries(ROLES).map(([role, def]) => {
     const own = Object.hasOwn(given, role) ? given[role] : {};
-    if (!isMap(own)) bad(`.${role} 는 객체여야 합니다`);
+    if (!isMap(own)) bad(tr`.${role} 는 객체여야 합니다`);
     const set = { on: def.on, ai: def.ai, model: null, effort: null };
-    for (const key of Object.keys(own)) if (!Object.hasOwn(set, key)) bad(`.${role} 에 모르는 항목이 있습니다: ${key} (사용 가능: ${Object.keys(set).join(', ')})`);
+    for (const key of Object.keys(own)) if (!Object.hasOwn(set, key)) bad(tr`.${role} 에 모르는 항목이 있습니다: ${key} (사용 가능: ${Object.keys(set).join(', ')})`);
     Object.assign(set, own);
-    if (typeof set.on !== 'boolean' || (role === 'pm' && !set.on)) bad(`.${role}.on 은 ${role === 'pm' ? 'true (PM은 끌 수 없음)' : 'true | false'} 여야 합니다`);
-    if (!def.ais.includes(set.ai)) bad(`.${role}.ai 는 ${def.ais.join(' | ')} 여야 합니다: ${JSON.stringify(set.ai)}`);
-    if (set.model !== null && !(typeof set.model === 'string' && MODEL_ID.test(set.model))) bad(`.${role}.model 은 모델 ID 또는 null 이어야 합니다: ${JSON.stringify(set.model)}`);
-    if (set.effort !== null && !AIS[set.ai].efforts.includes(set.effort)) bad(`.${role}.effort 는 ${AIS[set.ai].efforts.join(' | ')} 또는 null 이어야 합니다: ${JSON.stringify(set.effort)}`);
+    if (typeof set.on !== 'boolean' || (role === 'pm' && !set.on)) bad(tr`.${role}.on 은 ${role === 'pm' ? tr`true (PM은 끌 수 없음)` : 'true | false'} 여야 합니다`);
+    if (!def.ais.includes(set.ai)) bad(tr`.${role}.ai 는 ${def.ais.join(' | ')} 여야 합니다: ${JSON.stringify(set.ai)}`);
+    if (set.model !== null && !(typeof set.model === 'string' && MODEL_ID.test(set.model))) bad(tr`.${role}.model 은 모델 ID 또는 null 이어야 합니다: ${JSON.stringify(set.model)}`);
+    if (set.effort !== null && !AIS[set.ai].efforts.includes(set.effort)) bad(tr`.${role}.effort 는 ${AIS[set.ai].efforts.join(' | ')} 또는 null 이어야 합니다: ${JSON.stringify(set.effort)}`);
     return [role, set];
   }));
 }
@@ -79,18 +80,18 @@ export function loadTeam(root) {
   const file = join(root, '.hc', 'team.json');
   if (!existsSync(file)) return null;
   let data;
-  try { data = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { throw new Refuse(`.hc/team.json 을 해석할 수 없습니다: ${e.message}`, 1); }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Refuse('.hc/team.json 은 JSON 객체여야 합니다.', 1);
+  try { data = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { throw new Refuse(tr`.hc/team.json 을 해석할 수 없습니다: ${e.message}`, 1); }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Refuse(tr`.hc/team.json 은 JSON 객체여야 합니다.`, 1);
   return check(data);
 }
 
 function check(data) {
-  if ('agents' in data || 'models' in data) throw new Refuse('.hc/team.json 이 옛 형식입니다(agents·models). 두 항목을 지우고 task team set roles.<역할>.<on|ai|model|effort> 로 다시 정하세요.', 1);
+  if ('agents' in data || 'models' in data) throw new Refuse(tr`.hc/team.json 이 옛 형식입니다(agents·models). 두 항목을 지우고 task team set roles.<역할>.<on|ai|model|effort> 로 다시 정하세요.`, 1);
   const unknown = Object.keys(data).filter((k) => k !== 'roles' && !Object.hasOwn(FIELDS, k));
-  if (unknown.length) throw new Refuse(`.hc/team.json 에 모르는 항목이 있습니다: ${unknown.join(', ')} (사용 가능: ${Object.keys(FIELDS).join(', ')}, roles)`, 1);
+  if (unknown.length) throw new Refuse(tr`.hc/team.json 에 모르는 항목이 있습니다: ${unknown.join(', ')} (사용 가능: ${Object.keys(FIELDS).join(', ')}, roles)`, 1);
   const base = Object.fromEntries(Object.entries(FIELDS).map(([key, [fallback, valid, hint]]) => {
     const value = Object.hasOwn(data, key) ? data[key] : fallback;
-    if (!valid(value)) throw new Refuse(`.hc/team.json 의 ${key} 값이 올바르지 않습니다: ${JSON.stringify(value)} (${hint})`, 1);
+    if (!valid(value)) throw new Refuse(tr`.hc/team.json 의 ${key} 값이 올바르지 않습니다: ${JSON.stringify(value)} (${hint})`, 1);
     return [key, value];
   }));
   return { ...base, roles: checkRoles(Object.hasOwn(data, 'roles') ? data.roles : {}) };
@@ -98,7 +99,7 @@ function check(data) {
 
 /** 한 항목만 바꿔 저장한다. 결과 전체가 올바를 때만 쓰고, 지금 파일이 잘못돼 있으면 덮어쓰지 않는다. */
 export function setTeam(root, key, text) {
-  if (!existsSync(join(root, '.hc'))) throw new Refuse(`.hc 폴더가 없습니다: ${root}`, 1);
+  if (!existsSync(join(root, '.hc'))) throw new Refuse(tr`.hc 폴더가 없습니다: ${root}`, 1);
   const team = loadTeam(root) ?? check({});
   let value = text;
   try { value = JSON.parse(text); } catch { /* 따옴표 없는 문자열(solo 등) */ }
@@ -118,17 +119,17 @@ export function setTeam(root, key, text) {
     // 기본 언어는 적지 않는다: 관제실이 고친 파일을 lang을 모르는 옛 템플릿의 team.mjs도 읽을 수 있어야 한다.
     writeFileSync(tmp, `${JSON.stringify({ ...next, lang: next.lang === 'ko' ? undefined : next.lang }, null, 2)}\n`, { flag: 'wx' });
     renameSync(tmp, file);
-  } catch (e) { rmSync(tmp, { force: true }); throw new Refuse(`.hc/team.json 을 저장하지 못했습니다: ${e.code ?? e.message}`, 1); }
+  } catch (e) { rmSync(tmp, { force: true }); throw new Refuse(tr`.hc/team.json 을 저장하지 못했습니다: ${e.code ?? e.message}`, 1); }
   return next;
 }
 
 /** 기동 스크립트가 붙인 터미널 이름(<접두사>-<역할>, 겹칠 때 붙는 -t52·-t52-2 포함)이나 역할 이름에서 역할을 찾는다. 없으면 null. */
 export const roleOf = (name) => String(name ?? '').match(/(?:^|-)(pm|dev1|dev2|qa|art)(?:-t[0-9][0-9a-z]*(?:-\d+)?)?$/)?.[1] ?? null;
 
-const describeRole = (role, { on, ai, model, effort }) => `${ROLES[role].label} ${on ? [AIS[ai].label, model, effort].filter(Boolean).join(' ') : '꺼짐'}`;
+const describeRole = (role, { on, ai, model, effort }) => `${tr(ROLES[role].label)} ${on ? [AIS[ai].label, model, effort].filter(Boolean).join(' ') : tr`꺼짐`}`;
 export function describeTeam(team) {
-  if (!team) return '없음(.hc/team.json 없음, 위임 제한 없음, 역할은 기본값)';
-  return `답변 언어 ${team.lang} · 방식 ${team.mode} · 동시 위임 ${team.mode === 'solo' ? 0 : team.workers} · 검증 ${team.verification} · 독립 검토 ${team.review ? '필수' : '선택'} · ${Object.entries(team.roles).map((r) => describeRole(...r)).join(' · ')}`;
+  if (!team) return tr`없음(.hc/team.json 없음, 위임 제한 없음, 역할은 기본값)`;
+  return tr`답변 언어 ${team.lang} · 방식 ${team.mode} · 동시 위임 ${team.mode === 'solo' ? 0 : team.workers} · 검증 ${team.verification} · 독립 검토 ${team.review ? tr`필수` : tr`선택`} · ${Object.entries(team.roles).map((r) => describeRole(...r)).join(' · ')}`;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -137,10 +138,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const [, given] = at < 0 ? [] : args.splice(at, 2);
   const [cmd, key, ...rest] = args;
   try {
-    if (at >= 0 && !given) throw new Refuse('--root 에는 폴더를 지정하세요', 1);
+    if (at >= 0 && !given) throw new Refuse(tr`--root 에는 폴더를 지정하세요`, 1);
     const root = given ? resolve(given) : resolve(dirname(fileURLToPath(import.meta.url)), '..');
+    useLang(root);
     const team = cmd === 'set' && key && rest.length === 1 ? setTeam(root, key, rest[0]) : loadTeam(root);
     if (cmd === undefined || (cmd === 'set' && rest.length === 1)) console.log(describeTeam(team));
-    else throw new Refuse('사용법: team.mjs [set <항목> <값>] [--root <폴더>]', 1);
+    else throw new Refuse(tr`사용법: team.mjs [set <항목> <값>] [--root <폴더>]`, 1);
   } catch (e) { console.error(e instanceof Refuse ? e.message : e.stack); process.exitCode = 1; }
 }

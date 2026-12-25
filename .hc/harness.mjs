@@ -7,6 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { system32 } from './hc.mjs';
+import { tr } from './messages.mjs';
 import { Refuse } from './team.mjs';
 
 export { Refuse };
@@ -24,18 +25,18 @@ export function configText(root) {
 /** 실행할 명령 목록. 하나라도 빠지거나 형식이 틀리면 실행 전에 거부한다(일부만 돌고 통과로 남지 않게). */
 export function planOf(root, full) {
   const text = configText(root);
-  if (text === null) throw new Refuse('.hc/harness.json 이 없습니다. .hc/harness.example.json 을 복사해 프로젝트의 검사 명령을 적으세요.', 1);
+  if (text === null) throw new Refuse(tr`.hc/harness.json 이 없습니다. .hc/harness.example.json 을 복사해 프로젝트의 검사 명령을 적으세요.`, 1);
   let config;
-  try { config = JSON.parse(text); } catch (e) { throw new Refuse(`.hc/harness.json 을 해석할 수 없습니다: ${e.message}`, 1); }
+  try { config = JSON.parse(text); } catch (e) { throw new Refuse(tr`.hc/harness.json 을 해석할 수 없습니다: ${e.message}`, 1); }
   const requires = config?.requires ?? [];
-  if (!Array.isArray(requires) || !requires.every((p) => typeof p === 'string' && p)) throw new Refuse('.hc/harness.json 의 requires 는 경로 배열이어야 합니다.', 1);
-  for (const p of requires) if (!fs.existsSync(path.join(root, p))) throw new Refuse(`검사 전에 필요한 경로가 없습니다: ${p}`, 1);
+  if (!Array.isArray(requires) || !requires.every((p) => typeof p === 'string' && p)) throw new Refuse(tr`.hc/harness.json 의 requires 는 경로 배열이어야 합니다.`, 1);
+  for (const p of requires) if (!fs.existsSync(path.join(root, p))) throw new Refuse(tr`검사 전에 필요한 경로가 없습니다: ${p}`, 1);
   return (full ? ['quick', 'full'] : ['quick']).flatMap((group) => {
     const rows = config?.[group];
     if (group === 'full' && Array.isArray(rows) && !rows.length) return [];   // 추가 검사가 없다고 명시한 것
-    if (!Array.isArray(rows) || !rows.length) throw new Refuse(`.hc/harness.json 의 ${group} 에 검사 명령이 없습니다.`, 1);
+    if (!Array.isArray(rows) || !rows.length) throw new Refuse(tr`.hc/harness.json 의 ${group} 에 검사 명령이 없습니다.`, 1);
     return rows.map((row, i) => {
-      if (!Array.isArray(row) || !row.length || !row.every((s) => typeof s === 'string') || !row[0]) throw new Refuse(`.hc/harness.json 의 ${group} ${i + 1}번째 명령은 문자열 배열이어야 합니다.`, 1);
+      if (!Array.isArray(row) || !row.length || !row.every((s) => typeof s === 'string') || !row[0]) throw new Refuse(tr`.hc/harness.json 의 ${group} ${i + 1}번째 명령은 문자열 배열이어야 합니다.`, 1);
       return { group, index: i + 1, row };
     });
   });
@@ -84,7 +85,7 @@ export async function runChecks(root, { id, full, keyOf }) {
         child = start(row, root);
         const timer = setTimeout(() => stop('timeout'), limit);
         const done = (c) => { clearTimeout(timer); resolve(c); };
-        child.on('error', (e) => { console.error(`실행하지 못했습니다: ${row[0]} (${e.code ?? e.message})`); done(127); });
+        child.on('error', (e) => { console.error(tr`실행하지 못했습니다: ${row[0]} (${e.code ?? e.message})`); done(127); });
         child.on('exit', (c) => done(c ?? 1));
       });
       clearTimeout(force);   // 이미 끝난 프로세스의 번호에 다시 신호를 보내지 않는다

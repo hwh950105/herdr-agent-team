@@ -31,7 +31,7 @@ const linkDir = (target, link) => symlinkSync(target, link, process.platform ===
 const block = (name, body = '팀 규칙 .hc/AGENTS.md') => `<!-- herdr-agent-team:${name} start -->\n${body}\n<!-- herdr-agent-team:${name} end -->\n`;
 function makeTemplate(dir, agents = block('agents')) {
   mkdirSync(join(dir, '.hc'), { recursive: true });
-  for (const file of ['doctor.mjs', 'harness.mjs', 'hc.mjs', 'prompts.mjs', 'scope.mjs', 'team.mjs']) copyFileSync(new URL(`./.hc/${file}`, import.meta.url), join(dir, '.hc', file));
+  for (const file of ['doctor.mjs', 'harness.mjs', 'hc.mjs', 'messages.mjs', 'prompts.mjs', 'scope.mjs', 'team.mjs']) copyFileSync(new URL(`./.hc/${file}`, import.meta.url), join(dir, '.hc', file));
   for (const file of ['AGENTS.md', 'CLAUDE.md', '.claude/skills/hc-qa-review/SKILL.md', '.gitignore']) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), file === 'AGENTS.md' ? agents : file === 'CLAUDE.md' ? block('claude') : '템플릿');
@@ -87,7 +87,7 @@ test('신규 AGENTS.md의 5절 승인 기록만 기본값으로 바꾸고 기존
   const row = '| Antigravity 권한 우회 승인 기록 | 2026-12-09 사용자 승인 (`AGY_MODE=bypass`) |';
   const original = `${block('agents').replaceAll('\n', '\r\n')}## 1. 역할\r\n\r\n${row}\r\n\r\n## 5. 프로젝트별 설정\r\n\r\n${row}\r\n`;
   const expected = original.slice(0, original.lastIndexOf(row)) +
-    '| Antigravity 권한 우회 승인 기록 | 없음 |\r\n';
+    '| Antigravity 권한 우회 승인 기록 | none |\r\n';
   const init = makeTemplate(source, original);
 
   const first = runFrom(init, dst);
@@ -345,7 +345,7 @@ import json, os, pty, select, sys, time
 argv, replies = json.loads(sys.argv[1]), json.loads(sys.argv[2])
 pid, fd = pty.fork()
 if pid == 0: os.environ['PATH'] = os.environ.pop('FAKE_PATH'); os.execv(argv[0], argv)
-out, seen, end, code = b'', 0, time.time() + 30, 97
+out, seen, end, code = b'', 0, time.time() + 15, 97
 while time.time() < end:
     if not select.select([fd], [], [], 1)[0]: continue
     try: data = os.read(fd, 65536)
@@ -374,29 +374,31 @@ function answer(t, prepare, replies, { herdr = true, args = [] } = {}) {
 const tty = { skip: (process.platform === 'win32' || spawnSync('python3', ['-c', 'import pty']).status !== 0) && 'python3 의 pty 없음' };
 
 test('터미널에서는 언어·없는 AI·커밋·PM 시작까지 이어서 묻는다', tty, (t) => {
-  const r = answer(t, null, [['Apply?', 'y'], ['Reply language', '2'], ['not installed', ''], ['Create a git repository', ''], ['Start the PM', '']]);
+  const r = answer(t, null, [['Language', '2'], ['Apply?', 'y'], ['not installed', ''], ['Create a git repository', ''], ['Start the PM', '']]);
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, /folder-trust dialog[\s\S]*PM-STARTED .*app/);
   const team = JSON.parse(readFileSync(join(r.dir, '.hc/team.json'), 'utf8'));
   assert.deepEqual([team.lang, team.roles.dev1.ai], ['en', 'claude']);
   assert.equal(r.git('status', '--porcelain'), '');
+  assert.doesNotMatch(r.out.replace('언어', '').replace('한국어', ''), /[가-힣]/);
   assert.equal(r.git('log', '--format=%s'), 'Add herdr-agent-team');
 });
 
 test('사용자의 다른 변경은 커밋하지 않고, 이미 고치던 파일이 섞이면 커밋을 묻지 않는다', tty, (t) => {
   const start = (dir, git) => { git('init', '-q'); writeFileSync(join(dir, 'a.txt'), '1'); writeFileSync(join(dir, 'CLAUDE.md'), '# 내 규칙\n'); git('add', '-A'); git('commit', '-qm', 'first'); };
-  const other = answer(t, (dir, git) => { start(dir, git); writeFileSync(join(dir, 'a.txt'), '2'); git('add', 'a.txt'); }, [['Apply?', 'y'], ['Reply language', ''], ['설치되지 않은 AI', 'n'], ['커밋할까요', '']]);
+  const other = answer(t, (dir, git) => { start(dir, git); writeFileSync(join(dir, 'a.txt'), '2'); git('add', 'a.txt'); }, [['Language', ''], ['적용할까요', 'y'], ['설치되지 않은 AI', 'n'], ['커밋할까요', '']]);
   assert.equal(other.status, 0, other.out);
   assert.equal(other.git('status', '--porcelain'), 'M  a.txt');   // 스테이징한 채 그대로
   assert.match(other.out, /설치 필요\(codex\)/);   // 바꾸지 않으면 PM 시작을 묻지 않는다
-  const mixed = answer(t, (dir, git) => { start(dir, git); writeFileSync(join(dir, 'CLAUDE.md'), '# 고치는 중\n'); }, [['Apply?', 'y'], ['Reply language', ''], ['설치되지 않은 AI', '']], { herdr: false });
+  const mixed = answer(t, (dir, git) => { start(dir, git); writeFileSync(join(dir, 'CLAUDE.md'), '# 고치는 중\n'); git('config', 'core.fsmonitor', `touch '${join(dir, '../fsmonitor-ran')}'; false`); }, [['Language', ''], ['적용할까요', 'y'], ['설치되지 않은 AI', '']], { herdr: false });
   assert.equal(mixed.status, 0, mixed.out);
   assert.match(mixed.out, /커밋은 직접 하세요/);
+  assert.equal(existsSync(join(mixed.dir, '../fsmonitor-ran')), false);   // 저장소 설정에 적힌 프로그램은 실행하지 않는다
   assert.equal(mixed.git('log', '--format=%s'), 'first');
 });
 
 test('커밋이 실패하면 이유와 함께 직접 커밋하라고 알린다', tty, (t) => {
-  const r = answer(t, (dir, git) => { git('init', '-q'); writeFileSync(join(dir, '.git/hooks/pre-commit'), '#!/bin/sh\necho HOOK-NO >&2\nexit 1\n'); chmodSync(join(dir, '.git/hooks/pre-commit'), 0o755); }, [['Apply?', 'y'], ['Reply language', ''], ['설치되지 않은 AI', ''], ['커밋할까요', '']]);
+  const r = answer(t, (dir, git) => { git('init', '-q'); writeFileSync(join(dir, '.git/hooks/pre-commit'), '#!/bin/sh\necho HOOK-NO >&2\nexit 1\n'); chmodSync(join(dir, '.git/hooks/pre-commit'), 0o755); }, [['Language', ''], ['적용할까요', 'y'], ['설치되지 않은 AI', ''], ['커밋할까요', '']]);
   assert.match(r.out, /커밋하지 못했습니다[\s\S]*HOOK-NO[\s\S]*모두 커밋한다/);
   assert.doesNotMatch(r.out, /PM-STARTED/);
 });

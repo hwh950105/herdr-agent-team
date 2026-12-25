@@ -33,7 +33,7 @@ function fixture(t) {
   const bin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-bin-')));
   t.after(() => { for (const d of [root, bin]) fs.rmSync(d, { recursive: true, force: true }); });
   for (const d of ['.hc', '.claude']) fs.mkdirSync(path.join(root, d), { recursive: true });
-  for (const f of ['up.sh', 'up.mjs', 'hc.mjs', 'team.mjs', 'harness.mjs', 'scope.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(root, '.hc', f));
+  for (const f of ['up.sh', 'up.mjs', 'hc.mjs', 'messages.mjs', 'team.mjs', 'harness.mjs', 'scope.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(root, '.hc', f));
   for (const f of ['.hc/claude-qa-settings.json', '.hc/claude-dev-settings.json', '.hc/agy-settings.mac.json']) fs.writeFileSync(path.join(root, f), '{}');
   fs.writeFileSync(path.join(bin, 'hc'), HC, { mode: 0o700 });
   fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\nprintf "%s\\n" codex "$@"\n', { mode: 0o700 });

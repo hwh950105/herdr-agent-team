@@ -1,22 +1,22 @@
-# 브라우저 검증 규칙 
+# Browser check rules
 
-`브라우저: 필요`가 적힌 지시만 브라우저를 쓴다. 도구는 OS마다 다르다.
+Use a browser only for tasks that say `Browser: required` (`브라우저: 필요`). The tool depends on the OS.
 
 | | macOS | Windows |
 |---|---|---|
-| 도구 | ego lite (`ego-browser`) — 사용자가 로그인한 실제 브라우저 | Playwright — 로그인 정보가 없는 깨끗한 브라우저 |
-| 시작 | `ego-browser skill` 출력을 `.hc/qa/<작업ID>/skill.txt`에 저장해 끝까지 읽고(`[ego-browser:skill] end of guide` 줄 확인) 그 사용법을 따른다 | 검증 스크립트를 `.hc/qa/<작업ID>/` 안에 만들어 **`node <스크립트> [인자...]` 단독 명령**으로 실행한다. 환경 변수 대입(`$env:X='...'; node ...`)이나 `;`·`&&` 결합은 허용 규칙에 맞지 않으므로 쓰지 않고, URL 같은 설정은 인자로 넘긴다(예: `node e2e/todo.e2e.mjs http://localhost:3456`). 스크립트도 증거로 남긴다. Claude QA는 권한 설정이 증거 폴더의 스크립트 실행을 막으므로, 스크립트는 풀스택 담당이 만들어 실행하고 QA는 남은 증거로 판정한다 |
-| 공간 | `taskSpace("<작업ID>")` 하나만 만들고 그 안에서만 작업한다. 사용자 탭(`openedBy: "unknown"`)은 건드리지 않는다. 끝나면 `task.finish({ keep: [] })`를 한 번 실행한다 | 스크립트가 띄운 브라우저는 스크립트 끝에서 `browser.close()`로 닫는다 |
-| 중단·재개 | 로그인·2FA·CAPTCHA 등 사용자 조작이 필요하면 `finish()`하지 않고 `await task.handOff()`로 넘긴 뒤 `blocked`로 보고(공간 ID, 현재 URL, 필요한 조치). 나중에 지시문의 `이어받을 공간:`에 그 공간 ID가 오면 새 공간을 만들지 않고 그 공간에서 이어서 한다 | 로그인이 필요하면 지시문의 테스트 계정만 쓴다. 없으면 `blocked` |
+| Tool | ego lite (`ego-browser`): the real browser, signed in as the user | Playwright: a clean browser without any sign-in |
+| Start | Save the output of `ego-browser skill` to `.hc/qa/<taskID>/skill.txt`, read all of it (look for the line `[ego-browser:skill] end of guide`) and follow it | Write the check script inside `.hc/qa/<taskID>/` and run it as **one plain command, `node <script> [args...]`**. Do not set environment variables (`$env:X='...'; node ...`) or join commands with `;` or `&&`, because they do not match the allow rules; pass settings such as the URL as arguments (e.g. `node e2e/todo.e2e.mjs http://localhost:3456`). Keep the script as evidence. Claude QA is not allowed to run scripts in the evidence folder, so a full-stack member writes and runs the script and QA judges from the evidence |
+| Space | Create exactly one `taskSpace("<taskID>")` and work only inside it. Do not touch the user's tabs (`openedBy: "unknown"`). When finished, run `task.finish({ keep: [] })` once | The script closes its own browser with `browser.close()` at the end |
+| Stop and resume | If the user must act (sign-in, 2FA, CAPTCHA), do not call `finish()`. Hand over with `await task.handOff()` and report `blocked` (space ID, current URL, what is needed). If a later task gives that ID in `Resume space:` (`이어받을 공간:`), continue in that space instead of creating a new one | If sign-in is needed, use only the test account in the task. Without one, report `blocked` |
 
-권한:
-- **승인 창:** `node`·`ego-browser` 실행은 승인 창이 뜰 수 있다. 키를 대신 누르지 말고 그 상태와 필요한 조치를 `blocked`로 보고한다.
-- **샌드박스 밖 재실행:** agy 기본 Auto 모드에서는 샌드박스에서 막힌 명령(`ego-browser`·`hc send` 등)이 검토 에이전트 승인으로 샌드박스 밖에서 다시 실행될 수 있다. 그랬다면 보고의 검증 항목에 명령과 횟수를 적는다.
-- **설정 불변:** 허용 목록(`.hc/agy-settings.*.json`, 사용자 설정 폴더의 파일)은 고치지 않는다. 반복 실행 권한은 사용자가 직접 추가한다(`.hc/docs/permissions.md`).
+Permissions:
+- **Approval dialogs:** running `node` or `ego-browser` may open an approval dialog. Do not press keys for the user. Report `blocked` with what you see and what is needed.
+- **Re-runs outside the sandbox:** in agy's default Auto mode, a command blocked by the sandbox (`ego-browser`, `hc send`) may run again outside it after a review agent approves. If that happened, list the commands and how often in the report's checks.
+- **Settings stay as they are:** do not edit the allow lists (`.hc/agy-settings.*.json`, files in the user settings folder). The user adds permissions for repeated runs (`.hc/docs/permissions.md`).
 
-공통:
-- **접속 범위:** `대상 URL:`에 적힌 출처와 경로 범위, 허용된 리다이렉트 출처 안에서만 이동한다. 벗어나면 더 조작하지 않고 `blocked`로 보고한다.
-- **쓰기 금지:** 지시문에 테스트 계정·데이터와 허용 동작이 없으면 결제·삭제·글쓰기·설정 변경·메시지 전송은 하지 않는다. 쿠키·캐시·저장소 삭제, 브라우저 프로필 선택·가져오기도 하지 않는다.
-- **증거:** 재현 절차, 기대 결과와 실제 결과, 스크린샷 경로(macOS는 `skill.txt`, Windows는 검증 스크립트도)를 보고한다. 모든 증거 파일은 `.hc/qa/<작업ID>/`에 **절대 경로**로 저장한다. 이 폴더는 `담당 파일:`에 없어도 쓸 수 있다.
-- **캡처 시점:** 클릭 직후에 찍으면 hover 효과와 CSS 전환(transition) 중간 상태가 찍혀 없는 문제가 보일 수 있다. 캡처 전에 마우스를 조작 대상 밖으로 옮기고 전환 시간보다 길게(예: 300ms) 기다린다.
-- **시각 판단:** 스크린샷은 직접 열어 보고 판단한다. 자기가 구현한 화면을 검증할 때도 같은 기준을 적용한다. 문제를 찾으면 담당 범위 안이면 고친 뒤 다시 검증하고, 범위 밖이면 보고한다.
+For both:
+- **Where you may go:** only the origins, paths and redirect origins allowed in `Target URL:` (`대상 URL:`). If you leave them, stop and report `blocked`.
+- **No writes:** unless the task gives a test account or data and the allowed actions, do not pay, delete, post, change settings or send messages. Do not clear cookies, cache or storage, and do not pick or import browser profiles.
+- **Evidence:** report the steps, expected and actual results, and screenshot paths (plus `skill.txt` on macOS, the check script on Windows). Save all evidence to `.hc/qa/<taskID>/` using **absolute paths**. You may write there even if it is not in `Files:`.
+- **When to capture:** right after a click you may catch hover effects or a CSS transition halfway, which look like problems that do not exist. Move the mouse off the target and wait longer than the transition (e.g. 300ms) first.
+- **Judging:** open the screenshots and look at them yourself. Use the same standard for screens you built. If you find a problem, fix it and check again when it is in your files; otherwise report it.

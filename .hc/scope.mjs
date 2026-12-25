@@ -18,6 +18,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { terminal, which } from './hc.mjs';
+import { field, tr, valueOf, verdictIn } from './messages.mjs';
 import { Refuse, configText, judge, planOf, runChecks } from './harness.mjs';
 import { LEVELS, loadTeam, recordsDir, roleOf, stateDir } from './team.mjs';
 
@@ -46,9 +47,8 @@ const under = (file, dir) => { const d = dir.replace(/\/$/, ''); return file ===
 
 /** '담당 파일:' 줄을 경로 목록으로 바꾼다. 해석이 안 되면 status='unparsed'(검사 미적용). */
 export function parseScope(body, root = ROOT) {
-  const m = body.match(/^[ \t]*담당 파일[ \t]*:[ \t]*(.*)$/m);
-  if (!m) return { status: 'none', entries: [], raw: '' };
-  const raw = m[1].trim();
+  const raw = field(body, '담당 파일');
+  if (raw === null) return { status: 'none', entries: [], raw: '' };
   let text = raw;
   // 뒤가 끝·공백·쉼표인 괄호는 설명이라 지운다. 경로의 일부(app/(auth)/, app/(auth))는 남긴다.
   // 이름에 바로 붙은 영문 괄호(src/a(b))는 이름인지 설명인지 알 수 없어 남겨 두고 아래에서 파일이 있는지 본다.
@@ -115,7 +115,7 @@ function hashStable(a, r) {
   let after;
   for (let i = 0; i < READ_TRIES; i++) {
     const before = fs.statSync(a);
-    if (before.nlink > 1) throw new Refuse(`하드 링크 파일은 소유 경계를 검사할 수 없습니다: ${r}`, 8);
+    if (before.nlink > 1) throw new Refuse(tr`하드 링크 파일은 소유 경계를 검사할 수 없습니다: ${r}`, 8);
     const hash = crypto.createHash('sha1');
     const fd = fs.openSync(a, 'r');
     try {
@@ -164,7 +164,7 @@ export function scan(root = ROOT) {
       const key = r;   // 실제 경로를 보존하고 소유 비교용 정규화와 분리한다.
       if (hasSkippedPrefix(key)) continue;
       const canonical = norm(key);
-      if (seen.has(canonical)) throw new Refuse(`정규화하면 같은 경로가 되는 파일을 검사할 수 없습니다: ${seen.get(canonical)} ↔ ${key}`, 8);
+      if (seen.has(canonical)) throw new Refuse(tr`정규화하면 같은 경로가 되는 파일을 검사할 수 없습니다: ${seen.get(canonical)} ↔ ${key}`, 8);
       seen.set(canonical, key);
       const a = path.join(abs, d.name);
       if (d.isSymbolicLink()) snap[key] = `link:${fs.readlinkSync(a)}`;   // 따라가지 않고 가리키는 곳만 비교한다
@@ -213,7 +213,7 @@ const readJson = (p, valid) => {
       if (isObject(value) && valid(value)) return value;
     }
   } catch { /* 읽거나 해석할 수 없는 기록도 판정 불가다. */ }
-  throw new Refuse(`판정 불가: 기록을 읽을 수 없거나 형식이 올바르지 않습니다: ${p}`, 8);
+  throw new Refuse(tr`판정 불가: 기록을 읽을 수 없거나 형식이 올바르지 않습니다: ${p}`, 8);
 };
 /** 기록 폴더를 처음 만들 때 옛 위치(.hc/tasks)의 기록을 한 번만 옮겨 담는다(원본은 남는다). */
 function ensureState() {
@@ -266,7 +266,7 @@ export function reportStatus(id) {
 /** 검토 보고의 '판정:'. 판정 줄이 없으면 null. */
 function verdictOf(id) {
   if (!reportStatus(id)) return null;
-  return fs.readFileSync(path.join(REPORTS, `${id}.md`), 'utf8').split(/^## 상세/m, 1)[0].match(/^[\s>*#\d.-]*(?:최종\s*)?판정[\s*]*[:：][\s*]*(통과|조건부|불합격)/m)?.[1] ?? null;
+  return verdictIn(fs.readFileSync(path.join(REPORTS, `${id}.md`), 'utf8'));
 }
 /** 검토·검증 보고를 받아들이지 않을 이유. 없으면 null. */
 function verdictProblem(rec) {
@@ -307,22 +307,22 @@ const active = (exceptRoot) => allRecords().filter((r) => !isDone(r.id) && r.roo
 const READ_ONLY = ['검증', '검토', '조사'];
 /** 지시문의 '모드:'·'검증 수준:' 줄. 없으면 구현·프로젝트 설정을 따른다. */
 function directive(body) {
-  const pick = (name) => body.match(new RegExp(`^[ \\t]*${name}[ \\t]*:[ \\t]*([^\\s(]*)`, 'm'))?.[1] ?? null;
-  const mode = pick('모드') ?? '구현', level = pick('검증 수준');
-  if (!['구현', ...READ_ONLY].includes(mode)) throw new Refuse(`모드: 는 구현 | ${READ_ONLY.join(' | ')} 중 하나여야 합니다: ${mode || '(빈 값)'}`, 1);
-  if (level !== null && !LEVELS.includes(level)) throw new Refuse(`검증 수준: 은 ${LEVELS.join(' | ')} 중 하나여야 합니다: ${level || '(빈 값)'}`, 1);
+  const pick = (name) => field(body, name)?.match(/^[^\s(]*/)[0] ?? null;
+  const mode = valueOf(pick('모드') ?? '구현'), level = pick('검증 수준');
+  if (!['구현', ...READ_ONLY].includes(mode)) throw new Refuse(tr`모드: 는 구현 | ${READ_ONLY.map(tr).join(' | ')} 중 하나여야 합니다: ${mode || tr`(빈 값)`}`, 1);
+  if (level !== null && !LEVELS.includes(level)) throw new Refuse(tr`검증 수준: 은 ${LEVELS.join(' | ')} 중 하나여야 합니다: ${level || tr`(빈 값)`}`, 1);
   return { mode, level };
 }
 /** 팀 설정에 따라 새 지시를 보내도 되는지 본다. 보고가 온 작업은 verify 전이어도 자리를 차지하지 않는다. */
 function checkTeam(id, name) {
   const team = loadTeam(ROOT);
   if (!team) return;
-  if (team.mode === 'solo') throw new Refuse('단독 방식(.hc/team.json 의 mode=solo)이라 위임하지 않습니다. 직접 작업은 claim 으로 예약하세요.');
+  if (team.mode === 'solo') throw new Refuse(tr`단독 방식(.hc/team.json 의 mode=solo)이라 위임하지 않습니다. 직접 작업은 claim 으로 예약하세요.`);
   const role = roleOf(name);
-  if (role && !team.roles[role].on && role !== 'art') throw new Refuse(`${role} 는 꺼 둔 역할입니다(.hc/team.json 의 roles). 켜져 있는 다른 담당에게 보내거나 직접 claim 으로 예약하고 하세요.`);
+  if (role && !team.roles[role].on && role !== 'art') throw new Refuse(tr`${role} 는 꺼 둔 역할입니다(.hc/team.json 의 roles). 켜져 있는 다른 담당에게 보내거나 직접 claim 으로 예약하고 하세요.`);
   const busy = allRecords().filter((r) => r.kind === 'task' && r.id !== id && ['working', 'pending'].includes(stateOf(r)));
   if (busy.length >= team.workers) {
-    throw new Refuse(`동시 위임 한도 ${team.workers}개(.hc/team.json 의 workers)에 도달했습니다.${busy.length ? `\n${busy.map((r) => `  ${r.id} (${r.target}, ${stateOf(r)})`).join('\n')}\n끝나기를 기다리거나, 보내지 않은 작업이면 release 하세요.` : ''}`);
+    throw new Refuse(tr`동시 위임 한도 ${team.workers}개(.hc/team.json 의 workers)에 도달했습니다.${busy.length ? tr`\n${busy.map((r) => `  ${r.id} (${r.target}, ${stateOf(r)})`).join('\n')}\n끝나기를 기다리거나, 보내지 않은 작업이면 release 하세요.` : ''}`);
   }
 }
 
@@ -331,35 +331,35 @@ function checkTeam(id, name) {
 function baseline() {
   const git = (...args) => { const r = spawnSync('git', ['-C', ROOT, ...args], { cwd: SAFE_CWD, encoding: 'utf8', windowsHide: true }); return r.status === 0 ? r.stdout.trim() : ''; };
   const head = git('rev-parse', '--verify', 'HEAD');
-  return head && `\n[기준 커밋] ${head} (${git('branch', '--show-current') || '브랜치 없음'}). 지시문의 HEAD·최신 커밋은 이 커밋을 뜻한다. 작업 폴더에는 커밋하지 않은 변경이 있을 수 있다.`;
+  return head && tr`\n[기준 커밋] ${head} (${git('branch', '--show-current') || tr`브랜치 없음`}). 지시문의 HEAD·최신 커밋은 이 커밋을 뜻한다. 작업 폴더에는 커밋하지 않은 변경이 있을 수 있다.`;
 }
 
 function reserve({ id, target, name, body, fixOf, kind }) {
-  if (fs.existsSync(f(id, 'env'))) throw new Refuse(`이미 보낸 작업ID입니다: ${id}`, 1);
+  if (fs.existsSync(f(id, 'env'))) throw new Refuse(tr`이미 보낸 작업ID입니다: ${id}`, 1);
   const scope = parseScope(body);
-  if (scope.status === 'unparsed') throw new Refuse(`담당 파일을 경로로 해석할 수 없어 예약하지 않습니다: ${scope.raw || '(빈 값)'}\n형식: "담당 파일: src/a.js, test/", 고칠 파일이 없으면 "담당 파일: 없음" (괄호 설명은 한 칸 띄어서, 공백이 있는 이름은 이미 있는 파일만, 링크를 거치는 경로는 실제 경로로)`, 8);
-  if (scope.status === 'none') throw new Refuse(`'담당 파일:' 줄이 없어 보내지 않습니다. 고칠 파일을 적으세요: "담당 파일: src/a.js, test/", 없으면 "담당 파일: 없음"`, 8);
+  if (scope.status === 'unparsed') throw new Refuse(tr`담당 파일을 경로로 해석할 수 없어 예약하지 않습니다: ${scope.raw || tr`(빈 값)`}\n형식: "담당 파일: src/a.js, test/", 고칠 파일이 없으면 "담당 파일: 없음" (괄호 설명은 한 칸 띄어서, 공백이 있는 이름은 이미 있는 파일만, 링크를 거치는 경로는 실제 경로로)`, 8);
+  if (scope.status === 'none') throw new Refuse(tr`'담당 파일:' 줄이 없어 보내지 않습니다. 고칠 파일을 적으세요: "담당 파일: src/a.js, test/", 없으면 "담당 파일: 없음"`, 8);
   const { mode, level } = kind === 'claim' ? { mode: '구현', level: null } : directive(body);
-  if (READ_ONLY.includes(mode) && scope.entries.length) throw new Refuse(`모드: ${mode} 는 읽기 전용입니다. '담당 파일: 없음' 으로 보내세요.`);
+  if (READ_ONLY.includes(mode) && scope.entries.length) throw new Refuse(tr`모드: ${tr(mode)} 는 읽기 전용입니다. '담당 파일: 없음' 으로 보내세요.`);
   const existing = load(id);
   if (existing) {
-    if (isDone(id) || reportStatus(id) || existing.target !== target || existing.fixOf !== (fixOf || null) || JSON.stringify(existing.scope) !== JSON.stringify(scope)) throw new Refuse(`이미 예약된 작업ID입니다: ${id}`, 1);
+    if (isDone(id) || reportStatus(id) || existing.target !== target || existing.fixOf !== (fixOf || null) || JSON.stringify(existing.scope) !== JSON.stringify(scope)) throw new Refuse(tr`이미 예약된 작업ID입니다: ${id}`, 1);
   } else if (isDone(id)) {
-    throw new Refuse(`이미 끝난 작업ID입니다: ${id}`, 1);
+    throw new Refuse(tr`이미 끝난 작업ID입니다: ${id}`, 1);
   }
   if (kind !== 'claim') checkTeam(id, name);
   let root = existing?.root ?? id, attempt = existing?.attempt ?? 0;
   if (fixOf && !existing) {
     const old = load(fixOf);
-    if (!old) throw new Refuse(`--fix-of 대상 기록이 없습니다: ${fixOf}`, 1);
-    if (readEndings(fixOf).verified) throw new Refuse(`${fixOf} 는 이미 verified 입니다. 새 문제면 --fix-of 없이 새 작업으로 보내세요.`);
+    if (!old) throw new Refuse(tr`--fix-of 대상 기록이 없습니다: ${fixOf}`, 1);
+    if (readEndings(fixOf).verified) throw new Refuse(tr`${fixOf} 는 이미 verified 입니다. 새 문제면 --fix-of 없이 새 작업으로 보내세요.`);
     const family = allRecords().filter((r) => r.root === old.root);
     const latest = family.reduce((a, b) => a.attempt >= b.attempt ? a : b);
-    if (latest.id !== fixOf) throw new Refuse(`수정은 계열의 마지막 작업 ${latest.id} 에서만 이어갈 수 있습니다.`);
-    if (!['done', 'failed', 'blocked'].includes(reportStatus(fixOf))) throw new Refuse(`${fixOf} 의 최종 보고를 먼저 확인하세요.`);
+    if (latest.id !== fixOf) throw new Refuse(tr`수정은 계열의 마지막 작업 ${latest.id} 에서만 이어갈 수 있습니다.`);
+    if (!['done', 'failed', 'blocked'].includes(reportStatus(fixOf))) throw new Refuse(tr`${fixOf} 의 최종 보고를 먼저 확인하세요.`);
     root = old.root; attempt = old.attempt + 1;
     if (attempt > MAX_FIX) {
-      throw new Refuse(`중단: ${root} 계열의 자동 수정이 이미 ${MAX_FIX}회입니다(${fixOf} 까지). 더 재지시하지 말고 원인과 시도 내역을 사용자에게 보고하세요.`);
+      throw new Refuse(tr`중단: ${root} 계열의 자동 수정이 이미 ${MAX_FIX}회입니다(${fixOf} 까지). 더 재지시하지 말고 원인과 시도 내역을 사용자에게 보고하세요.`);
     }
   }
   const hits = [];
@@ -368,7 +368,7 @@ function reserve({ id, target, name, body, fixOf, kind }) {
     const o = overlaps(scope.entries, r.scope.entries);
     if (o) hits.push(`  ${r.id} (${r.target}, ${stateOf(r)}): ${o}`);
   }
-  if (hits.length) throw new Refuse(`범위 겹침: ${id} 의 담당 파일이 진행 중인 작업과 겹칩니다. 순서를 나누거나 범위를 조정하세요.\n${hits.join('\n')}`);
+  if (hits.length) throw new Refuse(tr`범위 겹침: ${id} 의 담당 파일이 진행 중인 작업과 겹칩니다. 순서를 나누거나 범위를 조정하세요.\n${hits.join('\n')}`);
   if (existing) return { root: existing.root, attempt: existing.attempt, mode };
   writeJson(id, 'scope.json', { id, target, kind: kind || 'task', root, fixOf: fixOf || null, attempt, mode, level, scope, baseline: scan(), startedAt: new Date().toISOString() });
   return { root, attempt, mode };
@@ -377,7 +377,7 @@ function reserve({ id, target, name, body, fixOf, kind }) {
 /** 기준선 이후 변경을 분류한다. */
 export function classify(id) {
   const rec = load(id);
-  if (!rec) throw new Refuse(`예약 기록이 없습니다: ${id} (task send 로 보낸 작업이 아니거나 scope.mjs 가 없던 때의 작업)`, 1);
+  if (!rec) throw new Refuse(tr`예약 기록이 없습니다: ${id} (task send 로 보낸 작업이 아니거나 scope.mjs 가 없던 때의 작업)`, 1);
   const now = scan();
   const keys = new Set([...Object.keys(rec.baseline), ...Object.keys(now)]);
   const others = allRecords().map((r) => {
@@ -388,7 +388,7 @@ export function classify(id) {
   for (const k of [...keys].sort()) {
     const a = hashAt(rec.baseline, k), b = hashAt(now, k);
     if (same(a, b)) continue;
-    const kindOf = a === undefined ? '추가' : b === undefined ? '삭제' : '변경';
+    const kindOf = a === undefined ? tr`추가` : b === undefined ? tr`삭제` : tr`변경`;
     let where;
     if (rec.scope.status === 'applied' && covers(rec.scope.entries, k)) where = 'own';
     else {
@@ -404,25 +404,25 @@ export function classify(id) {
 
 function cmdCheck(id, { quiet, classified } = {}) {
   const { rec, rows } = classified || classify(id);
-  const lines = [`검사: ${id} (${rec.target}) 범위=${rec.scope.status === 'applied' ? rec.scope.entries.map((e) => e.p + (e.dir ? '/' : '')).join(', ') || '(없음)' : '미적용'}`];
+  const lines = [tr`검사: ${id} (${rec.target}) 범위=${rec.scope.status === 'applied' ? rec.scope.entries.map((e) => e.p + (e.dir ? '/' : '')).join(', ') || tr`(없음)` : tr`미적용`}`];
   const ignored = rec.scope.entries.length ? ignoredDirs(ROOT) : [];
   const excluded = rec.scope.entries.filter((entry) => hasSkippedPrefix(entry.p) || ignored.some((dir) => under(entry.p, dir)));
   if (!rows.length && (!excluded.length || excluded.length < rec.scope.entries.length)) {
-    lines.push('  기준선 이후 바뀐 파일 없음');
+    lines.push(tr`  기준선 이후 바뀐 파일 없음`);
   }
   if (excluded.length) {
     const paths = excluded.map((entry) => entry.p + (entry.dir ? '/' : '')).join(', ');
-    lines.push(`참고: 담당 범위 중 ${paths} 는 스냅샷 제외 경로라 검사하지 않았습니다. 보고의 파일 경로를 직접 확인하세요.`);
+    lines.push(tr`참고: 담당 범위 중 ${paths} 는 스냅샷 제외 경로라 검사하지 않았습니다. 보고의 파일 경로를 직접 확인하세요.`);
   }
   for (const r of rows) {
-    const tag = r.where === 'own' ? '범위 안' : r.where === 'unowned' ? '범위 밖 ✗' : `다른 작업 범위(${r.where.slice(6)})`;
+    const tag = r.where === 'own' ? tr`범위 안` : r.where === 'unowned' ? tr`범위 밖 ✗` : tr`다른 작업 범위(${r.where.slice(6)})`;
     lines.push(`  ${r.kind} ${r.file}  — ${tag}`);
   }
   const unowned = rows.filter((r) => r.where === 'unowned').length;
   let code = 0;
-  if (rec.scope.status !== 'applied') { lines.push('판정 불가: 담당 파일을 해석할 수 없어 범위 검사를 할 수 없습니다(직접 diff로 확인).'); code = 8; }
-  else if (unowned) { lines.push(`범위 밖 변경 ${unowned}건: 통합을 멈추고 누가 바꿨는지 확인하세요(공유 폴더라 변경자는 도구로 알 수 없음).`); code = 7; }
-  else lines.push('범위 밖 변경 없음.');
+  if (rec.scope.status !== 'applied') { lines.push(tr`판정 불가: 담당 파일을 해석할 수 없어 범위 검사를 할 수 없습니다(직접 diff로 확인).`); code = 8; }
+  else if (unowned) { lines.push(tr`범위 밖 변경 ${unowned}건: 통합을 멈추고 누가 바꿨는지 확인하세요(공유 폴더라 변경자는 도구로 알 수 없음).`); code = 7; }
+  else lines.push(tr`범위 밖 변경 없음.`);
   const text = lines.join('\n');
   fs.writeFileSync(f(id, 'check.txt'), text + '\n');
   if (!quiet) out(text);
@@ -431,33 +431,33 @@ function cmdCheck(id, { quiet, classified } = {}) {
 
 async function cmdTest(id, full) {
   const rec = id === null ? null : load(id);
-  if (id !== null && !rec) throw new Refuse(`예약 기록이 없습니다: ${id}`, 1);
+  if (id !== null && !rec) throw new Refuse(tr`예약 기록이 없습니다: ${id}`, 1);
   planOf(ROOT, full);   // 설정 오류는 파일을 읽기 전에 알린다
   const seen = [];
   const { status } = await runChecks(ROOT, { id, full, keyOf: () => { seen.push(sourceOf(scan())); return sourceKey(rec, seen.at(-1)); } });
   const [before, after] = seen;
   const result = judge(ROOT, id, sourceKey(rec, after)).status;
-  out(`검사 결과: ${id ?? '통합'} ${result}`);
+  out(tr`검사 결과: ${id ?? tr`통합`} ${result}`);
   if (result === 'NOT_VERIFIED') {
     const moved = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => !same(hashAt(before, k), hashAt(after, k)));
-    err(`검사 도중 소스가 바뀌었거나 기록이 온전하지 않아 통과로 보지 않습니다.${moved.length ? ` 바뀐 파일: ${moved.slice(0, 5).join(', ')}${moved.length > 5 ? ` 외 ${moved.length - 5}개` : ''}` : ''}`);
+    err(tr`검사 도중 소스가 바뀌었거나 기록이 온전하지 않아 통과로 보지 않습니다.${moved.length ? tr` 바뀐 파일: ${moved.slice(0, 5).join(', ')}${moved.length > 5 ? tr` 외 ${moved.length - 5}개` : ''}` : ''}`);
   }
   return { fail: 1, timeout: 124, cancelled: 130 }[status] ?? (['PASS', 'PARTIAL'].includes(result) ? 0 : 9);
 }
 
 async function cmdVerify(id, note, manual) {
   const rec = load(id);
-  if (!rec) throw new Refuse(`예약 기록이 없습니다: ${id}`, 1);
+  if (!rec) throw new Refuse(tr`예약 기록이 없습니다: ${id}`, 1);
   const st = stateOf(rec);
-  if (st === 'verified' || st === 'released') throw new Refuse(`${id} 는 이미 ${st} 입니다.`);
-  if (rec.kind !== 'claim' && st !== 'done') throw new Refuse(`${id} 의 보고 상태가 ${st} 입니다. done 보고만 verified 로 기록할 수 있습니다.`);
+  if (st === 'verified' || st === 'released') throw new Refuse(tr`${id} 는 이미 ${st} 입니다.`);
+  if (rec.kind !== 'claim' && st !== 'done') throw new Refuse(tr`${id} 의 보고 상태가 ${st} 입니다. done 보고만 verified 로 기록할 수 있습니다.`);
   const problem = verdictProblem(rec);
-  if (problem) throw new Refuse(`${id} 의 검토 결과가 '${problem}'이라 verified 로 기록하지 않습니다. 보고를 읽고 처리한 뒤 release ${id} <처리 결과> 로 닫으세요.`);
+  if (problem) throw new Refuse(tr`${id} 의 검토 결과가 '${tr(problem)}'이라 verified 로 기록하지 않습니다. 보고를 읽고 처리한 뒤 release ${id} <처리 결과> 로 닫으세요.`);
   let classified;
   const checkScope = (quiet) => {
     classified = classify(id);
     const code = cmdCheck(id, { classified, quiet });
-    if (code !== 0) throw new Refuse(`범위 검사가 통과하지 않아 verified 로 기록하지 않습니다.`, code);
+    if (code !== 0) throw new Refuse(tr`범위 검사가 통과하지 않아 verified 로 기록하지 않습니다.`, code);
   };
   checkScope();
   let evidence = null;   // harness.json 이 없는 프로젝트는 증거를 요구하지 않는다
@@ -470,17 +470,17 @@ async function cmdVerify(id, note, manual) {
       return evidence.status === 'PASS' || (evidence.status === 'PARTIAL' && !full);
     };
     if (!enough()) {
-      if (evidence.status === 'RUNNING') throw new Refuse(`${id} 의 검사가 이미 실행 중입니다. 끝난 뒤 다시 하세요.`, 9);
-      out(`검사 증거가 부족해(${evidence.status}) 검사를 먼저 실행합니다.`);
+      if (evidence.status === 'RUNNING') throw new Refuse(tr`${id} 의 검사가 이미 실행 중입니다. 끝난 뒤 다시 하세요.`, 9);
+      out(tr`검사 증거가 부족해(${evidence.status}) 검사를 먼저 실행합니다.`);
       await cmdTest(id, full);
       checkScope(true);   // 검사 중에 바뀐 파일도 본다
-      if (!enough()) throw new Refuse(`검사를 통과하지 못해 verified 로 기록하지 않습니다(${evidence.status}). 검사로 증명할 수 없는 작업이면 verify ${id} --manual "<확인한 내용>"`, 9);
+      if (!enough()) throw new Refuse(tr`검사를 통과하지 못해 verified 로 기록하지 않습니다(${evidence.status}). 검사로 증명할 수 없는 작업이면 verify ${id} --manual "<확인한 내용>"`, 9);
     }
   }
   const hashes = ownedSnapshot(rec, classified.now);
   writeJson(id, 'verified.json', { at: new Date().toISOString(), note: note || '', scopeChecked: true, ...(evidence && { evidence }), hashes });
   const unstable = Object.keys(hashes).filter((k) => isUnstable(hashes[k]));
-  out(`verified: ${id}${evidence ? ` [${evidence.status}]` : ' [검사 없음: .hc/harness.json 이 없어 증거를 확인하지 않았습니다]'}${unstable.length ? ` (경고: 계속 바뀌던 파일 ${unstable.join(', ')} 은 내용 해시가 없어 status 에서 항상 변경됨으로 표시)` : ''}`);
+  out(`verified: ${id}${evidence ? ` [${evidence.status}]` : tr` [검사 없음: .hc/harness.json 이 없어 증거를 확인하지 않았습니다]`}${unstable.length ? tr` (경고: 계속 바뀌던 파일 ${unstable.join(', ')} 은 내용 해시가 없어 status 에서 항상 변경됨으로 표시)` : ''}`);
   return 0;
 }
 
@@ -493,25 +493,25 @@ function cmdSettle(id) {
   if (!rec || !isReadOnly(rec) || stateOf(rec) !== 'done') return 0;
   const problem = verdictProblem(rec);
   if (problem) {
-    out(`예약 유지: ${id} 의 검토 결과가 '${problem}'입니다. ${problem === '불합격' ? '지적을 고치고 다시 검토받은' : "보고 요약에서 '판정: 통과 | 조건부 | 불합격' 줄을 찾지 못했습니다. 보고를 읽고 판단한"} 뒤 release ${id} <처리 결과> 로 닫으세요.`);
+    out(tr`예약 유지: ${id} 의 검토 결과가 '${tr(problem)}'입니다. ${problem === '불합격' ? tr`지적을 고치고 다시 검토받은` : tr`보고 요약에서 '판정: 통과 | 조건부 | 불합격' 줄을 찾지 못했습니다. 보고를 읽고 판단한`} 뒤 release ${id} <처리 결과> 로 닫으세요.`);
     return 0;
   }
   const classified = classify(id);
   if (cmdCheck(id, { classified, quiet: true }) !== 0) {
-    out(`예약 유지: ${id} 는 읽기 전용인데 그동안 범위 밖 파일이 바뀌었습니다. check ${id} 로 확인하고 release 로 닫으세요.`);
+    out(tr`예약 유지: ${id} 는 읽기 전용인데 그동안 범위 밖 파일이 바뀌었습니다. check ${id} 로 확인하고 release 로 닫으세요.`);
     return 0;
   }
-  writeJson(id, 'released.json', { at: new Date().toISOString(), reason: '읽기 전용 작업 완료(자동)', hashes: ownedSnapshot(rec, classified.now) });
-  out(`예약 닫음: ${id} (읽기 전용, 바뀐 파일 없음)`);
+  writeJson(id, 'released.json', { at: new Date().toISOString(), reason: tr`읽기 전용 작업 완료(자동)`, hashes: ownedSnapshot(rec, classified.now) });
+  out(tr`예약 닫음: ${id} (읽기 전용, 바뀐 파일 없음)`);
   return 0;
 }
 
 function cmdStatus(all) {
   const recs = allRecords().map((r) => ({ r, endings: readEndings(r.id) }));
-  if (!recs.length) { out('예약 기록 없음'); return 0; }
+  if (!recs.length) { out(tr`예약 기록 없음`); return 0; }
   const now = scan();
   const source = configText(ROOT) === null ? null : sourceOf(now);
-  out(`작업ID\t대상\t상태\t판정\t수정\t범위${source ? '\t검사' : ''}`);
+  out(tr`작업ID\t대상\t상태\t판정\t수정\t범위${source ? tr`\t검사` : ''}`);
   const open = recs.filter(({ endings }) => !endings.verified && !endings.released);
   for (const { r, endings } of all ? recs : open) {
     let st = recordState(r, endings);
@@ -519,18 +519,18 @@ function cmdStatus(all) {
       const { hashes } = endings.verified;
       const current = ownedSnapshot(r, now);
       const keys = new Set([...Object.keys(current), ...Object.keys(hashes)]);
-      if ([...keys].some((k) => !same(hashAt(current, k), hashAt(hashes, k)))) st = 'verified*(이후 변경됨)';
+      if ([...keys].some((k) => !same(hashAt(current, k), hashAt(hashes, k)))) st = tr`verified*(이후 변경됨)`;
     }
     const fix = r.attempt ? `${r.attempt}/${MAX_FIX} ←${r.fixOf}` : '-';
-    const sc = r.scope.status === 'applied' ? r.scope.entries.map((e) => e.p + (e.dir ? '/' : '')).join(', ') || '(없음)' : '미적용';
+    const sc = r.scope.status === 'applied' ? r.scope.entries.map((e) => e.p + (e.dir ? '/' : '')).join(', ') || tr`(없음)` : tr`미적용`;
     const ended = endings.verified || endings.released;
     const proof = !source ? '' : `\t${ended ? endings.verified?.evidence?.status ?? '-' : judge(ROOT, r.id, sourceKey(r, source)).status}`;
-    out(`${r.id}\t${r.target}\t${st}\t${verdictOf(r.id) ?? '-'}\t${fix}\t${sc}${proof}`);
+    out(`${r.id}\t${r.target}\t${st}\t${tr(verdictOf(r.id) ?? '-')}\t${fix}\t${sc}${proof}`);
   }
-  if (!all && open.length < recs.length) out(`끝난 작업 ${recs.length - open.length}개는 생략했습니다(전체: status --all).`);
+  if (!all && open.length < recs.length) out(tr`끝난 작업 ${recs.length - open.length}개는 생략했습니다(전체: status --all).`);
   const failed = open.map(({ r }) => [r.id, verdictProblem(r)]).filter(([, problem]) => problem);
-  if (failed.length) out(`주의: 처리하지 않은 검토가 있습니다: ${failed.map(([id, problem]) => `${id}(${problem})`).join(', ')}`);
-  if (source) out(`통합 검사: ${judge(ROOT, null, sourceKey(null, source)).status}`);
+  if (failed.length) out(tr`주의: 처리하지 않은 검토가 있습니다: ${failed.map(([id, problem]) => `${id}(${tr(problem)})`).join(', ')}`);
+  if (source) out(tr`통합 검사: ${judge(ROOT, null, sourceKey(null, source)).status}`);
   return 0;
 }
 
@@ -538,80 +538,80 @@ function cmdStatus(all) {
 function main(argv) {
   const [cmd, ...a] = argv;
   if (cmd && cmd !== 'status' && cmd !== 'test') {
-    if (!validId(a[0])) throw new Refuse('작업ID는 영문·숫자·._- 조합이어야 합니다.', 1);
+    if (!validId(a[0])) throw new Refuse(tr`작업ID는 영문·숫자·._- 조합이어야 합니다.`, 1);
     const fixIndex = a.indexOf('--fix-of');
-    if (fixIndex >= 0 && !validId(a[fixIndex + 1])) throw new Refuse('--fix-of 작업ID가 올바르지 않습니다.', 1);
+    if (fixIndex >= 0 && !validId(a[fixIndex + 1])) throw new Refuse(tr`--fix-of 작업ID가 올바르지 않습니다.`, 1);
   }
   // 작업 기록은 PM만 바꾼다. shortcut: 팀원이 HC_TERMINAL_ID 를 지우고 부르면 알아채지 못한다. 실수와 우회 표기를 막는 용도이고, 확실히 막으려면 OS 샌드박스가 필요하다.
   if (['start', 'claim', 'sent', 'verify', 'release'].includes(cmd) && process.env.HC_TERMINAL_ID && which('hc')) {
     const role = roleOf(terminal(process.env.HC_TERMINAL_ID)?.name);
-    if (role && role !== 'pm') throw new Refuse(`${cmd} 는 PM만 실행합니다(지금 터미널: ${role}). 필요하면 보고에 적어 PM에게 요청하세요.`, 1);
+    if (role && role !== 'pm') throw new Refuse(tr`${cmd} 는 PM만 실행합니다(지금 터미널: ${role}). 필요하면 보고에 적어 PM에게 요청하세요.`, 1);
   }
-  const need = (n, u) => { if (a.length < n) throw new Refuse(`사용법: scope.mjs ${u}`, 1); };
+  const need = (n, u) => { if (a.length < n) throw new Refuse(tr`사용법: scope.mjs ${u}`, 1); };
   switch (cmd) {
     case 'start': {
-      need(3, 'start <작업ID> <대상> <지시문파일> [--fix-of <이전ID>] [--name <터미널 이름>]');
+      need(3, tr`start <작업ID> <대상> <지시문파일> [--fix-of <이전ID>] [--name <터미널 이름>]`);
       const [id, target, file] = a;
-      if (!target) throw new Refuse('작업 대상이 필요합니다.', 1);
+      if (!target) throw new Refuse(tr`작업 대상이 필요합니다.`, 1);
       const i = a.indexOf('--fix-of'); const fixOf = i >= 0 ? a[i + 1] : null;
-      if (i >= 0 && !fixOf) throw new Refuse('--fix-of 뒤에 이전 작업ID가 필요합니다', 1);
+      if (i >= 0 && !fixOf) throw new Refuse(tr`--fix-of 뒤에 이전 작업ID가 필요합니다`, 1);
       const n = a.indexOf('--name'); const name = n >= 0 ? a[n + 1] : null;
       const body = fs.readFileSync(file, 'utf8');
       const { root, attempt, mode } = reserve({ id, target, name, body, fixOf });
-      if (mode === '조사') out(`[원인 조사] 시작 전에 ${path.join(ROOT, '.hc', 'prompts', 'investigator.md')} 를 읽고 따른다. 이 작업에서는 평소 봇 지침보다 우선한다.`);
-      if (READ_ONLY.includes(mode)) out(`[읽기 전용] 이번 작업은 ${mode}이다. 보고와 .hc/qa/${id}/ 증거, 재현용 프로젝트 밖 임시 폴더 말고는 파일을 쓰지 않는다.${mode === '조사' ? '' : " 보고의 '## 요약' 첫 줄에 '판정: 통과 | 조건부 | 불합격' 중 하나를 쓴다."}${baseline()}`);
-      if (fixOf) out(`[수정 재지시] 이전 작업: ${fixOf} (같은 계열 ${root} 의 자동 수정 ${attempt}/${MAX_FIX}회째). 이전 지시: .hc/tasks/${fixOf}.md / 이전 보고: .hc/reports/${fixOf}.md. 이전에 시도한 방법을 반복하지 말고, 마지막 회차에 확신이 없으면 추측 수정 대신 blocked 로 보고한다.`);
+      if (mode === '조사') out(tr`[원인 조사] 시작 전에 ${path.join(ROOT, '.hc', 'prompts', 'investigator.md')} 를 읽고 따른다. 이 작업에서는 평소 봇 지침보다 우선한다.`);
+      if (READ_ONLY.includes(mode)) out(tr`[읽기 전용] 이번 작업은 ${tr(mode)}이다. 보고와 .hc/qa/${id}/ 증거, 재현용 프로젝트 밖 임시 폴더 말고는 파일을 쓰지 않는다.${mode === '조사' ? '' : tr` 보고의 '## 요약' 첫 줄에 '판정: 통과 | 조건부 | 불합격' 중 하나를 쓴다.`}${baseline()}`);
+      if (fixOf) out(tr`[수정 재지시] 이전 작업: ${fixOf} (같은 계열 ${root} 의 자동 수정 ${attempt}/${MAX_FIX}회째). 이전 지시: .hc/tasks/${fixOf}.md / 이전 보고: .hc/reports/${fixOf}.md. 이전에 시도한 방법을 반복하지 말고, 마지막 회차에 확신이 없으면 추측 수정 대신 blocked 로 보고한다.`);
       return 0;
     }
     case 'claim': {
-      need(2, 'claim <작업ID> <경로>...');
+      need(2, tr`claim <작업ID> <경로>...`);
       const [id, ...paths] = a;
-      reserve({ id, target: 'pm', body: `담당 파일: ${paths.join(', ')}`, kind: 'claim' });
-      out(`예약: ${id} (PM 직접 작업) ${paths.join(', ')}`);
+      reserve({ id, target: 'pm', body: tr`담당 파일: ${paths.join(', ')}`, kind: 'claim' });
+      out(tr`예약: ${id} (PM 직접 작업) ${paths.join(', ')}`);
       return 0;
     }
     case 'sent': {
-      need(1, 'sent <작업ID> (task 스크립트 내부용)');
+      need(1, tr`sent <작업ID> (task 스크립트 내부용)`);
       const rec = load(a[0]);
-      if (!rec || !fs.existsSync(f(rec.id, 'env'))) throw new Refuse('전송 기록이 있어야 확정할 수 있습니다.', 1);
+      if (!rec || !fs.existsSync(f(rec.id, 'env'))) throw new Refuse(tr`전송 기록이 있어야 확정할 수 있습니다.`, 1);
       readEndings(rec.id);
       if (rec.fixOf && !isDone(rec.fixOf)) {
         const old = load(rec.fixOf);
-        if (!old) throw new Refuse(`이전 예약 기록이 없습니다: ${rec.fixOf}`, 8);
+        if (!old) throw new Refuse(tr`이전 예약 기록이 없습니다: ${rec.fixOf}`, 8);
         writeJson(rec.fixOf, 'released.json', { at: new Date().toISOString(), reason: `superseded by ${rec.id}`, hashes: ownedSnapshot(old, scan()) });
       }
       return 0;
     }
-    case 'check': need(1, 'check <작업ID>'); return cmdCheck(a[0]);
+    case 'check': need(1, tr`check <작업ID>`); return cmdCheck(a[0]);
     case 'test': {
       const ids = a.filter((x) => x !== '--full');
-      if (ids.length > 1 || (ids.length && (!validId(ids[0]) || ids[0].startsWith('-')))) throw new Refuse('사용법: scope.mjs test [<작업ID>] [--full]', 1);
+      if (ids.length > 1 || (ids.length && (!validId(ids[0]) || ids[0].startsWith('-')))) throw new Refuse(tr`사용법: scope.mjs test [<작업ID>] [--full]`, 1);
       return cmdTest(ids[0] ?? null, a.includes('--full'));
     }
     case 'verify': {
-      need(1, 'verify <작업ID> <확인한 내용> | verify <작업ID> --manual <사유>');
+      need(1, tr`verify <작업ID> <확인한 내용> | verify <작업ID> --manual <사유>`);
       const manual = a[1] === '--manual';
       const note = a.slice(manual ? 2 : 1).join(' ').trim();
-      if (!note) throw new Refuse('직접 확인한 내용을 적어야 합니다: verify <작업ID> "<확인한 내용>"', 1);
+      if (!note) throw new Refuse(tr`직접 확인한 내용을 적어야 합니다: verify <작업ID> "<확인한 내용>"`, 1);
       return cmdVerify(a[0], note, manual);
     }
     case 'release': {
-      need(2, 'release <작업ID> <사유>');
+      need(2, tr`release <작업ID> <사유>`);
       const rec = load(a[0]);
-      if (!rec) throw new Refuse(`예약 기록이 없습니다: ${a[0]}`, 1);
-      if (isDone(rec.id)) throw new Refuse(`${rec.id} 는 이미 끝난 예약입니다.`);
+      if (!rec) throw new Refuse(tr`예약 기록이 없습니다: ${a[0]}`, 1);
+      if (isDone(rec.id)) throw new Refuse(tr`${rec.id} 는 이미 끝난 예약입니다.`);
       writeJson(a[0], 'released.json', { at: new Date().toISOString(), reason: a.slice(1).join(' '), hashes: ownedSnapshot(rec, scan()) });
-      out(`해제: ${a[0]}`);
-      if (!isReadOnly(rec) && reportStatus(rec.id) === 'done') out(`참고: release 는 검증 기록을 남기지 않습니다. 결과를 받아들일 때는 verify <작업ID> 를 쓰세요(검사 실행부터 기록까지 한 번에 합니다).`);
+      out(tr`해제: ${a[0]}`);
+      if (!isReadOnly(rec) && reportStatus(rec.id) === 'done') out(tr`참고: release 는 검증 기록을 남기지 않습니다. 결과를 받아들일 때는 verify <작업ID> 를 쓰세요(검사 실행부터 기록까지 한 번에 합니다).`);
       return 0;
     }
-    case 'settle': need(1, 'settle <작업ID> (task 스크립트 내부용)'); return cmdSettle(a[0]);
+    case 'settle': need(1, tr`settle <작업ID> (task 스크립트 내부용)`); return cmdSettle(a[0]);
     case 'status': return cmdStatus(a.includes('--all'));
-    default: throw new Refuse('사용법: scope.mjs start|claim|test|check|verify|release|status ...', 1);
+    default: throw new Refuse(tr`사용법: scope.mjs start|claim|test|check|verify|release|status ...`, 1);
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { process.exitCode = await main(process.argv.slice(2)); }
-  catch (e) { err(e instanceof Refuse ? e.message : `오류: ${e.stack || e}`); process.exitCode = e instanceof Refuse ? e.code : 1; }
+  catch (e) { err(e instanceof Refuse ? e.message : tr`오류: ${e.stack || e}`); process.exitCode = e instanceof Refuse ? e.code : 1; }
 }

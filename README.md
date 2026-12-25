@@ -10,7 +10,7 @@
 
 *Agent HQ, the optional control room for the Herdr app. Characters move with the real state of each agent. Sample data shown.*
 
-> **Work in progress.** Not a stable release. Agent HQ and agent replies are available in English ([switch the language](docs/setup.md#reply-language)); Korean is the default, and the team rules and command output are **in Korean for now**.
+> **Work in progress.** Not a stable release. Check the permission settings before using it on a real project.
 
 ## What you get
 
@@ -44,8 +44,8 @@ node ~/herdr-agent-team/init.mjs ~/work/my-app
 
 It asks one thing at a time:
 
-1. **Apply?** It lists the changes first. Your files are not overwritten; `AGENTS.md`, `CLAUDE.md` and `.gitignore` only get lines added.
-2. **Reply language:** Korean or English.
+1. **Language:** Korean (default) or English, for agent replies, reports and command output.
+2. **Apply?** It lists the changes first. Your files are not overwritten; `AGENTS.md`, `CLAUDE.md` and `.gitignore` only get lines added.
 3. **Missing AI:** if a role uses an AI you have not installed, it offers one you have.
 4. **Commit:** only the team files. The team does not start while its files have uncommitted changes.
 5. **Start the PM** in this terminal.
@@ -92,11 +92,11 @@ herdr-hq/install.sh --switch                                                    
 powershell -NoProfile -ExecutionPolicy Bypass -File herdr-hq\install.ps1 -Switch  # Windows
 ```
 
-It shows who is working, waiting for approval or done, plus tasks, messages, Git history and usage limits, and lets you change each role's AI and model. `ctrl-shift-l` switches back to another layout. More: [herdr-hq](herdr-hq/README.md) (Korean).
+It shows who is working, waiting for approval or done, plus tasks, messages, Git history and usage limits, and lets you change each role's AI and model. `ctrl-shift-l` switches back to another layout. More: [herdr-hq](herdr-hq/README.md).
 
 ## Learn more
 
-- [Setup](docs/setup.md): full install steps, first-run dialogs, updating, reply language
+- [Setup](docs/setup.md): full install steps, first-run dialogs, updating, language
 - [Reference](docs/reference.md): files, macOS and Windows differences, permissions, what has been tested
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 

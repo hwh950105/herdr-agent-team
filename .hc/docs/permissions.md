@@ -1,46 +1,46 @@
-# AI별 권한 설정 (PM)
+# Permissions per AI (PM)
 
-권한은 역할이 아니라 그 역할을 맡은 AI의 CLI가 정한다. 기본은 모두 샌드박스나 자동 검토이며, 우회는 사용자가 직접 승인한 프로젝트에서만 쓴다. 규칙의 근거가 된 시험 기록은 템플릿 저장소의 `docs/automation-validation.md`에 있다.
+Permissions come from the CLI of the AI that fills a role, not from the role. The default is always a sandbox or automatic review; bypass is used only in projects the user approved. The test records behind these rules are in `docs/automation-validation.md` in the template repository.
 
-## 우회 승인
+## Approving bypass
 
-사용자 설정 폴더(macOS `~/.config/hc-agents/`, Windows `%APPDATA%\hc-agents\`)의 `codex-bypass.txt`·`agy-bypass.txt`에 프로젝트의 절대 경로를 한 줄로 적으면 그 AI를 우회 모드(`--dangerously-bypass-approvals-and-sandbox`, `--dangerously-skip-permissions`)로 띄운다. 프로젝트 안 파일은 에이전트가 고칠 수 있으므로 권한 판단에 쓰지 않는다(옛 `.hc/local.env`는 무시하고 경고한다). 이 파일은 **사용자가 직접** 만든다. 에이전트는 만들거나 고치지 않는다. 승인 날짜는 루트 `AGENTS.md`에 적는다.
+If `codex-bypass.txt` or `agy-bypass.txt` in the user settings folder (macOS `~/.config/hc-agents/`, Windows `%APPDATA%\hc-agents\`) contains the project's absolute path on one line, that AI starts in bypass mode (`--dangerously-bypass-approvals-and-sandbox`, `--dangerously-skip-permissions`). Files inside the project can be edited by agents, so they are never used to decide permissions (the old `.hc/local.env` is ignored with a warning). **The user** creates this file. Agents never create or edit it. Write the approval date in the root `AGENTS.md`.
 
-우회 모드에서는 범위·삭제·push 규칙을 도구가 막지 않으므로 변경을 실제 파일로 확인한다. 이미 떠 있는 터미널은 닫고 다시 띄워야 바뀐다.
+In bypass mode no tool enforces the file, deletion or push rules, so check changes in the real files. Open terminals must be closed and started again to switch.
 
-`up`은 권한·규칙·스크립트 파일(`.hc/`, `.claude/`, `CLAUDE.md` 등)이 커밋된 내용과 원래 바이트까지 같을 때만 띄운다(줄바꿈 CRLF 차이는 허용). 그래서 이 경로의 파일을 Git LFS나 서브모듈로 관리하면 항상 거부하므로 일반 파일로 커밋한다.
+`up` starts only if permission, rule and script files (`.hc/`, `.claude/`, `CLAUDE.md` and so on) match the committed version byte for byte (CRLF line endings are allowed). Files in these paths managed by Git LFS or submodules are always refused, so commit them as normal files.
 
 ## Claude Code
 
-- 팀원 Claude는 `--settings .hc/claude-dev-settings.json`(풀스택) 또는 `.hc/claude-qa-settings.json`(QA)으로 뜬다. 둘 다 오토 모드라 승인 창 대신 자동 검토가 판단하고, 금지 목록(commit·push·삭제·상주 프로세스·권한 파일 수정 등)은 그대로 막는다. QA는 파일 수정 명령과 증거 폴더의 코드 실행도 막는다.
-- 금지 목록은 명령 문자열을 비교하므로 스크립트 안의 동작까지 막지는 못한다. 작업 기록을 바꾸는 명령(`send`·`claim`·`verify`·`release`)과 `up`은 팀원 터미널에서 부르면 스크립트도 거부한다. Claude에는 Codex 같은 OS 샌드박스가 걸려 있지 않다.
-- 팀원과 `up pm`으로 연 PM은 `.claude/settings.local.json`(커밋하지 않는 개인 설정)을 읽지 않는다(`--setting-sources user,project`). 다른 에이전트가 거기에 적은 허용이 번지지 않게 하기 위해서다. 승인 창의 "항상 허용"도 이 파일에 저장되므로 다음 세션에는 적용되지 않는다. 계속 필요한 허용·금지·MCP 승인은 커밋되는 설정이나 사용자 설정 `~/.claude/settings.json`에 둔다.
-- `claude`를 직접 실행한 PM 세션은 이 파일을 그대로 읽고, 위의 기동 전 확인도 거치지 않는다. 되도록 `node .hc/up.mjs pm`으로 연다.
-- QA를 Codex나 Antigravity가 맡으면 이 금지 목록이 없고 읽기 전용은 지침으로만 지켜진다. 검토 뒤 `task check`로 바뀐 파일이 없는지 확인한다.
+- Claude members start with `--settings .hc/claude-dev-settings.json` (full-stack) or `.hc/claude-qa-settings.json` (QA). Both use auto mode, so an automatic review decides instead of a dialog, and the deny list (commit, push, delete, long-lived processes, editing permission files and more) always blocks. QA is also blocked from editing files and from running code in the evidence folder.
+- The deny list compares command text, so it cannot stop what a script does inside. Commands that change task records (`send`, `claim`, `verify`, `release`) and `up` are also refused by the scripts themselves in a member's terminal. Claude has no OS sandbox like Codex.
+- Members, and a PM opened with `up pm`, do not read `.claude/settings.local.json`, the personal settings that are not committed (`--setting-sources user,project`). This keeps permissions another agent wrote there from spreading. "Always allow" in a dialog is saved in that file too, so it does not apply to the next session. Put lasting allow, deny and MCP approvals in committed settings or in your user settings `~/.claude/settings.json`.
+- A PM session started with plain `claude` does read that file and skips the check before starting. Prefer `node .hc/up.mjs pm`.
+- If Codex or Antigravity is QA, this deny list does not apply and read-only is only an instruction. After a review, check with `task check` that no files changed.
 
 ## Codex
 
-- 기본은 샌드박스(`-s workspace-write -a never`, 네트워크 허용, `--no-daemon`). 샌드박스에서는 `.agents/`, `.codex/`, `.git/`이 읽기 전용이다.
-  - macOS: `~/.local/state/herdr-core` 쓰기 허용, `HC_TERMINAL_ID`/`HC_TERMINAL_SOCKET`을 `-c shell_environment_policy.set...`으로 주입한다.
-  - Windows: 샌드박스 Codex는 Herdr named pipe에 접근하지 못해 보고 `hc send`가 실패한다. 메시지는 오지 않지만 `wait`가 보고 파일로 완료를 판정한다. npm 설치 `codex.cmd`는 `up`이 실제 경로를 찾아 넘긴다.
-  - Windows 샌드박스 Codex에서는 `node --test`가 테스트 파일마다 하위 프로세스를 띄우다 `spawn EPERM`으로 실패한다. Codex에게 보내는 검증 명령은 `node --test --test-isolation=none <파일>`로 적는다(Node 22.8+).
-  - Windows Codex의 PowerShell은 실행 정책 때문에 `npm`(`npm.ps1`)이 막힐 수 있다. 지시문의 명령은 `npm.cmd test`처럼 `.cmd`로 적는다.
-  - Windows 샌드박스 Codex에서는 pytest의 `tmp_path`·`--basetemp`가 접근 거부로 실패한다. pytest 검증은 PM이 직접 다시 돌리고, Codex 지시문에는 `tmp_path`가 실패하면 우회하지 말고 결과를 보고하라고 적는다.
-- 샌드박스 Codex가 첫 실행 권한 선택 창에서 Full Access로 바뀌면 사실상 우회 모드다. 인자는 `-s workspace-write`로 남아 있어도 실제 세션 정책은 `danger-full-access`가 된다. `up`은 Codex 화면 기록(최근 3000줄)에서 마지막 `• Permission selection requested:` 값이 정확히 `Full Access`이면 경고하고 멈추고, 화면을 읽지 못해도 멈춘다. 그 줄이 3000줄 밖으로 밀려난 오래된 세션은 찾지 못한다. 이 경고가 나오면 작업을 보내기 전에 그 터미널을 닫고 다시 띄운다. Windows는 전역 `%USERPROFILE%\.codex\config.toml`의 `sandbox_mode`에 선택이 저장될 수 있으니 그 값도 사용자가 확인한다. 실제 정책은 `~/.codex/sessions/.../rollout-*.jsonl`의 마지막 `turn_context`에 있는 `sandbox_policy`로 확인한다.
+- Default: sandbox (`-s workspace-write -a never`, network allowed, `--no-daemon`). In the sandbox `.agents/`, `.codex/` and `.git/` are read-only.
+  - macOS: writing to `~/.local/state/herdr-core` is allowed, and `HC_TERMINAL_ID`/`HC_TERMINAL_SOCKET` are injected with `-c shell_environment_policy.set...`.
+  - Windows: sandboxed Codex cannot reach the Herdr named pipe, so its report with `hc send` fails. No message arrives, but `wait` judges completion by the report file. For an npm-installed `codex.cmd`, `up` finds and passes the real path.
+  - In sandboxed Codex on Windows, `node --test` starts a process per test file and fails with `spawn EPERM`. Write check commands for Codex as `node --test --test-isolation=none <file>` (Node 22.8+).
+  - PowerShell in Codex on Windows may block `npm` (`npm.ps1`) because of the execution policy. Write `npm.cmd test` in tasks.
+  - In sandboxed Codex on Windows, pytest's `tmp_path` and `--basetemp` fail with access denied. The PM runs pytest again, and the task tells Codex to report a `tmp_path` failure instead of working around it.
+- If sandboxed Codex is switched to Full Access in its first-run permission dialog, it is effectively in bypass mode: the arguments still say `-s workspace-write`, but the session policy becomes `danger-full-access`. `up` warns and stops when the last `• Permission selection requested:` in the Codex screen history (last 3000 lines) is exactly `Full Access`, or when it cannot read the screen. It cannot find the line in old sessions where it scrolled past 3000 lines. If you get this warning, close that terminal and start it again before sending work. On Windows the choice may be saved as `sandbox_mode` in the global `%USERPROFILE%\.codex\config.toml`, so the user should check that too. The real policy is `sandbox_policy` in the last `turn_context` of `~/.codex/sessions/.../rollout-*.jsonl`.
 
 ## Antigravity
 
-- 기동 스크립트가 `agy --settings .hc/agy-settings.<mac|win>.json`으로 이 세션에만 허용 목록을 넘긴다. 목록을 바꾸면 agy를 다시 띄워야 적용된다.
-  - macOS 기본: `command(hc send)`만 허용한다.
-  - Windows 기본: `command(regex:hc send .*)`만 허용한다. agy는 PowerShell 래퍼가 아니라 원래 명령에 규칙을 맞추고 정규식은 앞부분을 고정해 비교한다. `command(regex:.*hc send .*)`처럼 앞을 열면 `다른명령; hc send ...`까지 허용되므로 쓰지 않는다. 보고 `hc send`는 샌드박스 안에서 실패한 뒤 `BypassSandbox`로 다시 실행되며, allow 규칙 때문에 사람 승인 창 없이 실행된다.
-  - 두 OS 공통 `ask`: `rm`, `git push|reset|clean`, `npm publish`, `sudo`, `hc kill`, `hc server`(Windows는 `Remove-Item`·`del`·`rmdir` 추가). Auto 모드에서도 사람 승인 창을 띄운다.
-  - Windows의 `ask`는 `command(regex:(?i)(.*[;&|]\s*)?Remove-Item\b.*)`처럼 앞부분을 고정한 정규식으로 쓴다. `command(rm)` 같은 평문 형식은 PowerShell 명령에 맞지 않아 **승인 창 없이 실행되고**, `regex:.*Remove-Item.*`처럼 앞을 열면 그 단어가 든 보고 `hc send`까지 걸린다. 같은 이유로 보고 요약에는 `;`·`|`·`&`와 실행한 명령을 쓰지 않는다.
-  - 정규식은 별칭(`ri`·`erase`)·`cmd /c`·스크립트 안 삭제를 잡지 못한다. 삭제·push·초기화는 지시문 규칙과 결과 확인(`check`·실제 파일)에도 의존한다. 배포 명령은 프로젝트마다 스택에 맞춰 추가한다.
-- **본인 환경에서 넓히기:** 기동 스크립트는 사용자 설정 폴더의 `hc-agents/agy-settings.<mac|win>.json`(macOS `~/.config/hc-agents/`, Windows `%APPDATA%\hc-agents\`)이 있으면 공개 기본값 대신 그 파일을 쓰고, 쓴다는 사실을 화면에 알린다. 이때 기본 `ask` 목록도 적용되지 않으므로(두 OS 공통) 그 파일에 같은 항목을 넣는다. 프로젝트 밖에 두는 이유는 샌드박스 에이전트가 프로젝트 안 파일을 고쳐 권한을 넓힐 수 있기 때문이다. `command(*)`나 `regex:.*` 같은 전체 허용이 있으면 쓰지 않는다. 예: macOS `command(hc send)`, `command(ego-browser)`, `read_file(/Applications/ego lite.app)` / Windows `command(regex:hc send .*)`, `command(regex:node .*)`. 바꾸면 agy를 다시 띄운다. 에이전트에게 이 파일을 만들거나 고치게 하지 않는다.
-- 브라우저/Node 명령은 기본 자동 허용하지 않는다. 승인 창이 나오면 사용자에게 알리고 직접 선택하게 한다. 반복 검증을 위해 필요한 항목은 사용자가 직접 위의 프로젝트 밖 설정 파일에 추가한다. Windows의 `command(regex:node .*)`는 임의 Node 코드 실행을 허용하므로 신뢰할 수 있는 프로젝트·검사한 스크립트에만 선택한다. macOS의 `command(ego-browser)`는 로그인된 실제 브라우저에 접근하며, 앱 읽기 경로도 자기 설치 위치를 확인해 필요한 범위만 추가한다. `command(*)`·권한 우회 옵션·전역 설정 자동 변경은 금지한다.
-- 허용 항목은 명령 이름과 하위 명령까지만 좁혀진다(`command(node <경로>)`처럼 파일 경로로는 안 된다). 허용 규칙은 샌드박스 밖 재시도에도 적용된다.
-- agy는 기본 모드가 Auto다(`--mode` 없이 띄운 세션). Auto는 파일 수정과 샌드박스 안 명령을 묻지 않고 실행하고, 샌드박스 밖이 필요한 명령(`BypassSandbox`)은 allow 규칙에 맞거나 **사람이 아니라 별도 검토 에이전트**가 승인하면 그대로 실행한다. `hc send`(두 OS)와 macOS `ego-browser`는 샌드박스 안에서 막혀 이 경로로 실행된다. 그래서 허용 목록을 유일한 보호 장치로 보지 않고, 꼭 사람이 확인할 명령은 `ask`에 넣는다. 우회 여부는 `~/.gemini/antigravity-cli/log/cli-<시작시각>.log`에서 `BypassSandbox`·`Surfacing tool confirmation`으로 확인한다.
-- `--mode accept-edits`나 `toolPermission: proceed-in-sandbox`는 명령이나 파일 수정마다 승인 창이 떠 무인 작업에 맞지 않는다.
-- `hc send` 허용도 다른 로컬 터미널에 메시지를 보낼 수 있는 권한이다. 지시문의 `from=` 대상만 사용하고 개인 터미널에는 보내지 않는다. 공개 파일에 키를 넣거나 로그인된 브라우저 프로필을 복사하지 않는다.
-- 승인 창의 "always allow (Persist to settings.json)"은 전역 설정에 명령을 글자 그대로 저장한다. 고르지 않는다. 전역 설정(`~/.gemini/antigravity-cli/settings.json`)은 건드리지 않는다.
-- Windows에서 agy에게 명령 실행을 시킬 때는 지시문에 `node <스크립트> [인자]`처럼 **단독 명령**으로 적는다. `$env:X='...'; node ...` 형식은 `node` 규칙에 맞지 않는다. agy 샌드박스는 프로젝트 밖 경로와 `localhost` 접속을 막아, Playwright 검증은 실행할 때마다 사람 승인 창이 뜰 수 있다. 승인 창은 사용자가 직접 처리하고, 창의 명령이 지시문과 같은지 함께 알린다. 반복 실행이 예상되면 사용자가 창의 "이 대화에서만 허용"을 고를 수 있다(Persist는 고르지 않는다).
+- The launch script passes an allow list for this session only: `agy --settings .hc/agy-settings.<mac|win>.json`. Restart agy after changing it.
+  - macOS default: only `command(hc send)` is allowed.
+  - Windows default: only `command(regex:hc send .*)`. agy matches rules against the original command, not the PowerShell wrapper, and anchors regular expressions at the start. Do not open the start as in `command(regex:.*hc send .*)`, which would also allow `other-command; hc send ...`. The report `hc send` fails inside the sandbox and runs again with `BypassSandbox`; the allow rule lets it run without a human approval dialog.
+  - `ask` on both OSes: `rm`, `git push|reset|clean`, `npm publish`, `sudo`, `hc kill`, `hc server` (plus `Remove-Item`, `del`, `rmdir` on Windows). These open a human approval dialog even in Auto mode.
+  - On Windows, write `ask` as a regular expression anchored at the start: `command(regex:(?i)(.*[;&|]\s*)?Remove-Item\b.*)`. Plain forms such as `command(rm)` do not match PowerShell commands and **run without a dialog**, while an open start such as `regex:.*Remove-Item.*` also catches a report `hc send` that contains the word. For the same reason, do not put `;`, `|`, `&` or commands you ran in the report summary.
+  - Regular expressions miss aliases (`ri`, `erase`), `cmd /c` and deletion inside scripts. Deletion, push and reset therefore also depend on the task rules and on checking results (`check`, the real files). Add deploy commands to match each project's stack.
+- **Widening it on your computer:** if `hc-agents/agy-settings.<mac|win>.json` exists in the user settings folder (macOS `~/.config/hc-agents/`, Windows `%APPDATA%\hc-agents\`), the launch script uses it instead of the public default and says so. The default `ask` list does not apply then (on both OSes), so include the same entries. It is outside the project because a sandboxed agent could edit a file inside it to widen its own permissions. A file that allows everything, such as `command(*)` or `regex:.*`, is not used. Examples: macOS `command(hc send)`, `command(ego-browser)`, `read_file(/Applications/ego lite.app)`; Windows `command(regex:hc send .*)`, `command(regex:node .*)`. Restart agy after a change. Never let an agent create or edit this file.
+- Browser and Node commands are not allowed automatically by default. If a dialog appears, tell the user and let them choose. The user adds entries needed for repeated checks to the file outside the project. `command(regex:node .*)` on Windows allows any Node code, so use it only for trusted projects and scripts you have read. `command(ego-browser)` on macOS reaches the real signed-in browser; also add only the app path that matches your installation. `command(*)`, bypass flags and automatic changes to global settings are forbidden.
+- Allow entries can be narrowed only to the command name and subcommand, not to a file path (`command(node <path>)` does not work). They also apply to re-runs outside the sandbox.
+- agy starts in Auto mode (a session without `--mode`). Auto edits files and runs sandboxed commands without asking. A command that needs to leave the sandbox (`BypassSandbox`) runs if it matches an allow rule or if **a separate review agent, not a person,** approves it. `hc send` (both OSes) and `ego-browser` on macOS are blocked inside the sandbox and run this way. So do not treat the allow list as the only protection, and put commands a person must confirm in `ask`. To see whether something bypassed the sandbox, look for `BypassSandbox` and `Surfacing tool confirmation` in `~/.gemini/antigravity-cli/log/cli-<start time>.log`.
+- `--mode accept-edits` and `toolPermission: proceed-in-sandbox` open a dialog for every command or edit, so they do not suit unattended work.
+- Allowing `hc send` also allows messages to other local terminals. Use only the `from=` address in the task and never send to personal terminals. Do not put keys in public files or copy a signed-in browser profile.
+- "always allow (Persist to settings.json)" in a dialog saves the literal command to the global settings. Do not choose it. Leave the global settings (`~/.gemini/antigravity-cli/settings.json`) alone.
+- On Windows, write commands for agy as **one plain command**, `node <script> [args]`. `$env:X='...'; node ...` does not match a `node` rule. agy's sandbox blocks paths outside the project and `localhost`, so a Playwright check may open a human approval dialog on every run. The user answers it; tell them whether the command in the dialog matches the task. For repeated runs the user can choose "allow in this conversation only" (never Persist).

@@ -167,15 +167,15 @@ test('Claude 팀원의 금지 목록은 위험한 명령과 설정을 바꾸는 
   }
 });
 
-test('답변 언어: en만 파일에 남기고, 지시 머리말에 영어로 쓰라는 줄을 붙인다', (t) => {
+test('답변 언어: en만 파일에 남기고, 지시 머리말도 그 언어로 쓴다', (t) => {
   const p = project(t), file = path.join(p.root, '.hc/team.json');
   const set = (key, value) => spawnSync(process.execPath, [fileURLToPath(new URL('./team.mjs', import.meta.url)), 'set', key, value, '--root', p.root], { encoding: 'utf8' });
   assert.equal(set('workers', '1').status, 0);
   assert.equal('lang' in JSON.parse(fs.readFileSync(file, 'utf8')), false, '옛 템플릿이 읽을 수 있게 기본값은 적지 않는다');
-  assert.doesNotMatch(buildPromptHeader(p.root, 'x-dev1'), /\[언어\]/);
+  assert.match(buildPromptHeader(p.root, 'x-dev1'), /\[언어\].*한국어로 쓴다/);
   assert.equal(set('lang', 'en').status, 0);
   assert.equal(loadTeam(p.root).lang, 'en');
-  assert.match(buildPromptHeader(p.root, 'x-dev1'), /\[언어\] Write replies/);
+  assert.match(buildPromptHeader(p.root, 'x-dev1'), /\[Role\] You are Full-stack 1 \(dev1\)[\s\S]*\[Language\] Write replies/);
   assert.notEqual(set('lang', 'fr').status, 0);
   assert.equal(set('lang', 'ko').status, 0);
   assert.equal('lang' in JSON.parse(fs.readFileSync(file, 'utf8')), false);

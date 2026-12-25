@@ -1,57 +1,57 @@
-# 파일 범위 검사와 수정 재지시 (PM)
+# File ranges and fix requests (PM)
 
-`.hc/docs/lead.md` 3절의 요약을 자세히 적은 문서다. `claim`·`test`·`check`·`verify`·`release`·`status`·`--fix-of`를 쓰거나 종료 코드 6·7·8·9가 나왔을 때 읽는다.
+The details behind the summary in section 3 of `.hc/docs/lead.md`. Read it when you use `claim`, `test`, `check`, `verify`, `release`, `status` or `--fix-of`, or when you get exit code 6, 7, 8 or 9.
 
-`담당 파일:`은 한 줄에 쉼표로 구분한 프로젝트 상대 경로로 쓴다. 디렉터리는 끝에 `/`를 붙이고 읽기 전용 작업은 `없음`으로 쓴다(줄을 빠뜨리거나, 비워 두거나, 경로와 함께 쓰면 거부한다). 설명은 경로에서 한 칸 띄운 괄호에만 두고(`src/a(b)`처럼 붙이면 그 이름의 파일이 있을 때만 받는다), `app/[id]/page.tsx`, `app/(auth)/login.tsx` 같은 라우트 이름은 그대로 쓴다. 공백이 있는 이름은 이미 있는 파일만 되고, 쉼표가 있는 이름과 glob은 쓸 수 없으므로 상위 폴더나 파일 목록으로 적는다. `src/ (db.js 제외)`는 제외 조건을 기계 검사하지 못하므로 `src/server.js, test/`처럼 허용 파일을 열거한다. 해석할 수 없으면 보내거나 예약하지 않고 8로 거부한다. 줄 없이 예약된 옛 기록은 `check`가 8로 끝나며 검증 완료로 처리하지 않는다.
+`Files:` is one line of project-relative paths separated by commas. Folders end with `/`; read-only tasks use `none`. A missing or empty line, or `none` together with paths, is refused. Put notes only in parentheses, one space after the path (`src/a(b)` without a space is accepted only if a file with that name exists). Route names such as `app/[id]/page.tsx` and `app/(auth)/login.tsx` are written as they are. Names with spaces must already exist; names with commas and globs cannot be used, so write the parent folder or list the files. Exclusions such as `src/ (except db.js)` cannot be checked by the tool, so list the allowed files: `src/server.js, test/`. If the line cannot be read, nothing is sent or reserved (exit code 8). Old records reserved without the line end with 8 in `check` and are not treated as verified.
 
-| 명령(task.sh 또는 task.ps1 뒤) | 의미 |
+| Command (after task.sh or task.ps1) | Meaning |
 |---|---|
-| `claim <ID> <경로>...` | PM이 직접 수정할 파일 예약 |
-| `status [--all]` | 열린 작업의 예약·보고·판정과 수정 회차, 통합 검사 확인. `--all`은 끝난 작업까지 |
-| `check <ID>` | 기준선 이후 실제 파일 변경 분류 |
-| `test <ID> [--full]` | `.hc/harness.json`의 검사 명령을 실행하고 그 작업의 증거로 기록. 구현자와 QA도 실행할 수 있다 |
-| `test [--full]` | 작업 ID 없이 실행하면 프로젝트 전체에 대한 통합 검사 |
-| `verify <ID> <검증 근거>` | 실파일을 확인한 뒤 verified 기록. 일반 작업은 done 보고 필요. `harness.json`이 있으면 검사 증거를 확인하고, 없거나 낡았으면 검사를 먼저 실행한다 |
-| `verify <ID> --manual <확인한 내용>` | 검사로 증명할 수 없는 작업(문서·이미지·읽기 전용)의 확정. `status`에 `MANUAL`로 남는다. 범위 검사는 그대로 적용 |
-| `release <ID> <사유>` | 중단/재할당 시 예약 해제. 대상이 더 쓰지 않는지 확인하고 실행. 결과를 받아들일 때는 `verify`를 쓴다 |
-| (자동) | 읽기 전용 작업(담당 파일이 `없음`이거나 `.hc/qa/`뿐)은 `wait`가 done 보고를 받고 범위 밖 변경이 없으면 스스로 닫는다. 검증이 아니므로 `released`로 남는다. 변경이 있거나 보고의 판정이 불합격이거나 없으면(검토·검증) 남겨 두고 알린다. 이런 검토는 `verify`도 거부하며, 지적을 처리한 뒤 `release`로 닫는다 |
+| `claim <ID> <path>...` | Reserve files the PM edits directly |
+| `status [--all]` | Reservations, reports, verdicts and fix rounds of open tasks, and the project checks. `--all` includes closed tasks |
+| `check <ID>` | Sort the real file changes since the baseline |
+| `test <ID> [--full]` | Run the commands in `.hc/harness.json` and record them as evidence for that task. Implementers and QA may run it too |
+| `test [--full]` | Without a task ID: checks for the whole project |
+| `verify <ID> <evidence>` | Record as verified after looking at the files. Normal tasks need a done report. With `harness.json`, test evidence is required; if it is missing or stale, the checks run first |
+| `verify <ID> --manual <what you confirmed>` | For work checks cannot prove (documents, images, read-only). `status` shows `MANUAL`. The range check still applies |
+| `release <ID> <reason>` | Free a reservation when stopping or reassigning. Make sure the member is no longer writing. To accept a result, use `verify` |
+| (automatic) | `wait` closes a read-only task (`Files:` is `none` or only `.hc/qa/`) once it has a done report and no out-of-range changes. This is not a verification, so it is recorded as `released`. If files changed, or the verdict is fail or missing (review, verify), it stays open and you are told. `verify` refuses such reviews too; deal with the findings and close it with `release` |
 
-- `send`는 겹침이나 수정 한도 위반, `.hc/team.json`의 단독 방식·동시 위임 한도이면 6으로 거부한다. `check`/`verify`는 미소유 변경이면 7, 범위 해석 불가이면 8이다. `verify`는 검사 증거가 부족하면 9다(아래 검사 증거). 통합을 중단하고 원문/실파일을 확인한다. 통신 종료 코드(`wait` 0/2/3/4, `send` 5)와 OS 차이는 `lead.md` 3절 표를 따른다.
-- 예약·검증 기록(`<ID>.scope.json`·`.verified.json`·`.released.json`)은 에이전트가 꾸며 넣지 못하게 프로젝트 밖 `~/.local/state/hc-agents/scope-<프로젝트>-<해시>/`(Windows `%LOCALAPPDATA%\hc-agents\`)에 둔다. 처음 쓸 때 `.hc/tasks/`의 옛 기록을 옮겨 담는다. 프로젝트 폴더를 옮기면 이어지지 않으니 열린 작업을 먼저 닫는다. 에이전트의 보고 상태는 계속 `done|failed|blocked`이며 verified를 보고에 쓰지 않는다. done/failed/blocked 보고만으로 예약을 자동 해제하지 않는다.
-- 수정은 `send ... --fix-of <직전ID>`로 보내며 새 ID를 쓴다. 최초 작업 이후 이어지는 수정 지시는 **계열 전체 최대 3회**다. 원인 이름으로 세지 않고 같은 작업 계열로 센다. 4회째는 보내지 않고 실패 근거·시도·필요한 결정을 사용자에게 알린다. 보고 누락 `nudge` 최대 2회 및 Windows의 Enter 재시도와는 별개다.
-- 수정 본문에는 이전 ID·보고/원문 경로, 실패한 명령·기대/실제 결과·로그/스크린샷, 이전 시도와 이번 수정 목표, 계약 변경 여부, 담당 범위, 재검증 명령을 넣는다. UI 오류가 백엔드/계약 원인이면 해당 소유자에게 재할당한다. 승인·로그인 등 사용자 조작이 필요한 blocked는 자동 재시도로 해결하지 않는다.
-- 전송 실패·미제출·시간 초과는 작업이 실행되지 않았다는 증거가 아니다. 예약을 바로 해제하거나 같은 지시를 중복 전송하지 말고 화면·상태·기존 파일을 확인한다(macOS `PENDING=1` 복구는 `lead.md` 3절). 지시 후 대기 중인 작업의 범위를 바꾸려면 먼저 멈추고 확인한다.
-- 수정 지시의 부모 예약은 전송 기록이 만들어진 뒤 내부 `sent` 단계에서만 해제한다. 전송 오류가 나면 부모와 pending 자식 예약을 보존한다. 전달 여부를 확인한 뒤 기존 예약과 같은 본문/범위로 재개하거나, 대상이 쓰지 않는 것을 확인하고 사유를 적어 해제한다. 재개는 기준선·수정 회차를 덮어쓰지 않는다. 옛 부모에서 새 분기를 만들거나 다른 범위로 같은 ID를 재사용할 수 없다.
-- 공유 폴더에서는 변경자를 식별하지 못한다. 다른 작업의 허용 범위 안 변경은 정상 병렬 변경 후보이며 타 작업 파일 침범까지 검출하는 보장은 없다. 사용자/pi의 편집도 구분하지 못한다. 자동 되돌리기는 하지 않는다.
-- 병렬 작업을 순서대로 검증할 때 먼저 완료한 작업의 변경도 인정하되, 검증/해제 때 저장한 파일 집합·해시와 현재 내용이 정확히 같아야 한다. 그 이후 변경은 새 활성 예약이나 재검증 없이 면제하지 않는다. verified 이후 담당 디렉터리의 파일 추가·삭제·내용 변경은 `status`에서 별표로 알린다. 이전 검증을 갱신하려면 새 ID로 검사 작업을 예약해 실제 검증한다.
-- 실행 중 서버·watch가 계속 쓰는 파일(DB 파일·로그·빌드 출력·캐시 등. 예: SQLite의 `-wal`/`-shm`)도 프로젝트 파일 변경이다. 테스트 전에 해당 경로를 별도 `claim`하고 내용을 확인한다. 미예약 변경이 발견되면 원인을 확인하고 명시적으로 인수한 뒤 다시 검사한다. 관련 없는 변경을 숨기기 위해 소유 범위를 넓히지 않는다. 검사 중에도 계속 쓰이는 파일은 몇 번 다시 읽은 뒤 `unstable:` 표식으로 기록하고 검사를 계속한다. 표식은 내용 해시가 아니므로 문자열이 같아도 같은 내용으로 보지 않는다. 그래서 항상 변경으로 분류되고(예약 안 했으면 7), 그 파일이 담긴 verified는 `status`에서 항상 별표이며, 검증/해제된 작업의 해시로 면제되지 않는다. 내용을 고정해 검증하려면 쓰는 프로세스를 멈춘 뒤 다시 검사한다.
-- `.git`, `node_modules`, `.venv`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`(이름이 같은 폴더는 어느 깊이든), `.hc/tasks`, `.hc/reports`, `.hc/qa`, `.hc/art`, `.hc/results.jsonl`, `.omx`(Codex 플러그인 상태)는 스냅샷에서 제외된다. `check`·`verify`는 담당 항목이 `.hc/tasks`, `.hc/reports`, `.hc/qa`, `.hc/art`, `.omx` 또는 그 하위에 있으면 경고하며 종료 코드는 그대로다. 이 경로의 변경은 수동 확인해야 한다. 진행 중인 작업이 있을 때 `scope.mjs`의 제외 목록을 바꾸면, 이전 기준선에 들어 있던 그 폴더의 파일이 `check`에서 "삭제"로 보인다(2026-11-26 실제 발생). 실제 파일이 있는지 확인하고 Claude 예약(`claim`)으로 분류한 뒤 진행하며, 제외 목록은 진행 중인 작업이 없을 때 바꾼다. 특히 QA/art 산출물은 보고 경로와 실제 파일을 직접 확인한다. 검사 완료 후 원복된 중간 변경도 탐지하지 못한다. 파일 변경에 따른 verified 표시는 실제 재검증을 대신하지 않는다.
-- git 저장소에서는 git이 무시하는 폴더(`dist/`·`.next/` 등)도 스냅샷에서 뺀다. `.hc/`와 `.claude/` 안, 그리고 폴더가 아니라 파일로 무시되는 것(`.env`, `*.log`)은 계속 감시한다. 커밋되지 않는 무시 규칙(`.git/info/exclude`, `core.excludesFile`과 그 파일)이 기준선 이후 바뀌면 `.git/info/exclude` 변경으로 알린다. 무시 폴더를 담당 파일에 적으면 `check`가 검사하지 않았다고 알린다.
-- symlink/junction은 따라가지 않고 가리키는 곳만 비교한다. 프로젝트 밖 대상의 내용 변경은 알 수 없다. 링크를 거치는 `담당 파일:`은 거부한다.
-- 감시 대상에 하드 링크 또는 대소문자/Unicode 정규화 후 이름이 같은 별개 경로가 있으면 판정 불가(8)로 멈춘다. 디렉터리/파일 읽기 실패나 손상된 기록도 통과시키지 않는다. 내용 해시 검사는 권한·실행 비트 변경이나 검사 직후 외부 편집까지 고정하는 잠금이 아니다.
+- `send` refuses with 6 on overlap, the fix limit, or solo mode and the task limit in `.hc/team.json`. `check`/`verify` return 7 for unowned changes and 8 when the range is unreadable. `verify` returns 9 when evidence is missing (see "Test evidence"). Stop integrating and look at the original task and the files. For `wait` 0/2/3/4, `send` 5 and OS differences see the table in section 3 of `lead.md`.
+- Reservation and verification records (`<ID>.scope.json`, `.verified.json`, `.released.json`) are kept outside the project so that agents cannot fake them: `~/.local/state/hc-agents/scope-<project>-<hash>/` (Windows `%LOCALAPPDATA%\hc-agents\`). Old records in `.hc/tasks/` are copied there on first use. They do not follow when the project folder moves, so close open tasks first. Report states stay `done|failed|blocked`; never write verified in a report. A done, failed or blocked report alone does not free a reservation.
+- Send fixes with `send ... --fix-of <last ID>` under a new ID. After the first task, a chain gets **at most 3 fixes in total**, counted by chain and not by cause. Do not send a fourth: tell the user the evidence, what was tried and what must be decided. This is separate from `nudge` (at most 2) and pressing Enter again on Windows.
+- A fix request contains the previous ID with report and task paths, the failing command, expected and actual results, logs or screenshots, what was tried and the goal now, whether the contract changed, the files, and the commands to check again. If a UI error comes from the back end or the contract, give it to that owner. A blocked task that needs the user (approval, sign-in) is not solved by retrying.
+- A failed send, an unconfirmed submission or a timeout is not evidence that the task did not run. Do not release it or send the same text again right away; check the screen, state and files (`PENDING=1`: section 3 of `lead.md`). To change the range of a task that was sent, stop it first.
+- The parent reservation of a fix is freed only in the internal `sent` step, after the send record exists. On a send error, both the parent and the pending child are kept. Find out whether it arrived, then resume with the same text and range, or make sure the target is not writing and release it with a reason. Resuming does not overwrite the baseline or the fix round. You cannot start a new branch from an old parent or reuse an ID with a different range.
+- In a shared folder the tool cannot tell who made a change. Changes inside another task's range count as normal parallel work, so one task writing into another's files is not guaranteed to be caught. Edits by the user or other tools look the same. Nothing is reverted automatically.
+- When parallel tasks are verified one after another, changes of tasks closed earlier are accepted only if the set of files and hashes saved at verify or release still matches exactly. Later changes are not excused without a new reservation or check. If files in the range are added, deleted or edited after verification, `status` marks it with a star. To renew it, reserve a new check task and really check again.
+- Files that a running server or watcher keeps writing (DB files, logs, build output, caches, e.g. SQLite `-wal`/`-shm`) are project changes too. `claim` those paths before testing and look at them. If an unreserved change shows up, find the cause, take it over explicitly and check again. Do not widen ranges to hide unrelated changes. Files that keep changing during the check are read a few times, recorded with an `unstable:` mark, and the check goes on. The mark is not a content hash, so it never counts as equal: it is always a change (7 if unreserved), a verified task containing it always has a star in `status`, and hashes of closed tasks do not excuse it. To verify fixed content, stop the writing process and check again.
+- Not in the snapshot: `.git`, `node_modules`, `.venv`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache` (at any depth), `.hc/tasks`, `.hc/reports`, `.hc/qa`, `.hc/art`, `.hc/results.jsonl`, `.omx` (Codex plugin state). `check` and `verify` warn when a task's files are in `.hc/tasks`, `.hc/reports`, `.hc/qa`, `.hc/art` or `.omx`, without changing the exit code; look at those yourself, especially QA and art output. If you change the exclusion list in `scope.mjs` while tasks are open, files of that folder in older baselines appear as deleted in `check` (this happened on 2026-11-26). Check that the files exist and sort them out with a `claim`, and change the list only when nothing is open. Changes that were undone before the check are not detected. The verified mark does not replace a real re-check.
+- In a git repository, folders ignored by git (`dist/`, `.next/`) are left out too. Everything in `.hc/` and `.claude/`, and ignored files that are not folders (`.env`, `*.log`), are still watched. If ignore rules that are not committed (`.git/info/exclude`, `core.excludesFile` and its file) change after the baseline, it is reported as a change to `.git/info/exclude`. If you put an ignored folder in `Files:`, `check` says that it was not checked.
+- Symlinks and junctions are not followed; only their target path is compared, so content changes outside the project are not seen. `Files:` paths that go through a link are refused.
+- Hard links, or different paths that become the same name after case or Unicode normalization, stop the check with "cannot judge" (8). Unreadable folders or files and damaged records do not pass either. Content hashes do not cover permission or executable bits, and they are not a lock against edits right after the check.
 
-예: macOS `.hc/task.sh send <대상> fix-1 --fix-of original < 본문파일`, Windows `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1 send <대상> fix-1 <본문파일> --fix-of original`. 성공 보고를 받은 후 각각 `wait fix-1`, `check fix-1`, 실검증, `verify fix-1 "실행 명령 및 결과"` 순서로 수행한다.
+Example: macOS `.hc/task.sh send <target> fix-1 --fix-of original < body-file`, Windows `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1 send <target> fix-1 <body-file> --fix-of original`. After a report arrives: `wait fix-1`, `check fix-1`, really check it, then `verify fix-1 "commands and results"`.
 
-## 검사 증거 (`test`)
+## Test evidence (`test`)
 
-`.hc/harness.json`에 프로젝트의 검사 명령을 적으면(`.hc/harness.example.json` 참고) `verify`가 실행 기록을 요구하고, 증거가 부족하면 검사를 스스로 실행한다(검증 수준이 `full`이면 `--full`). 오래 걸리는 검사는 `test`를 먼저 따로 돌려도 된다. 파일이 없으면 증거를 요구하지 않고 예전처럼 동작한다.
+If `.hc/harness.json` lists the project's check commands (see `.hc/harness.example.json`), `verify` asks for a record of running them and runs them itself if evidence is missing (with `--full` when the check level is `full`). You can run slow checks earlier with `test`. Without the file, no evidence is required.
 
-- `quick`은 항상, `full`은 `--full`일 때 `quick` 다음에 실행한다. 명령은 셸 문장이 아니라 문자열 배열이다. 첫 실패에서 멈추고, 빈 그룹(추가 검사가 없다는 뜻의 `"full": []`은 허용)·잘못된 형식·`requires`에 적은 경로 누락은 실행 전에 거부한다. 명령마다 1,800초 제한이며 `HARNESS_TIMEOUT`(초)으로 줄일 수만 있다.
-- 종료 코드: 0 통과, 1 실패·설정 오류, 124 시간 초과, 130 중단, 9 명령은 성공했지만 증거로 쓸 수 없음.
-- 기록은 `.hc/results.jsonl`(git 제외)에 시각·종료 코드·소스 식별값만 남긴다. 명령의 출력 본문은 저장하지 않는다.
+- `quick` always runs; `full` runs after `quick` with `--full`. A command is an array of strings, not a shell line. It stops at the first failure. An empty group (except `"full": []`, which means no extra checks), a wrong format or a missing `requires` path is refused before running. Each command is limited to 1,800 seconds; `HARNESS_TIMEOUT` (seconds) can only shorten it.
+- Exit codes: 0 passed, 1 failed or wrong settings, 124 timed out, 130 interrupted, 9 the commands succeeded but cannot be used as evidence.
+- `.hc/results.jsonl` (ignored by git) keeps only times, exit codes and a source fingerprint, never the output.
 
-| `status`의 검사 | 조건 | `verify` |
+| Checks in `status` | Condition | `verify` |
 |---|---|---|
-| `PASS` | `--full` 통과, 이후 소스와 `harness.json`이 같음 | 허용 |
-| `PARTIAL` | `quick`만 통과 | 허용(검증 수준이 `full`이면 `full`까지 실행) |
-| `STALE` | 통과 뒤 소스나 `harness.json`이 바뀜 | 다시 실행 |
-| `FAIL` `TIMEOUT` `CANCELLED` `RUNNING` | 마지막 실행의 상태 | 다시 실행(`RUNNING`은 거부 9) |
-| `NOT_VERIFIED` | 기록이 불완전하거나 검사 도중 소스가 바뀜 | 다시 실행 |
-| `NOT_RUN` | 실행 기록 없음 | 실행 |
+| `PASS` | `--full` passed; source and `harness.json` unchanged since | allowed |
+| `PARTIAL` | only `quick` passed | allowed (with check level `full`, runs `full`) |
+| `STALE` | source or `harness.json` changed after passing | runs again |
+| `FAIL` `TIMEOUT` `CANCELLED` `RUNNING` | state of the last run | runs again (`RUNNING` is refused with 9) |
+| `NOT_VERIFIED` | the record is incomplete, or the source changed during the run | runs again |
+| `NOT_RUN` | no record | runs |
 
-다시 실행해도 통과하지 못하면 `verify`는 9로 거부한다.
+If it still does not pass, `verify` refuses with 9.
 
-- **작업 검사는 그 작업의 `담당 파일:`만 비교한다.** 공유 폴더라서 다른 작업의 변경으로 무효가 되지 않게 하기 위해서다. 대신 작업의 `PASS`는 합친 결과의 통과를 뜻하지 않는다. 담당 파일이 `없음`이면 프로젝트 전체를 비교한다.
-- **완료를 알리는 근거는 통합 검사다.** 모든 작업이 끝난 뒤 `test --full`을 실행하고 `status` 마지막 줄이 `통합 검사: PASS`인지 확인한다.
-- git이 무시하는 파일은 비교에서 뺀다. 무시하지 않는 산출물(커버리지 등)이 생기면 `NOT_VERIFIED`가 되며, 화면에 나온 파일을 `.gitignore`에 넣거나 출력 위치를 바꾼다.
-- 쓰기 권한이 있는 에이전트는 기록을 위조할 수 있다. 실수로 빠뜨린 검증을 막는 장치이지 보안 경계가 아니다. `harness.json`은 실행할 명령을 정하므로 `up.*`가 커밋된 내용과 다르면 기동을 멈춘다. 이 검사는 기동 때뿐이라 그 뒤의 변경은 막지 못한다. 그래서 `test`와 `verify`를 QA의 자동 허용 목록에 넣지 않는다(샌드박스 에이전트가 바꾼 명령이 샌드박스 밖 QA에서 바로 실행되는 것을 막기 위해서다).
+- **Task checks compare only that task's `Files:`,** so that other tasks in the shared folder do not invalidate them. A task's `PASS` therefore does not mean the combined result passes. With `none`, the whole project is compared.
+- **Only the project checks justify announcing completion.** When all tasks are done, run `test --full` and confirm that the last line of `status` is `Project checks: PASS`.
+- Files ignored by git are not compared. Output that is not ignored (such as coverage) makes it `NOT_VERIFIED`; add the files shown to `.gitignore` or write them elsewhere.
+- An agent with write access can fake the record. This prevents forgotten checks; it is not a security boundary. `harness.json` decides which commands run, so `up.*` refuses to start when it differs from the committed version. That check happens only at the start and does not stop later changes. That is why `test` and `verify` are not on QA's automatic allow list: a command changed by a sandboxed agent would otherwise run in QA outside the sandbox.

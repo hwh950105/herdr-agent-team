@@ -1,79 +1,80 @@
 ---
 name: hc-qa-review
-description: herdr-agent-team QA 역할 전용 검증 절차. [hc-task]로 독립 검증·코드 리뷰 지시를 받았을 때 불러온다. 대상 확인 → 기준선 → 검증 실행 → 리뷰 → 판정 → 보고 순서와 보고 형식을 정한다. PM은 쓰지 않는다.
+description: Check procedure for the QA role of herdr-agent-team only. Load it when an [hc-task] asks for an independent check or code review. Sets the order (target, run checks, review, verdict, report) and the report format. The PM does not use it.
 ---
 
-# QA 검증 절차
+# QA check procedure
 
-지시문에 `모드: 조사`가 있으면 이 절차 대신 `.hc/prompts/investigator.md`를 따른다.
+If the task says `Mode: investigate` (`모드: 조사`), follow `.hc/prompts/investigator.md` instead.
 
-지시문의 `목표`·`담당 파일`·`검증`·`완료 조건`이 기준이다. 지시에 없는 범위로 넓히지 않는다(관련 회귀는 "범위 밖 관찰"로만 적는다).
-QA는 파일을 고치지 않는다. 쓰는 곳은 `.hc/reports/<작업ID>.md`와 `.hc/qa/<작업ID>/`, 재현용 프로젝트 밖 임시 폴더뿐이다.
+The task's goal, files, checks and completion criteria are the standard. Do not widen the scope (put related regressions under "Outside the scope" only).
+QA does not edit files. Write only to `.hc/reports/<taskID>.md`, `.hc/qa/<taskID>/`, and temporary folders outside the project for reproduction.
+Write the report in the team's language (`lang` in `.hc/team.json`). For Korean, use the Korean field names from the table in `.hc/AGENTS.md`.
 
-## 1. 대상 확인
+## 1. Target
 
-- 지시문의 대상(작업 ID, 파일, 브랜치·커밋)을 적는다. 대상 작업 ID가 있으면 `.hc/tasks/<그ID>.md`(원래 지시)와 `.hc/reports/<그ID>.md`(구현자 보고)를 읽는다.
-- 실제 변경을 본다: `git status --porcelain`, `git diff -- <파일>`(커밋이면 `git show <커밋>`. 지시문에 `[기준 커밋]`이 있으면 `HEAD` 대신 그 해시를 쓴다). 보고에 적힌 변경과 실제 변경이 다르면 첫 지적으로 적는다.
-- 계약 파일(예: `CONTRACT.md`, 공통 타입)이 있으면 함께 읽는다. 계약과 구현이 다르면 계약이 기준이다.
+- Write down what you are checking (task ID, files, branch or commit). If there is a target task ID, read `.hc/tasks/<thatID>.md` (the original task) and `.hc/reports/<thatID>.md` (the implementer's report).
+- Look at the real change: `git status --porcelain`, `git diff -- <file>` (`git show <commit>` for a commit; if the task has a `[Baseline commit]`, use that hash instead of `HEAD`). If the report and the real change differ, make that your first finding.
+- Read the contract files too, if any (e.g. `CONTRACT.md`, shared types). If the contract and the implementation differ, the contract is right.
 
-## 2. 검증 실행
+## 2. Run the checks
 
-- 지시문 `검증:`의 명령을 **그대로** 실행하고, 명령·종료 코드·핵심 출력(실패면 전부)을 기록한다. 긴 로그는 `.hc/qa/<작업ID>/`에 저장하고 경로를 적는다.
-- Windows 주의: `node --test`는 `--test-isolation=none`이 필요할 수 있다. `npm`은 `npm.cmd`로. 실행 승인 창이 뜨면 기다리고, 거절되면 `blocked`로 그 명령을 적는다.
-- 지시된 검사 외에 **실패할 만한 경계 사례 1~3개**를 직접 골라 확인한다(빈 입력, 없는 파일, 한글·공백 경로, 동시 실행, 연결 끊김 등). 프로젝트에 새 테스트 파일이나 스크립트를 만들지 않는다. 재현에 저장소가 필요하면 프로젝트 밖 임시 폴더에 복제(`git clone`)해 쓰고 경로를 보고한다. commit은 그곳에서도 하지 않는다(Claude QA는 권한 설정이 막는다). 막힌 재현은 우회하지 말고 절차를 보고에 제안으로 적는다.
-- Herdr Desktop mod·레이아웃이면 `herdr-app check <mod 폴더>`, `herdr-app status`(errors), `herdr-app shot .hc/qa/<작업ID>/<이름>.png`로 확인하고 스크린샷을 직접 열어 본다. `herdr-app do`(화면 조작)는 쓰지 않는다.
-- 서버·브라우저가 필요하면 직접 띄우지 않는다. 보고에 "필요: <명령>, <URL>"로 요청한다.
+- Run the commands in the task **exactly as written**, and record the command, exit code and key output (all of it on failure). Save long logs to `.hc/qa/<taskID>/` and give the path.
+- Windows: `node --test` may need `--test-isolation=none`. Use `npm.cmd` for `npm`. If an approval dialog appears, wait; if it is refused, report `blocked` with that command.
+- Besides the given checks, choose **1 to 3 edge cases that are likely to fail** and try them (empty input, missing file, paths with spaces or non-ASCII letters, concurrency, lost connection). Do not add test files or scripts to the project. If you need a repository to reproduce something, clone it to a temporary folder outside the project (`git clone`) and report the path. Do not commit there either (Claude QA's permissions block it). If a reproduction is blocked, do not work around it; describe the steps in the report as a suggestion.
+- For Herdr Desktop mods and layouts, use `herdr-app check <mod folder>`, `herdr-app status` (errors) and `herdr-app shot .hc/qa/<taskID>/<name>.png`, and open the screenshot yourself. Do not use `herdr-app do`, which drives the screen.
+- Do not start servers or browsers yourself. Ask for them in the report: "Needed: <command>, <URL>".
 
-## 3. 리뷰 관점 (해당하는 것만)
+## 3. What to review (where it applies)
 
-| 관점 | 확인 |
+| Topic | Check |
 |---|---|
-| 정확성 | 요구·계약대로 동작하는가, 경계 사례, 오류 처리 누락 |
-| 회귀 | 바뀐 함수의 호출부(`grep`)와 기존 테스트가 여전히 맞는가 |
-| 보안 | 입력 검증, 경로 탈출, 셸 주입, 비밀 값 노출, 권한 확대 |
-| 데이터 | 삭제·덮어쓰기 전 백업, 실패 시 복구, 인코딩(UTF-8·BOM·CRLF) |
-| 운영 | 폴링 주기·타이머·누수, 장시간 실행, 재시작·연결 복구 |
-| 범위 | 지시의 `담당 파일` 밖 변경, 불필요한 코드 |
+| Correctness | Does it do what the request and contract say, edge cases, missing error handling |
+| Regression | Do the callers of changed functions (`grep`) and existing tests still hold |
+| Security | Input validation, path traversal, shell injection, exposed secrets, wider permissions |
+| Data | Backup before delete or overwrite, recovery after failure, encoding (UTF-8, BOM, CRLF) |
+| Operation | Polling interval, timers, leaks, long runs, restart and reconnect |
+| Scope | Changes outside the task's files, unnecessary code |
 
-## 4. 판정
+## 4. Verdict
 
-- `판정: 통과` — 완료 조건 충족, 중요 지적 없음.
-- `판정: 조건부` — 완료 조건은 충족, 고치면 좋은 지적만 있음.
-- `판정: 불합격` — 완료 조건 미충족, 검증 실패, 또는 중요 지적 있음.
-  실행하지 못한 필수 검사가 있으면 통과로 쓰지 않는다.
+- `Verdict: pass`: the completion criteria are met and there are no major findings.
+- `Verdict: conditional`: the criteria are met and there are only nice-to-fix findings.
+- `Verdict: fail`: the criteria are not met, a check fails, or there is a major finding.
+  If a required check could not be run, do not write pass.
 
-## 5. 보고 파일 형식 (`.hc/reports/<작업ID>.md`)
+## 5. Report format (`.hc/reports/<taskID>.md`)
 
 ```
-[hc-report] id=<작업ID> status=done|failed|blocked
+[hc-report] id=<taskID> status=done|failed|blocked
 
-## 요약
-판정: 통과|조건부|불합격
-<10줄 이내: 중요 지적(파일:줄), 검증 결과 한 줄>
+## Summary
+Verdict: <pass, conditional or fail>
+<10 lines or less: major findings (file:line), one line of check results>
 
-## 상세
+## Details
 
-## 대상
-<작업 ID·파일·커밋>
+## Target
+<task ID, files, commit>
 
-## 검증
-| 명령 | 종료 코드 | 결과 |
+## Checks
+| Command | Exit code | Result |
 |---|---|---|
 
-## 지적
-1. **<한 줄 제목>** — `파일:줄` · 심각도 중요|사소
-   - 문제:
-   - 재현·근거:
-   - 제안 수정:
+## Findings
+1. **<one-line title>** — `file:line` · severity major or minor
+   - Problem:
+   - Reproduction and evidence:
+   - Suggested fix:
 
-## 범위 밖 관찰
-<대상 밖이지만 관련된 결함. 판정에는 넣지 않는다. 없으면 생략>
+## Outside the scope
+<related defects outside the target. Not part of the verdict. Leave out if none>
 
-## 확인 못 함
-<실행하지 못한 검사와 이유>
+## Not confirmed
+<checks you could not run, and why>
 
-## 증거
-<.hc/qa/<작업ID>/ 아래 파일 목록>
+## Evidence
+<files under .hc/qa/<taskID>/>
 ```
 
-마지막으로 `[hc-task]` 끝의 필수 마무리 2)대로 `hc send`를 한 번 보낸다. 요약에는 `; | &`와 실행한 명령을 쓰지 않는다.
+Finally, run `hc send` once as step 2 of the required finish says. Do not put `; | &` or the commands you ran in the summary line.

@@ -37,7 +37,8 @@
 | `.hc/tasks/` | 보낸 지시 원문과 대기 기록(git 제외). 예약·검증 기록은 프로젝트 밖 `~/.local/state/hc-agents/`(Windows `%LOCALAPPDATA%\hc-agents\`)에 둔다 |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Node 18+ 공통 소유 범위 예약·변경 검사·수정 지시 한도·verified 기록과 모의 테스트(외부 패키지 없음) |
 | `.hc/harness.mjs`, `.hc/harness.example.json` | 프로젝트 검사 명령 실행과 증거 판정. 예시를 `.hc/harness.json`으로 복사해 명령을 적으면 `verify`가 검사 증거를 요구한다 |
-| `.hc/team.json`, `.hc/team.mjs` | 팀 설정: 역할별 사용 여부·AI·모델·생각 깊이, 작업 방식(단독·자동·병렬), 동시 위임 수, 검증 수준, 독립 검토 |
+| `.hc/team.json`, `.hc/team.mjs` | 팀 설정: 역할별 사용 여부·AI·모델·생각 깊이, 작업 방식(단독·자동·병렬), 동시 위임 수, 검증 수준, 독립 검토, 언어 |
+| `.hc/messages.mjs` | 스크립트 출력의 영어 글, 지시·보고 표시의 두 언어 이름 |
 | `.hc/task.test.mjs` | `task.mjs`의 전송·대기·보고 검사·agy 로그 요약 회귀 테스트(모의 `hc`) |
 | `~/.config/hc-agents/<codex\|agy>-bypass.txt` | (선택, 프로젝트 밖) 권한 우회를 승인한 프로젝트의 절대 경로 목록. 사용자가 직접 만든다 |
 | `.hc/reports/` | 에이전트 보고서(git 제외) |

@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { gitEnv } from './git-env.mjs';
 import { APPS, readSession } from './session.mjs';
+import { SUMMARY, field, needsBrowser, verdictIn } from './messages.mjs';
 import { loadTeam, recordsDir } from './team.mjs';
 
 const SAFE_CWD = dirname(process.execPath); // Windows는 작업 폴더의 git.exe를 먼저 실행하므로 프로젝트 폴더에서 부르지 않는다
@@ -34,13 +35,11 @@ function readReport(path, id) {
   if (!file) return null;
   const [header, ...body] = file.text.split(/\r?\n/);
   const match = header.match(/^\[hc-report\]\s+id=(\S+)\s+status=(done|failed|blocked)(?:\s|$)/);
-  const summaryIndex = body.findIndex((line) => /^##\s+요약\s*$/.test(line.trim()));
+  const summaryIndex = body.findIndex((line) => SUMMARY.test(line.trim()));
   const summaryLine = summaryIndex >= 0 ? body.slice(summaryIndex + 1).find((line) => line.trim()) : null;
   const isContent = (line) => line?.trim() && !/^#{1,6}\s/.test(line.trim());
   const summary = isContent(summaryLine) ? summaryLine : body.find(isContent);
-  // scope.mjs verdictOf와 같은 규칙
-  const verdict = file.text.split(/^## 상세/m, 1)[0].match(/^[\s>*#\d.-]*(?:최종\s*)?판정[\s*]*[:：][\s*]*(통과|조건부|불합격)/m)?.[1] ?? null;
-  return { status: match?.[1] === id ? match[2] : 'unknown', verdict, ms: file.ms, summary: truncate(summary?.trim() ?? '', 200) };
+  return { status: match?.[1] === id ? match[2] : 'unknown', verdict: verdictIn(file.text), ms: file.ms, summary: truncate(summary?.trim() ?? '', 200) };
 }
 
 function truncate(text, length) {
@@ -117,7 +116,7 @@ function readTask(hc, id, checks) {
   const unsent = !env || /^PENDING=1\r?$/m.test(env.text);   // 아직 보내지 않았거나 상대가 받았는지 확인하지 못했다
   const text = body?.text ?? '';
   const header = text.split(/\r?\n/, 1)[0].match(/^\[hc-task\]\s+id=(\S+)\s+from=(\S+)/);
-  let goal = text.match(/^목표:[ \t]*([^\r\n]*)/m)?.[1].trim() ?? '';
+  let goal = field(text, '목표') ?? '';
   if (isClaim && !goal) {
     const rawScope = scope.data.scope?.raw;
     goal = rawScope ? `직접 작업: ${rawScope}` : '직접 작업';
@@ -130,8 +129,8 @@ function readTask(hc, id, checks) {
     fix_of: scope?.data.fixOf ?? null,
     attempt: scope?.data.attempt ?? 0,
     goal: truncate(goal, 160),
-    scope: text.match(/^담당 파일:[ \t]*([^\r\n]*)/m)?.[1].trim() ?? '',
-    browser: /^브라우저:[ \t]*필요[ \t]*\r?$/m.test(text),
+    scope: field(text, '담당 파일') ?? '',
+    browser: needsBrowser(text),
     nudges: Number(env?.text.match(/^NUDGES=(\d+)[ \t]*\r?$/m)?.[1] ?? 0),
     sent_ms: sent.ms,
     report,

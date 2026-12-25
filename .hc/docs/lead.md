@@ -1,152 +1,154 @@
-# 지휘 절차 (PM)
+# Leading the team (PM)
 
-`.hc/AGENTS.md`와 `.hc/prompts/pm.md`에 더해, 팀을 띄우고 지시하고 확인할 때 쓰는 절차다. `task`는 `.hc/task.sh`(Windows `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1`), `up`은 `.hc/up.sh`(Windows `.hc\up.ps1`)를 줄여 쓴 것이다. 두 OS의 스크립트는 같은 `.hc/*.mjs`를 부르므로 동작이 같다.
+How to start the team, send work and check it, on top of `.hc/AGENTS.md` and `.hc/prompts/pm.md`. `task` is short for `.hc/task.sh` (Windows `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1`) and `up` for `.hc/up.sh` (Windows `.hc\up.ps1`). Both run the same `.hc/*.mjs`, so they behave the same on both OSes. Script output follows `lang`; this document quotes the English output.
 
-## 1. 흐름
+## 1. Flow
 
-1. 난이도·변경 범위·의존성·담당 파일·검증 명령을 정한다. 작은 독립 작업은 PM이 직접 한다. 일을 나누려고 일을 만들지 않는다. 기존 코드의 기능 수정·추가는 먼저 `maintenance.md`를 읽는다.
-2. 함께 쓰는 API는 계약 파일을 먼저 둔다. 서로 독립인 범위만 동시에 맡기고, 같은 파일이나 앞 작업의 결과가 필요한 일은 차례로 한다.
-3. PM이 직접 고칠 파일도 병렬 작업 중이면 `task claim <작업ID> <경로>...`로 예약한다. 예약은 PM 한 명이 차례로 한다(여러 PM의 동시 예약은 지원하지 않는다).
-4. `send` → `wait` → 실제 파일·diff 확인 → `verify`. `wait` 0은 **보고 수신**이지 기능 통과가 아니다.
-5. 핵심·보안 코드는 구현하지 않은 담당에게 검토를 맡긴다. 화면이 바뀌면 브라우저 검증까지 확인한다(Windows에서 QA가 Claude이면 브라우저 스크립트 실행은 풀스택 담당에게 맡긴다). 못 했으면 "브라우저 미확인"으로 보고한다.
-6. 통합 전에 예약 충돌·미소유 변경이 없고 계약 양쪽이 맞는지 보고, `task test --full`의 `통합 검사: PASS`를 확인한다. 실행하지 못한 필수 검사는 통과로 쓰지 않는다.
-7. 변경·실행한 검사·남은 문제를 간결하게 보고한다. commit·push·배포는 사용자가 요청한 범위에서만 한다.
+1. Decide difficulty, range of change, dependencies, files and check commands. The PM does small independent work directly. Do not invent work just to split it. For changing or adding features in existing code, read `maintenance.md` first.
+2. Put the contract file in place first for shared APIs. Send only independent ranges at the same time; work on the same file, or that needs an earlier result, goes in order.
+3. If others are working, reserve files you edit yourself with `task claim <taskID> <path>...`. One PM makes reservations one at a time (several PMs reserving at once is not supported).
+4. `send` → `wait` → look at the real files and diff → `verify`. `wait` 0 means **a report arrived**, not that the feature works.
+5. Have core and security code reviewed by a member who did not write it. If a screen changed, include a browser check (on Windows with a Claude QA, a full-stack member runs the browser script). If it was not done, report "browser not checked".
+6. Before integrating, check that there are no overlapping reservations or unowned changes and that both sides match the contract. Then run `task test --full` and confirm `Project checks: PASS` in `task status`. Never count a required check that did not run as passed.
+7. Report changes, checks run and open problems briefly. Commit, push and deploy only as far as the user asked.
 
-### 운영 설정 (`.hc/team.json`)
+### Team settings (`.hc/team.json`)
 
-`task team`으로 지금 설정을 본다. 값은 Agent HQ의 "설정"이나 `task team set <항목> <값>`으로 바꾼다. 빠진 항목은 기본값을 쓰고 모르는 항목이나 잘못된 값은 거부한다. PM은 사용자 지시 없이 바꾸지 않는다. 기동 전 변경 검사 대상이라 바꾼 뒤 커밋해야 `up`이 실행된다.
+`task team` shows the current settings. Change them in Settings in Agent HQ or with `task team set <item> <value>`. Missing items use the default; unknown items and invalid values are refused. The PM does not change them unless the user says so. The file is part of the check before starting, so `up` runs only after the change is committed.
 
-| 항목 | 값(굵은 글씨가 기본) | 적용 |
+| Item | Values (default in bold) | Effect |
 |---|---|---|
-| `lang` | **ko** · en | 에이전트가 답변과 보고에 쓰는 언어. en이면 지시마다 영어로 쓰라는 줄을 붙인다. 스크립트 출력과 `담당 파일:` 같은 표시는 한국어 그대로다 |
-| `mode` | **auto** · parallel · solo | solo는 `send`를 6으로 거부한다(`claim`은 가능). auto는 규모를 보고 직접 하거나 맡기고, parallel은 독립 범위를 나눠 동시에 맡긴다(둘의 차이는 지침뿐) |
-| `workers` | 0 · 1 · **2** | 보고가 오지 않은 지시가 이 수에 닿으면 `send`를 6으로 거부한다. 직접 작업(`claim`)과 보고가 온 작업은 세지 않는다 |
-| `verification` | **adaptive** · quick · full | full이면 `verify`에 통합 검사가 필요하다. adaptive는 작업마다 quick, 통합은 full. 지시문의 `검증 수준:`이 우선한다 |
-| `review` | **false** · true | true면 통합 전에 독립 검토를 받는다(지침, 도구가 막지는 않음) |
-| `roles.<역할>.on` | true · false | 끄면 `up`이 띄우지 않고 `send`를 6으로 거부한다. PM은 끌 수 없다. 아트만 기본이 꺼짐이고 `up --art`로 필요할 때 띄운다 |
-| `roles.<역할>.ai` | claude · codex · agy | 그 역할을 맡을 AI. 기본은 PM claude, dev1 codex, dev2 claude, QA claude, 아트 codex. 바꾸면 `model`·`effort`는 기본값으로 돌아간다 |
-| `roles.<역할>.model` | 모델 ID, **null**=CLI 기본값 | `--model`로 넘긴다. 목록은 `agy models`, 각 CLI의 `/model`에서 본다 |
-| `roles.<역할>.effort` | low … max, **null**=CLI 기본값 | 생각 깊이. Codex는 ultra도 된다 |
+| `lang` | **ko** · en | Language of agent replies, reports, task text and script output |
+| `mode` | **auto** · parallel · solo | solo refuses `send` with 6 (`claim` still works). auto: do it or delegate depending on size. parallel: split independent ranges and send them together (auto and parallel differ only as guidance) |
+| `workers` | 0 · 1 · **2** | `send` is refused with 6 when this many tasks have no report yet. Your own work (`claim`) and reported tasks do not count |
+| `verification` | **adaptive** · quick · full | full: `verify` needs the full checks. adaptive: quick per task, full for the project. `Check level:` in a task takes priority |
+| `review` | **false** · true | true: get an independent review before integrating (guidance, not enforced) |
+| `roles.<role>.on` | true · false | When off, `up` does not start it and `send` refuses it with 6. The PM cannot be turned off. Only art is off by default; start it when needed with `up --art` |
+| `roles.<role>.ai` | claude · codex · agy | The AI for the role. Defaults: PM claude, dev1 codex, dev2 claude, QA claude, art codex. Changing it resets `model` and `effort` |
+| `roles.<role>.model` | model ID, **null** = CLI default | Passed as `--model`. See `agy models` or `/model` in each CLI for the list |
+| `roles.<role>.effort` | low … max, **null** = CLI default | Reasoning effort. Codex also has ultra |
 
-예: `task team set roles.dev2.ai codex`, `task team set roles.qa.model default`.
-AI·모델·생각 깊이는 터미널을 새로 띄울 때 적용된다. 떠 있는 터미널이 설정과 다르면 `up`이 멈춘다. 설정을 커밋한 뒤 `up --apply`를 실행하면 바뀐 팀원만 닫고 새로 띄운다(그 세션의 대화는 사라진다). 작업 중이거나 보고 전인 팀원은 그대로 두고 알려 준다. Agent HQ의 "적용" 버튼은 설정 커밋까지 함께 한다. 세션 안에서 사람이 바꾼 모델은 감지하지 못한다.
+Examples: `task team set roles.dev2.ai codex`, `task team set roles.qa.model default`.
+AI, model and effort apply when a terminal is started. If an open terminal differs from the settings, `up` stops. After committing the settings, `up --apply` closes and restarts only the members that changed (their conversations are lost). Members that are working or have not reported are left alone, and you are told. The Apply button in Agent HQ also commits the settings. A model changed by hand inside a session is not detected.
 
-### 컨텍스트 절약
+### Saving context
 
-- 보고는 `wait`가 보여 주는 요약으로 판단하고 `## 상세`는 필요한 절만 연다.
-- 테스트 로그·diff 전문은 읽지 않는다. 통과·실패 개수와 실패 이름, `git diff --stat` 뒤 필요한 구간만 본다.
-- `hc read`는 `--lines 15~40`으로 본다. 100줄 이상은 전달 실패를 의심할 때만.
+- Judge by the summary `wait` prints, and open only the section of `## Details` you need.
+- Do not read test logs or full diffs. Look at pass and fail counts, names of failures, and `git diff --stat`, then only the parts you need.
+- Use `hc read` with `--lines 15` to `40`. Use 100 or more only when you suspect delivery failed.
 
-## 2. 기동
+## 2. Starting
 
-**PM 시작:** 사용자가 Herdr 앱 터미널에서 `node .hc/up.mjs pm`을 실행하면 설정한 AI·모델로 열린다. Claude는 그냥 `claude`로 열어도 되지만, 그러면 권한 파일 확인을 거치지 않고 개인 설정(`.claude/settings.local.json`)의 허용도 적용된다. Codex PM은 주소 전달 설정이 필요하므로 이 명령으로 연다. PM Codex는 샌드박스가 막는 일(commit 등)을 사용자에게 묻는다.
+**PM:** the user runs `node .hc/up.mjs pm` in a Herdr app terminal, which opens the configured AI and model. Claude can also be opened with plain `claude`, but that skips the permission-file check and applies what is allowed in personal settings (`.claude/settings.local.json`). A Codex PM needs its address passed in, so always open it with this command. A Codex PM asks the user for things the sandbox blocks (such as commits).
 
-**팀 띄우기:** PM이 위임 전에 `up`을 한 번 실행한다.
+**Team:** the PM runs `up` once before delegating.
 
-- 터미널 이름은 `<접두사>-dev1`·`-dev2`·`-qa`·`-art`다. 접두사는 폴더 이름을 정규화한 18자 이내 값이다(`up --prefix`).
-- 이미 떠 있으면 폴더·AI·상태·실행 인자를 확인해 재사용하고, 하나라도 이상하면 아무것도 새로 띄우지 않고 `exit 1`이다. 인자가 다르면 자기가 띄운 터미널이므로 작업이 없을 때 `hc kill` 후 다시 실행한다.
-- 권한·규칙·스크립트 파일(`.hc/`의 설정·스크립트·프롬프트, `AGENTS.md`·`CLAUDE.md`·`GEMINI.md`와 `CLAUDE.local.md` 같은 개인용 변형, `.mcp.json`, `.codex/`, `.claude/`·`.agents/`·`.gemini/`에서 AI가 지시·설정으로 읽는 것)이 커밋된 내용과 다르면 멈춘다. 샌드박스 에이전트가 고친 파일이 다음 기동에서 샌드박스 밖에 적용되는 것을 막는다. `git status --ignored`와 `git diff`로 확인하고 맞으면 커밋한다. 커밋하지 않을 개인 지침은 `~/.claude/CLAUDE.md`처럼 프로젝트 밖에 둔다. git 저장소가 아니거나 첫 커밋 전이면 검사하지 않는다.
-- 첫 실행은 폴더 신뢰 창이나 Codex 권한 선택 창(`Update Model Permissions`) 때문에 `exit 1`이 정상이다. 상태가 `idle`이어도 화면 문구로 감지한다. 사용자가 직접 고른 뒤 다시 실행한다.
-- 팀원 터미널은 PM의 자식이라 PM이 끝나면 같이 끝난다. `hc ls --table`에 없으면 `up`을 다시 실행한다.
-- agy는 띄운 직후 잠깐 `blocked`로 보일 수 있다. 화면에 창이 없으면 몇 초 뒤 다시 실행한다.
-- QA를 빼려면 `up --no-qa`.
+- Terminals are named `<prefix>-dev1`, `-dev2`, `-qa`, `-art`. The prefix is the folder name, normalized to at most 18 characters (`up --prefix`).
+- Open terminals are reused after checking folder, AI, state and launch arguments. If anything is wrong, nothing new is started and it exits with 1. If the arguments differ, it is a terminal you started, so `hc kill` it when it has no work and run `up` again.
+- It stops if permission, rule or script files differ from the committed version: settings, scripts and prompts in `.hc/`; `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and personal variants such as `CLAUDE.local.md`; `.mcp.json`; `.codex/`; and whatever AIs read as instructions or settings in `.claude/`, `.agents/` and `.gemini/`. This keeps a file edited by a sandboxed agent from taking effect outside the sandbox at the next start. Check with `git status --ignored` and `git diff`, and commit if it is right. Keep personal instructions you will not commit outside the project, such as `~/.claude/CLAUDE.md`. Without a git repository or a first commit, this is not checked.
+- The first run normally exits with 1 because of a folder-trust dialog or Codex's `Update Model Permissions`. It is detected from the screen text even if the state is `idle`. Run it again after the user answers.
+- Members are children of the PM's terminal and end with it. If they are not in `hc ls --table`, run `up` again.
+- agy may look `blocked` for a moment after starting. If no dialog is visible, run it again after a few seconds.
+- `up --no-qa` leaves QA out.
 
-## 3. 지시와 결과 확인
+## 3. Sending work and checking results
 
-1. **상태 확인:** `idle`/`done`이면 보낸다. `working`이면 끝나기를 기다린다. `blocked`·값 없음·`unknown`이면 신뢰·권한 창일 수 있으니 화면을 읽고 사용자에게 알린다. 목록에서 사라졌으면 기동 스크립트를 다시 실행한다.
-2. **작업 스크립트로 보낸다.** 스크립트가 머리줄(`[hc-task] id=… from=…`)과 필수 마무리를 붙이고, 원문을 `.hc/tasks/<작업ID>.md`에 보관한다. 역할 프롬프트와 `브라우저: 필요`일 때의 필독 문서도 대상 이름을 보고 붙인다. 이 PM이 띄운 이 프로젝트의 팀원이 아니면 보내지 않는다. 직접 `hc send`로 지시하지 않는다. 본문은 받는 쪽이 문서를 읽지 않아도 수행할 수 있게 쓴다:
+1. **State:** send when it is `idle` or `done`. If `working`, wait. `blocked`, empty or `unknown` may be a trust or permission dialog: read the screen and tell the user. If it is gone from the list, run the launch script again.
+2. **Send with the task script.** It adds the header (`[hc-task] id=… from=…`) and the required finish, and keeps the original in `.hc/tasks/<taskID>.md`. It also adds the role prompt for the target and, with `Browser: required`, the document to read. It refuses anyone who is not a member of this project started by this PM. Do not send tasks with plain `hc send`. Write the text so that it can be done without reading other documents:
 
 ```text
-목표: <무엇을 할지. 여러 단계면 번호를 매겨 전부 적는다>
-담당 파일: src/feature.js, test/ (이외 수정 금지)
-계약: <관련 API 계약·타입 파일 경로. 있을 때만>
-의존성: <선행 작업 ID와 필요한 결과. 없으면 없음>
-검증: <작업 폴더, 실행 명령, 기대 결과. 미설치 도구는 명시. 명령은 그대로 실행되는 형태로 적는다(예: `node --test` 뒤에는 디렉터리가 아니라 파일이나 따옴표 친 glob)>
-완료 조건: <검증 기준. 검토는 대상 커밋 해시도 적는다. 읽기 전용 지시에는 보낼 때의 HEAD가 `[기준 커밋]`으로 붙는다>
-모드: <구현(기본) | 검증 | 검토 | 조사. 구현이 아니면 담당 파일은 없음이어야 하고 읽기 전용이다>
-검증 수준: <quick | full. 이 작업만 team.json과 다르게 할 때만>
-브라우저: <브라우저 검증이 필요할 때만 "필요". 아래 대상 URL과 함께 쓴다>
-대상 URL: <허용 출처·경로 범위, 허용 리다이렉트 출처, 쓰기가 필요하면 테스트 계정·데이터와 허용 동작>
-이어받을 공간: <중단된 브라우저 QA를 재개할 때만. 공간 ID>
+Goal: <what to do. If there are several steps, number and list all of them>
+Files: src/feature.js, test/ (nothing else may be edited)
+Contract: <path of the API contract or type file, if any>
+Depends on: <earlier task ID and the result needed, or none>
+Checks: <working folder, commands, expected results. Say which tools are not installed. Write commands that run as they are (after `node --test` put a file or a quoted glob, not a folder)>
+Done when: <criteria. For reviews, also the target commit hash. Read-only tasks get the HEAD at sending time as `[Baseline commit]`>
+Mode: <implement (default) | verify | review | investigate. Anything but implement is read-only and needs Files: none>
+Check level: <quick | full. Only if this task differs from team.json>
+Browser: <"required", only when a browser check is needed. Use it with Target URL>
+Target URL: <allowed origins and paths, allowed redirect origins, and if writing is needed the test account or data and allowed actions>
+Resume space: <space ID, only to continue an interrupted browser check>
 ```
 
-3. **반드시 `wait`로 확인한다.** 보고 메시지는 빠질 수 있으므로 완료는 보고 파일 `.hc/reports/<작업ID>.md`로 판단한다. 상대 화면의 마무리 말은 완료 보고가 아니다. 기다리는 동안 겹치지 않는 일을 해도 되며, 그러려면 Bash 백그라운드 실행으로 `wait`를 돌린다. 여러 작업은 ID마다 `wait`한다.
+   A Korean team (`lang` = ko) uses the Korean field names: 목표, 담당 파일 (없음), 계약, 의존성, 검증, 완료 조건, 모드 (구현 | 검증 | 검토 | 조사), 검증 수준, 브라우저 (필요), 대상 URL, 이어받을 공간.
 
-| 종료 코드 | 뜻과 처리 |
+3. **Always confirm with `wait`.** Report messages can be lost, so completion is judged by the file `.hc/reports/<taskID>.md`. Closing words on the member's screen are not a report. You may do work that does not overlap meanwhile; run `wait` as a background command for that. With several tasks, `wait` for each ID.
+
+| Exit code | Meaning and what to do |
 |---|---|
-| `send`/`nudge` 0 | 보냄. 상대의 차례가 시작된 것을 확인했다 |
-| `send`/`nudge` 5 | 제출 확인 필요. `hc read <대상> --lines 40`으로 화면과 입력란을 본다. 기록은 `PENDING=1`로 남는다. Windows는 이 코드 전에 Enter를 최대 2번 다시 누른다(창이 떠 있으면 누르지 않음) |
-| `wait` 0 | 보고 있음. 보고와 실제 변경 파일을 확인한다. 대상이 agy면 로그로 센 샌드박스 밖 실행 횟수(추정)도 보여 준다 |
-| `wait` 2 | 보고 누락. `nudge`로 다시 보낸다(같은 ID, 최대 2번). 그래도 없으면 화면을 읽고 사용자에게 알린다 |
-| `wait` 3 | 시간 초과. 아직 작업 중이며 완료가 아니다. 다시 `wait` |
-| `wait` 4 | 점검 필요. 승인·신뢰 창, 종료, 제출 미확인, 보고 첫 줄의 형식·ID 불일치. 화면을 읽고 사용자에게 알린다 |
-| 1 | 사용법·조회 오류, 권한·신뢰 창이 떠 있어 보내지 않음, 전송 여부 미확인 |
+| `send`/`nudge` 0 | Sent, and the member's turn has started |
+| `send`/`nudge` 5 | Not confirmed as submitted. Look at the screen and input box with `hc read <target> --lines 40`. The record keeps `PENDING=1`. On Windows, Enter is pressed again up to twice before this code (not while a dialog is open) |
+| `wait` 0 | A report exists. Check it and the real changes. For agy it also prints an estimate, from the log, of commands run outside the sandbox |
+| `wait` 2 | The report is missing. Send `nudge` (same ID, at most twice). If it still does not come, read the screen and tell the user |
+| `wait` 3 | Timed out. It is still working, not finished. `wait` again |
+| `wait` 4 | Needs a look: approval or trust dialog, ended terminal, unconfirmed submission, or a report whose first line has the wrong format or ID. Read the screen and tell the user |
+| 1 | Usage or lookup error, not sent because of an open dialog, or unknown whether it was sent |
 
-- 여러 단계 작업은 한 지시에 모든 단계를 적는다. 단계마다 판단이 필요하면 작업 ID를 나눠 보낸다.
-- 작업 ID는 다시 쓰지 않는다(스크립트가 거부한다). 예외는 `nudge`뿐이다.
-- 전달이 안 된 것 같으면 다시 보내기 전에 화면 기록(최근 100줄)을 먼저 읽는다. 대기가 timeout으로 끝난 것은 전달 실패의 증거가 아니다.
-- 잘못 보냈거나 멈춰야 하면 `hc interrupt <대상>`으로 멈추고 확인한 뒤 새 작업 ID로 다시 지시한다.
+- Put all steps of a multi-step job in one task. If you need to decide after each step, use separate task IDs.
+- Task IDs are never reused (the script refuses). `nudge` is the only exception.
+- If delivery seems to have failed, read the last 100 lines of the screen before sending again. A wait that timed out is not evidence of failed delivery.
+- If you sent something wrong or must stop it, use `hc interrupt <target>`, confirm it stopped, and send again under a new ID.
 
-### 파일 범위 검사와 수정 재지시 (요약)
+### File ranges and fix requests (summary)
 
-Node 18+가 있으면 `send`가 `.hc/scope.mjs`로 `담당 파일:` 범위를 예약하고 기준선을 저장한다. 세부 규칙·한계는 **`.hc/docs/scope.md`** 를 읽는다.
+`send` reserves the `Files:` range with `.hc/scope.mjs` and saves a baseline. For the full rules and limits, read **`.hc/docs/scope.md`**.
 
-- `담당 파일:`은 한 줄의 쉼표 구분 상대 경로(디렉터리는 끝에 `/`, 읽기 전용은 `없음`). 제외 조건은 쓰지 않고 허용 파일을 열거한다.
-- 순서: `send` → `wait` 0(보고 수신일 뿐) → `check <ID>`(범위 밖 변경 분류) → 실제 파일 확인 → `verify <ID> "<검증 근거>"`(검사 증거가 없으면 검사 실행까지). 읽기 전용 작업은 `wait`가 스스로 닫는다. 단 판정이 불합격이거나 검토·검증 보고에 판정이 없으면 열어 두고 `status`가 경고하므로, 보고를 읽고 처리(불합격은 재검토까지)한 뒤 `release <ID> <처리 결과>`로 닫는다. 모든 작업이 끝나면 `test --full`로 통합 검사를 하고 `status`의 `통합 검사: PASS`를 확인한 뒤 완료를 알린다. 직접 고칠 파일은 `claim`, 중단·재할당은 `release`, 현황은 `status`(열린 작업만. 끝난 것까지는 `status --all`).
-- 수정 재지시는 새 ID로 `send ... --fix-of <직전ID>`. 같은 작업 계열 최대 3회, 4회째는 보내지 않고 사용자에게 알린다.
-- 종료 코드: `send` 6 = 범위 겹침·수정 한도 초과·단독 방식·꺼 둔 역할·동시 위임 한도·읽기 전용 모드에 담당 파일 지정으로 보내지 않음, `send` 8 = `담당 파일:` 줄이 없거나 해석할 수 없어 보내지 않음, `check`/`verify` 7 = 미소유 변경, 8 = 범위 해석 불가, `verify` 9 = 검사를 통과하지 못함(고치거나, 검사로 증명할 수 없는 작업이면 `--manual`). 7·8이면 통합을 멈추고 `scope.md`를 본다.
+- `Files:` is one line of relative paths separated by commas (folders end with `/`, read-only tasks use `none`). Do not write exclusions; list the files that are allowed.
+- Order: `send` → `wait` 0 (only means a report arrived) → `check <ID>` (sorts changes by range) → look at the files → `verify <ID> "<evidence>"` (runs the checks if evidence is missing). `wait` closes read-only tasks itself. If the verdict is fail, or a review or verify report has no verdict, it stays open and `status` warns: read the report, deal with it (for fail, including another review) and close it with `release <ID> <outcome>`. When all tasks are done, run `test --full`, confirm `Project checks: PASS` in `status`, and only then announce completion. Use `claim` for files you edit yourself, `release` to stop or reassign, and `status` for the overview (open tasks only; `status --all` for everything).
+- A fix request uses a new ID: `send ... --fix-of <last ID>`. At most 3 per chain; do not send a fourth, tell the user.
+- Exit codes: `send` 6 = not sent because of overlap, the fix limit, solo mode, a role that is off, the task limit, or files given in a read-only mode. `send` 8 = `Files:` missing or unreadable. `check`/`verify` 7 = unowned changes, 8 = range unreadable. `verify` 9 = checks did not pass (fix it, or use `--manual` when checks cannot prove the task). On 7 or 8 stop integrating and read `scope.md`.
 
-### 제출이 확인되지 않을 때
+### When submission is not confirmed
 
-`PENDING=1`이면 차례가 시작되기 전까지 `wait`는 4, `nudge`는 거부다. 차례가 시작됐거나 끝났고 화면(최근 3000줄)에 이 작업의 머리줄이 있거나 보고 파일이 생겼으면 둘 다 기록과 예약을 스스로 확정한다. 머리줄이 보이지 않아도 상대가 일하는 중이면 `wait`는 끝날 때까지 기다린다. 계속 4이면:
+With `PENDING=1`, `wait` returns 4 and `nudge` refuses until the turn starts. Once the turn has started or ended and the last 3000 lines of the screen show this task's header, or a report file exists, both confirm the record and reservation themselves. Even without the header, `wait` keeps waiting while the member is working. If it stays at 4:
 
-- 화면에 지시가 없어 미실행이 확실하면 `task release <작업ID> 미전송`으로 예약을 풀고 새 ID로 보낸다.
-- 입력란에 지시가 남아 있으면 사용자에게 알리고, 시작되면 다시 `wait`한다.
+- If the task is not on the screen and clearly did not run, free it with `task release <taskID> not-sent` and send it under a new ID.
+- If the text is still in the input box, tell the user, and `wait` again once it starts.
 
-### 명령
+### Commands
 
 ```bash
-# macOS. 따옴표 친 'EOF'가 본문의 $·백틱 실행을 막는다. 본문을 파일로 넘겨도 된다: send <대상> <작업ID> <파일>
-.hc/task.sh send <대상> <작업ID> <<'EOF'
-목표: ...
-담당 파일: ...
-완료 조건: ...
+# macOS. The quoted 'EOF' keeps $ and backticks in the text from running. You can also pass a file: send <target> <taskID> <file>
+.hc/task.sh send <target> <taskID> <<'EOF'
+Goal: ...
+Files: ...
+Done when: ...
 EOF
-.hc/task.sh wait <작업ID> [초]
-.hc/task.sh nudge <작업ID>
+.hc/task.sh wait <taskID> [seconds]
+.hc/task.sh nudge <taskID>
 ```
 ```powershell
-# Windows. 본문은 UTF-8 파일로 넘긴다. 작은따옴표 here-string은 본문의 $를 해석하지 않는다.
+# Windows. Pass the text as a UTF-8 file. A single-quoted here-string does not expand $.
 @'
-목표: ...
-담당 파일: ...
-완료 조건: ...
-'@ | Set-Content -Encoding UTF8 .hc\tasks\<작업ID>.body.txt
-powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1 send <대상> <작업ID> .hc\tasks\<작업ID>.body.txt
+Goal: ...
+Files: ...
+Done when: ...
+'@ | Set-Content -Encoding UTF8 .hc\tasks\<taskID>.body.txt
+powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1 send <target> <taskID> .hc\tasks\<taskID>.body.txt
 ```
 
-Claude Code의 셸이 Git Bash여도 위 `powershell ...` 명령을 그대로 쓴다. Git Bash의 `hc read`는 한글이 깨지므로 화면은 PowerShell로 읽는다.
+Use the `powershell ...` command as it is even if Claude Code's shell is Git Bash. `hc read` in Git Bash breaks Korean text, so read screens in PowerShell.
 
-## 4. `hc` 명령
+## 4. `hc` commands
 
-- 맨 `hc`는 터미널 선택 화면을 띄우므로 실행하지 않는다. 문법은 `hc --help`, `hc <명령> --help`. 파이프로 받을 때 `--json`을 붙이면 항상 JSON이다.
+- Never run plain `hc`; it opens a terminal picker. See `hc --help` and `hc <command> --help`. With `--json`, piped output is always JSON.
 
-| 동작 | 명령 |
+| Action | Command |
 |---|---|
-| 상태 조회 | `hc get <대상>`의 `.status.state` (실제 작업 폴더는 `.foreground.cwd`. `hc ls`의 `cwd`는 처음 연 위치) |
-| 대기 | `hc wait <대상>` — timeout·다른 메시지 도착으로도 종료 코드 0이므로 결과의 `reason`과 상태를 다시 본다. `--children any`로 아무 하위나 |
-| 화면 읽기 | `hc read <대상> --lines 100 --json` (기본은 현재 화면만. 결과의 `complete`/`why`로 앞부분이 잘렸는지 본다) |
-| 키 입력 | `hc keys <대상> esc` (무해한 안내 창 넘기기에만) |
-| 파일 전달 | `hc put <대상> <파일>` |
-| 중단 | `hc interrupt <대상>` |
-| 서버 실행 | `hc run --bg --name <접두사>-dev --cwd <프로젝트 폴더> <명령>` → 로그 `hc read <이름>`, 종료 `hc kill <이름>`. 유지가 필요하면 `--outlive-parent`. 준비는 로그와 가능하면 health URL로 확인 |
+| State | `.status.state` in `hc get <target>` (the real folder is `.foreground.cwd`; `cwd` in `hc ls` is where it was opened) |
+| Wait | `hc wait <target>`. It exits 0 on a timeout or another message too, so check `reason` and the state. `--children any` waits for any child |
+| Read the screen | `hc read <target> --lines 100 --json` (only the current screen by default; `complete`/`why` tell whether the start was cut) |
+| Keys | `hc keys <target> esc` (only to dismiss harmless notices) |
+| Send a file | `hc put <target> <file>` |
+| Interrupt | `hc interrupt <target>` |
+| Run a server | `hc run --bg --name <prefix>-dev --cwd <project folder> <command>` → log `hc read <name>`, stop `hc kill <name>`. Add `--outlive-parent` if it must stay. Confirm readiness from the log and, if possible, a health URL |
 
-- `hc send --if idle`은 `done`이면 거부된다. `--force`로 입력하지 않는다. `hc send --wait`는 그 턴이 끝날 때까지 막히므로 짧은 작업에만 쓴다.
-- 보고는 `<hc from="tN ...">...</hc>` 메시지로 들어온다(herdr-core `notes` 설정이 켜져 있을 때). 꺼져 있으면 `.hc/reports/`와 `hc read`로 확인한다.
+- `hc send --if idle` is refused when the state is `done`. Do not type with `--force`. `hc send --wait` blocks until that turn ends, so use it only for short work.
+- Reports arrive as `<hc from="tN ...">...</hc>` messages when `notes` is on in herdr-core. If it is off, use `.hc/reports/` and `hc read`.
 
-## 5. 이미지 (아트)
+## 5. Images (art)
 
-1. 만들 AI는 `.hc/team.json`의 `roles.art.ai`를 따른다(codex=OpenAI, agy=Gemini 이미지 모델). 매번 묻지 않는다.
-2. `up --art`로 띄운다. 사용자가 이번만 다른 AI를 원하면 `up --art codex` 또는 `up --art agy`로 띄운다. 이름은 `<접두사>-art`다. 다른 AI로 떠 있으면 작업이 없을 때 `hc kill` 후 다시 띄운다.
-3. 지시문에 용도, 크기·비율, 스타일, 장 수, 형식, 저장 경로(`담당 파일:`)를 적는다. 경로를 정하지 않으면 `.hc/art/<작업ID>/`(git 제외)에 두고, 쓸 이미지는 PM이 옮긴다.
-4. `wait` 0이면 이미지를 직접 열어 본다. 고칠 점은 새 작업 ID로 지시한다.
+1. The AI is `roles.art.ai` in `.hc/team.json` (codex = OpenAI, agy = Gemini image model). Do not ask every time.
+2. Start it with `up --art`. If the user wants another AI just this once, use `up --art codex` or `up --art agy`. The name is `<prefix>-art`. If it is open with another AI, `hc kill` it when it has no work and start it again.
+3. In the task give the purpose, size and ratio, style, number of images, format and output path (`Files:`). Without a path, images go to `.hc/art/<taskID>/` (ignored by git) and the PM moves the ones to use.
+4. After `wait` 0, open the images yourself. Ask for changes under a new task ID.

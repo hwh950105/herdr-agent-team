@@ -426,7 +426,7 @@ test('일부만 받은 저장소의 원격 명령과 설정 파일 자리에 놓
   spawnSync('git', ['status'], { cwd: clone, stdio: 'ignore' }); assert.ok(count() > 0);
 });
 
-test('관제실의 team.mjs는 .hc/team.mjs와 같은 내용이다', () => {
+test('관제실의 team.mjs·messages.mjs는 .hc의 것과 같은 내용이다', () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-  assert.equal(read('../mods/agent-hq/team.mjs'), read('../../.hc/team.mjs'), 'cp .hc/team.mjs herdr-hq/mods/agent-hq/team.mjs 로 맞추세요');
+  for (const f of ['team.mjs', 'messages.mjs']) assert.equal(read(`../mods/agent-hq/${f}`), read(`../../.hc/${f}`), `cp .hc/${f} herdr-hq/mods/agent-hq/${f} 로 맞추세요`);
 });

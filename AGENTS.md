@@ -1,23 +1,23 @@
-# 프로젝트 지침 (모든 에이전트 공통)
+# Project instructions (all agents)
 
-<!-- herdr-agent-team:agents start — 이 블록은 init.mjs가 관리한다. 프로젝트 규칙은 블록 밖에 적는다. -->
-## 에이전트 팀 규칙
+<!-- herdr-agent-team:agents start — init.mjs manages this block. Write project rules outside it. -->
+## Agent team rules
 
-여러 AI 에이전트가 PM·풀스택·QA·아트 역할을 나눠 이 폴더에서 함께 작업한다. **작업을 시작하기 전에 `.hc/AGENTS.md`를 끝까지 읽고, 거기서 내 역할을 찾아 따른다**(Claude Code는 `CLAUDE.md`가 자동으로 불러온다).
+Several AI agents work together in this folder as PM, full-stack, QA and art. **Before you start any work, read all of `.hc/AGENTS.md`, find your role there and follow it** (Claude Code loads it automatically through `CLAUDE.md`).
 
-- 응답은 `.hc/team.json`의 `lang`에 맞춰 쓴다(`en`이면 영어, `ko`이거나 없으면 한국어). 코드·명령어·경로·식별자는 원문 그대로 둔다.
-- 지시문의 `담당 파일:` 밖은 고치지 않는다.
-- 사용자 승인 없이 배포, git push, 파일·데이터 삭제, 권한 우회를 하지 않는다.
-- 이 파일의 프로젝트 규칙이 팀 규칙과 다르면 프로젝트 규칙을 따른다. 단, 위 안전 규칙과 파일 소유 경계는 완화하지 않는다.
+- Reply in the language set by `lang` in `.hc/team.json` (`en` is English; `ko` or missing is Korean), even though these rules are in English. Keep code, commands, paths and identifiers as they are.
+- Do not edit anything outside the `Files:` (`담당 파일:`) line of your task.
+- Do not deploy, git push, delete files or data, or bypass permissions without the user's approval.
+- If a project rule in this file differs from the team rules, follow the project rule. It cannot loosen the safety rules above or file ownership.
 <!-- herdr-agent-team:agents end -->
 
-## 5. 프로젝트별 설정
+## 5. Project settings
 
-기술 스택·폴더 구조·명령·계약 파일 위치는 `.hc/prompts/project.md`에 적는다. 여기에는 팀 규칙보다 우선할 프로젝트 규칙과 승인 기록만 둔다.
+The tech stack, folder structure, commands and contract file locations go in `.hc/prompts/project.md`. Keep only project rules that override the team rules, and approval records, here.
 
-| 항목 | 값 |
+| Item | Value |
 |---|---|
-| Codex 권한 우회 승인 기록 | 없음 |
-| Antigravity 권한 우회 승인 기록 | 2026-12-09 사용자 승인 |
+| Codex bypass approval | none |
+| Antigravity bypass approval | 2026-12-09 approved by the user |
 
-우회는 사용자가 프로젝트 밖 설정 파일에 직접 적어야 적용된다(`.hc/docs/permissions.md`). 위 기록은 이력일 뿐이다.
+Bypass only takes effect when the user writes it in a settings file outside the project (`.hc/docs/permissions.md`). The records above are only a history.

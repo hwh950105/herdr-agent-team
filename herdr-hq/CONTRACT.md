@@ -14,6 +14,7 @@ herdr-hq/
     roles.json           역할의 화면 표시(이름·색·자리). 역할 종류와 고를 수 있는 AI는 .hc/team.mjs의 ROLES가 정한다
     feed.mjs             Node CLI: .hc·git 읽기
     team.mjs             .hc/team.mjs의 사본: 운영 설정 검증·저장
+    messages.mjs         .hc/messages.mjs의 사본: 스크립트 출력의 영어 글(프로젝트의 lang을 따름), 지시·보고 표시의 두 언어 이름
     catalog.mjs          고를 수 있는 역할·AI·모델·생각 깊이(JSON 한 줄). 읽기 전용
     apply.mjs            적용 버튼: team.json만 커밋하고 프로젝트의 `up --apply` 실행
     git-env.mjs          git을 부를 때 저장소 설정의 필터·hook·서명 프로그램과 원격 통신을 끄는 환경 변수(feed·git-detail·apply 공용). 필터를 끄므로 Git LFS 파일은 시각만 바뀌어도 수정됨으로 보일 수 있고, 필요한 내용이 없는 partial clone은 git 정보가 비어 보인다
@@ -272,4 +273,4 @@ export function gitView(model, { width, height, theme, selectedCommit, detail, l
 - `onSelect(memberId, cx)`, `onOpen(memberId, cx)`, `onSelectView(child, cx)`, `onToggleView(cx)`, `onSelectCommit(hash, cx)`, `onSelectFile(fileInfo, cx)`, `onRefresh(cx)`는 main.js가 넘긴다.
   화면 함수는 `run`·`setShared`·`exec`를 직접 부르지 않는다.
 - 모든 화면은 model.ok가 false이거나 members가 비어도 깨지지 않고 안내 문구를 보인다.
-- 모든 글자는 한국어. 색은 역할 `color`와 `theme()` 이름을 쓴다(다크 테마 기준).
+- 글자는 한국어로 쓰고 영어는 `i18n.js`에 둔다. 색은 역할 `color`와 `theme()` 이름을 쓴다(다크 테마 기준).

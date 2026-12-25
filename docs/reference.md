@@ -2,7 +2,7 @@
 
 **English** | [한국어](reference.ko.md) · [Back to README](../README.md)
 
-The detailed rule documents under `.hc/` are in Korean for now.
+The detailed rule documents under `.hc/` are in English.
 
 ## macOS vs Windows
 
@@ -38,7 +38,8 @@ Both use the same Herdr app and `hc` commands; the message format (`[hc-task]` /
 | `.hc/tasks/` | Sent task texts and wait state (git-ignored). Reservation and verification records live outside the project in `~/.local/state/hc-agents/` (Windows `%LOCALAPPDATA%\hc-agents\`) |
 | `.hc/scope.mjs`, `.hc/scope.test.mjs` | Shared Node 18+ ownership reservations, change checks, retry limits, verified records and mock tests; no external packages |
 | `.hc/harness.mjs`, `.hc/harness.example.json` | Runs the project's check commands and judges the evidence. Copy the example to `.hc/harness.json` and `verify` requires a passing run |
-| `.hc/team.json`, `.hc/team.mjs` | Team settings: on/off, AI, model and effort per role; mode (solo/auto/parallel), concurrent delegation limit, verification level, independent review |
+| `.hc/team.json`, `.hc/team.mjs` | Team settings: on/off, AI, model and effort per role; mode (solo/auto/parallel), concurrent delegation limit, verification level, independent review, language |
+| `.hc/messages.mjs` | English text of the script output, and the task and report fields in both languages |
 | `.hc/task.test.mjs` | Regression tests for `task.mjs` send/wait/report checks and agy log summary, using a mock `hc` |
 | `~/.config/hc-agents/<codex\|agy>-bypass.txt` | (Optional, outside the project) absolute paths of projects where you approved bypass mode. Created by you, never by an agent |
 | `.hc/reports/`, `.hc/qa/` | Agent reports and browser evidence (git-ignored) |
