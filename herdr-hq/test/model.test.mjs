@@ -123,6 +123,14 @@ test('터미널 이름의 역할로 자리를 정하고, 어떤 AI가 맡았는�
   assert.deepEqual([by.art, by.dev1, by.qa], [['codex', null], ['claude-code', 'codex'], [null, 'agy']]);
 });
 
+test('이름이 겹쳐 PM 주소가 붙은 팀원도 제 역할로 보고, 불합격 검토는 알린다', () => {
+  const report = { status: 'done', verdict: '불합격', ms: now };
+  const result = model({ terminals: [terminal('a', { name: 'repo-dev1-t52' }), terminal('b', { name: 'repo-qa-t52-2' })], tasks: [task({ target: 'b', state: 'done', report })] });
+  const role = (id) => result.members.find((m) => m.id === id).role.key;
+  assert.deepEqual([role('a'), role('b')], ['dev1', 'qa']);
+  assert.ok(result.alerts.some((a) => a.member === 'b' && a.text.includes('불합격')));
+});
+
 test('역할 순서와 주소순을 지키고 빈 자리, fallback, 표시 필드를 채운다', () => {
   const cwd = 'C:\\tmp\\project\\';
   const lead = terminal('lead', { labels: { 'herdr.space': 'one' }, foreground: { cwd }, cwd: 'C:\\tmp' });

@@ -1,6 +1,6 @@
 # Manager 모드 전환 기획
 
-작성: 2026-12-23. 상태: **승인됨(2026-12-24), 단계별 구현 중**. 기준 문서: `paseo-harness/manager-kit/DESIGN.md`(이하 원본).
+작성: 2026-12-23. 상태: **구현 완료(2026-12-25). 기록용이며 지금 규칙은 `.hc/AGENTS.md`와 `.hc/docs/`를 따른다.** 기준 문서: `paseo-harness/manager-kit/DESIGN.md`(이하 원본).
 
 ## 1. 결론
 

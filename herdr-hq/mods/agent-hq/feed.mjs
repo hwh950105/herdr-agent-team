@@ -38,7 +38,9 @@ function readReport(path, id) {
   const summaryLine = summaryIndex >= 0 ? body.slice(summaryIndex + 1).find((line) => line.trim()) : null;
   const isContent = (line) => line?.trim() && !/^#{1,6}\s/.test(line.trim());
   const summary = isContent(summaryLine) ? summaryLine : body.find(isContent);
-  return { status: match?.[1] === id ? match[2] : 'unknown', ms: file.ms, summary: truncate(summary?.trim() ?? '', 200) };
+  // scope.mjs verdictOf와 같은 규칙
+  const verdict = file.text.split(/^## 상세/m, 1)[0].match(/^[\s>*#\d.-]*(?:최종\s*)?판정[\s*]*[:：][\s*]*(통과|조건부|불합격)/m)?.[1] ?? null;
+  return { status: match?.[1] === id ? match[2] : 'unknown', verdict, ms: file.ms, summary: truncate(summary?.trim() ?? '', 200) };
 }
 
 function truncate(text, length) {
@@ -105,6 +107,7 @@ function readTask(hc, id, checks) {
   const verified = readClosure(`${record}.verified.json`, 'verified', 'note');
   const released = readClosure(`${record}.released.json`, 'released', 'reason');
   const { evidence = null, ...closed } = released ?? verified ?? {};
+  const unsent = !env || /^PENDING=1\r?$/m.test(env.text);   // 아직 보내지 않았거나 상대가 받았는지 확인하지 못했다
   const text = body?.text ?? '';
   const header = text.split(/\r?\n/, 1)[0].match(/^\[hc-task\]\s+id=(\S+)\s+from=(\S+)/);
   let goal = text.match(/^목표:[ \t]*([^\r\n]*)/m)?.[1].trim() ?? '';
@@ -128,13 +131,13 @@ function readTask(hc, id, checks) {
     closed: closed.type ? closed : null,
     // 확정된 작업은 그때의 증거, 아니면 마지막 검사 실행 기록
     check: evidence ? { status: evidence, verified: true } : checks.has(id) ? { status: checks.get(id), verified: false } : null,
-    state: closed.type ?? report?.status ?? (env ? 'working' : 'pending'),
+    state: closed.type ?? report?.status ?? (unsent ? 'pending' : 'working'),
     last_ms: Math.max(sent.ms, report?.ms ?? sent.ms, closed.ms ?? sent.ms),
   };
 
   const { from, target: to } = task;
   const events = [];
-  if (!isClaim) {
+  if (!isClaim && !(task.state === 'pending' && env && !task.nudges)) {   // 받았는지 모르는 첫 전송은 서류 배달로 그리지 않는다
     const type = task.fix_of ? 'fix' : task.browser ? 'qa' : 'assign';
     events.push({ ms: task.sent_ms, type, id, from, to, text: task.goal });
   }

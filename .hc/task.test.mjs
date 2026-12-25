@@ -20,7 +20,7 @@ case "$1" in
   read) [ "$MOCK_READ_FAIL" = yes ] && exit 1; echo "$MOCK_SCREEN"; exit 0 ;;
   get)
     if [ "$MOCK_SEND_OK" = working ] && [ -s "$MOCK_CALLS" ]; then MOCK_STATE=working; fi
-    printf '{"address":"t1","name":"%s","state":"live","status":{"state":"%s","app":"%s"},"turn":%s}\\n' "$([ "$2" = t2 ] && echo "$MOCK_ME")" "$MOCK_STATE" "$MOCK_APP" "$MOCK_TURN" ;;
+    printf '{"address":"t1","name":"%s","parent":"%s","cwd":"%s","state":"live","status":{"state":"%s","app":"%s"},"turn":%s}\\n' "$([ "$2" = t2 ] && echo "$MOCK_ME" || echo "\${MOCK_NAME-repo-dev1}")" "\${MOCK_PARENT-t2}" "\${MOCK_CWD-$MOCK_ROOT}" "$MOCK_STATE" "$MOCK_APP" "$MOCK_TURN" ;;
   send)
     printf 'send %s\\n' "$2" >> "$MOCK_CALLS"
     [ -n "$MOCK_SEND_OK" ] || exit 1
@@ -36,7 +36,7 @@ esac
     return spawnSync('/bin/bash', [path.join(dir, 'task.sh'), ...args], {
       input: '담당 파일: 없음\n', encoding: 'utf8',
       env: { ...process.env, PATH: bin + ':' + process.env.PATH, HC_TERMINAL_ID: 't2', HC_SCOPE_STATE: path.join(dir, 'tasks'),
-        MOCK_CALLS: calls, MOCK_STATE: state, MOCK_TURN: '7', ...extra },
+        MOCK_ROOT: root, MOCK_CALLS: calls, MOCK_STATE: state, MOCK_TURN: '7', ...extra },
     });
   }
   return { dir, calls: () => fs.readFileSync(calls, 'utf8'), run };
@@ -78,6 +78,17 @@ test('팀원 터미널에서는 send·nudge를 보내지 않는다', () => {
     assert.equal(r.status, 1); assert.match(r.stderr, /PM만/);
   }
   assert.doesNotMatch(f.calls(), /send/);
+});
+
+test('내가 띄운 이 프로젝트의 팀원에게만 보낸다', () => {
+  const f = fixture();
+  for (const [env, why] of [[{ MOCK_NAME: '' }, /팀원 이름이 아님/], [{ MOCK_NAME: 'my-shell' }, /팀원 이름이 아님/], [{ MOCK_PARENT: 't7' }, /이 PM이 띄운/], [{ MOCK_CWD: os.tmpdir() }, /작업 폴더가/], [{ MOCK_CWD: '' }, /작업 폴더가/]]) {
+    const r = f.run(['send', 't1', 'abc'], { MOCK_SEND_OK: 'working', ...env });
+    assert.equal(r.status, 1); assert.match(r.stderr, why);
+  }
+  assert.equal(f.calls(), '');
+  assert.equal(fs.existsSync(path.join(f.dir, 'tasks/abc.env')), false);
+  assert.equal(f.run(['send', 't1', 'abc'], { MOCK_SEND_OK: 'working', MOCK_NAME: 'repo-qa-t2-2' }).status, 0);   // 이름이 겹쳐 뒤가 붙은 팀원
 });
 
 test('제출 미확인이어도 차례가 시작됐으면 wait·nudge가 기록과 예약을 확정한다', () => {

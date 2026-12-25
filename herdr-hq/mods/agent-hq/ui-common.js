@@ -58,7 +58,7 @@ export function stateColor(state, theme) {
 
 export const TASK_STATE_LABELS = {
   working: "진행 중",
-  pending: "대기",
+  pending: "전송 확인 필요",
   done: "보고 완료",
   verified: "검증 완료",
   failed: "실패",
@@ -69,6 +69,15 @@ export const TASK_STATE_LABELS = {
 
 export function taskStateLabel(state) {
   return TASK_STATE_LABELS[state] ?? String(state ?? "-");
+}
+
+/** 작업 배지의 [글자, 색]. 끝난 검토는 판정이 통과가 아니면 판정을 보여 준다. */
+export function taskBadge(task, theme) {
+  const verdict = task.state === "done" ? task.report?.verdict : null;
+  if (verdict === "불합격") return ["검토 불합격", "#EF4444"];
+  if (task.kind === "claim" && task.state === "pending") return ["직접 작업 중", taskStateColor("working", theme)];
+  if (verdict === "조건부") return ["검토 조건부", "#EAB308"];
+  return [taskStateLabel(task.state), taskStateColor(task.state, theme)];
 }
 
 export function taskStateColor(state, theme) {

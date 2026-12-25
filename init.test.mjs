@@ -233,7 +233,9 @@ test('프로젝트 설정에서 검사 명령을 찾고, 끝나지 않거나 소
   assert.deepEqual(checks('web', { 'pnpm-lock.yaml': '', 'package.json': { devDependencies: { x: '1' }, scripts: { lint: 'eslint --fix .', 'type-check': 'tsc', test: 'vitest run', build: 'vite build' } } }),
     { requires: ['package.json', 'node_modules'], quick: [['pnpm', 'run', 'type-check'], ['pnpm', 'run', 'test']], full: [['pnpm', 'run', 'build']] });
   assert.deepEqual(checks('small', { 'package.json': { scripts: { test: 'node --test' } } }),
-    { requires: ['package.json'], quick: [['npm', 'run', 'test']], full: [['npm', 'run', 'test']] });
+    { requires: ['package.json'], quick: [['npm', 'run', 'test']], full: [] });
+  assert.deepEqual(checks('build-only', { 'package.json': { scripts: { build: 'vite build' } } }),
+    { requires: ['package.json'], quick: [['npm', 'run', 'build']], full: [] });
   assert.equal(checks('none', { 'package.json': { scripts: { test: 'echo "Error: no test specified" && exit 1', dev: 'vite' } } }), null);
   assert.equal(checks('watch', { 'package.json': { scripts: { test: 'jest --watchAll' } } }), null);
   assert.equal(checks('broken', { 'package.json': '{' }), null);

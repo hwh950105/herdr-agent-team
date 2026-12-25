@@ -9,9 +9,9 @@
 // send·nudge 종료 코드: 0 보냄(차례 시작 확인) / 5 제출 여부 확인 필요 / 6 보내지 않음(범위 겹침·수정 한도·작업 방식 등, scope.mjs) / 1 오류
 // 보고 메시지(hc send)는 빠질 수 있으므로 완료 판단은 보고 파일(.hc/reports/<작업ID>.md)로 한다.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { recordsDir, roleOf } from './team.mjs';
 import { ROOT, WIN, Stop, die, findDialog, hc, requireHerdr, run, sleep, statusOf, terminal } from './hc.mjs';
 
@@ -70,6 +70,14 @@ function refuseDialog(target) {
   if (dialog) die(`${target} 화면에 '${dialog}' 창이 떠 있습니다. 보내면 본문이 창에 입력됩니다. 사용자가 직접 고른 뒤 다시 보내세요`);
 }
 
+/** 기동 스크립트가 띄운 내 팀원인지 본다. 사용자 개인 터미널이나 다른 프로젝트의 팀원에게 지시가 가는 것을 막는다. */
+function refuseStranger(data) {
+  const role = roleOf(data.name), cwd = data.foreground?.cwd ?? data.cwd;
+  const inside = () => { try { const rel = relative(realpathSync.native(ROOT), realpathSync.native(cwd)); return !isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`); } catch { return false; } };
+  const why = !role || role === 'pm' ? '팀원 이름이 아님' : data.parent !== ME ? '이 PM이 띄운 터미널이 아님' : !inside() ? `작업 폴더가 이 프로젝트가 아님: ${cwd ?? '-'}` : null;
+  if (why) die(`${data.address} (${data.name ?? '이름 없음'}) 에는 작업을 보내지 않습니다(${why}). 기동 스크립트로 띄운 팀원에게만 보내세요`);
+}
+
 /** 상대가 차례를 시작했는지(working 또는 차례 증가) 확인한다. */
 async function submitted(target, before) {
   for (let tries = 0; ; tries++) {
@@ -90,6 +98,7 @@ async function submitted(target, before) {
 async function deliver(id, target, message, nudges) {
   const data = terminal(target);
   if (data?.address !== target || data.state !== 'live' || !['idle', 'done'].includes(statusOf(data))) die(`${target} 에 작업을 보낼 수 있는 상태가 아닙니다`);
+  refuseStranger(data);
   refuseDialog(target);
   const before = data.turn ?? 0;
   writeEnv(id, { target, turn: before, nudges, pending: true }, nudges === 0);
@@ -132,6 +141,7 @@ async function send(args) {
   if (!body) die('지시문 본문이 비었습니다');
   const data = terminal(name);
   if (data?.state !== 'live' || !data.address) die(`${name} 조회 실패(종료됐을 수 있음)`);
+  refuseStranger(data);
   const target = data.address, status = statusOf(data);
   if (status === 'working') die(`${target} 작업 중입니다. 먼저 끝나기를 기다리세요`);
   if (!['idle', 'done'].includes(status)) die(`${target} 상태=${status}. hc read ${target} --lines 60 으로 화면을 확인하세요`);

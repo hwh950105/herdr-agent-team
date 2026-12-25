@@ -73,11 +73,10 @@ function detectChecks(root) {
   if (has('go.mod')) { quick.push(['go', 'vet', './...'], ['go', 'test', './...']); full.push(['go', 'build', './...']); }
   if (has('Cargo.toml')) { quick.push(['cargo', 'test']); full.push(['cargo', 'build']); }
   if (has('pytest.ini') || ['pyproject.toml', 'requirements.txt', 'requirements-dev.txt'].some((file) => /\bpytest\b/.test(text(file)))) {
-    quick.push(has('uv.lock') ? ['uv', 'run', 'pytest'] : has('poetry.lock') ? ['poetry', 'run', 'pytest'] : ['python3', '-m', 'pytest']);
+    quick.push(has('uv.lock') ? ['uv', 'run', 'pytest'] : has('poetry.lock') ? ['poetry', 'run', 'pytest'] : [process.platform === 'win32' ? 'python' : 'python3', '-m', 'pytest']);
   }
   if (!quick.length && !full.length) return null;
-  // 두 묶음 모두 필요하다(빈 묶음은 harness.mjs 가 거부한다).
-  return { requires, quick: quick.length ? quick : full, full: full.length ? full : quick.slice(-1) };
+  return quick.length ? { requires, quick, full } : { requires, quick: full, full: [] };   // quick 은 비울 수 없다(harness.mjs)
 }
 const checksText = ({ requires, quick, full }) => {
   const rows = (list) => `[${list.map((row) => JSON.stringify(row)).join(', ')}]`;
@@ -356,11 +355,13 @@ console.log(result.refused.length ? '일부 항목을 배치하지 않았습니�
 const state = runDoctor(DST);
 const problems = [...state.prompts.errors, ...state.configs.errors, ...state.tools.filter((t) => t.level === 'error').map((t) => `${t.name}: ${t.detail}`)];
 console.log(problems.length ? `준비 상태: 조치 필요\n${problems.map((p) => `  - ${p}`).join('\n')}` : '준비 상태: 정상');
+const missing = state.tools.filter((t) => t.level === 'warn');
+if (missing.length) console.log(`아직 없는 도구:\n${missing.map((t) => `  - ${t.name}: ${t.detail}`).join('\n')}`);
 const path = (rel) => posix(relative(process.cwd(), join(DST, rel))) || rel;
 console.log(update ? `다음 단계:
   1. git diff 로 확인하고 커밋한다. 커밋 전에는 기동 스크립트가 터미널을 띄우지 않는다.
   2. 떠 있던 하위 터미널은 작업이 없을 때 닫고 다시 띄운다.` : `다음 단계:
-  1. ${path('.hc/prompts/project.md')} 에 프로젝트 설명과 규칙을 채운다. PM에게 "프로젝트를 읽고 채워 줘"라고 맡겨도 된다.
-  2. ${path('.hc/harness.json')} 의 검사 명령이 맞는지 확인한다. 역할별 AI를 바꾸려면 .hc/task.sh team set roles.dev2.ai codex 처럼 정한다(기본: PM·풀스택 2·QA는 Claude, 풀스택 1은 Codex).
-  3. 모두 커밋한다. 커밋 전에는 기동 스크립트가 터미널을 띄우지 않는다.
-  4. Herdr 앱에서 이 폴더를 열고, 앱 안 터미널에서 node .hc/up.mjs pm으로 PM을 시작한 뒤 "에이전트 팀 띄워 줘"라고 요청한다.`);
+  1. ${path('.hc/harness.json')} 의 검사 명령이 맞는지 확인한다. 역할별 AI를 바꾸려면 ${process.platform === 'win32' ? 'powershell -NoProfile -ExecutionPolicy Bypass -File .hc\\task.ps1' : '.hc/task.sh'} team set roles.dev2.ai codex 처럼 정한다(기본: PM·풀스택 2·QA는 Claude, 풀스택 1은 Codex).
+  2. 모두 커밋한다(git 저장소가 아니면 먼저 git init). 기동 스크립트는 이 커밋을 기준으로 권한 파일이 바뀌었는지 확인하고, 커밋하지 않은 변경이 있으면 터미널을 띄우지 않는다.
+  3. Herdr 앱에서 이 폴더를 열고, 앱 안 터미널에서 node .hc/up.mjs pm으로 PM을 시작한다.
+  4. PM에게 "프로젝트를 읽고 .hc/prompts/project.md를 채워서 커밋해 줘", 이어서 "에이전트 팀 띄워 줘"라고 요청한다.`);

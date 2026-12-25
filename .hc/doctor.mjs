@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planOf } from './harness.mjs';
-import { describeTeam, loadTeam, recordsDir } from './team.mjs';
+import { AIS, DEFAULT_TEAM, ROLES, describeTeam, loadTeam, recordsDir } from './team.mjs';
 import { DEFAULT_ROOT, isProjectContextCustomized, validatePrompts } from './prompts.mjs';
 
 const STALE_MS = 30 * 60 * 1000; // 30분 이상 미결이면 장기 작업 경고
@@ -17,13 +17,13 @@ function hasCommand(cmd) {
   return r.status === 0;
 }
 
-function checkTools() {
+function checkTools(root) {
   const checks = [];
   checks.push({ name: 'node', ok: true, detail: process.version, level: 'ok' });
   for (const [cmd, required] of [
     ['git', true],
     ['hc', false],
-    ['ego-browser', false],
+    ...(process.platform === 'win32' ? [] : [['ego-browser', false]]),   // Windows의 브라우저 검증은 Playwright
   ]) {
     const found = hasCommand(cmd);
     checks.push({
@@ -32,6 +32,14 @@ function checkTools() {
       level: found ? 'ok' : required ? 'error' : 'warn',
       detail: found ? '설치됨' : required ? '필수 명령 없음' : '미설치(해당 기능 사용 시 필요)',
     });
+  }
+  let roles = DEFAULT_TEAM.roles;
+  try { roles = loadTeam(root)?.roles ?? roles; } catch { /* 설정 오류는 checkConfigs 가 알린다 */ }
+  for (const ai of Object.keys(AIS)) {
+    const users = Object.keys(roles).filter((r) => roles[r].on && roles[r].ai === ai).map((r) => ROLES[r].label);
+    if (!users.length) continue;
+    const ok = hasCommand(ai);
+    checks.push({ name: ai, ok, level: ok ? 'ok' : 'warn', detail: ok ? '설치됨' : `${users.join('·')} 이(가) 쓰는 ${AIS[ai].label} CLI가 없어 기동이 멈춥니다. 설치하거나 다른 AI로 바꾸세요(team set roles.<역할>.ai <AI>)` });
   }
   return checks;
 }
@@ -148,7 +156,7 @@ function checkOpenTasks(root, now = Date.now()) {
 
 export function runDoctor(root = DEFAULT_ROOT, now = Date.now()) {
   const promptValidation = validatePrompts(root);
-  const tools = checkTools();
+  const tools = checkTools(root);
   const configs = checkConfigs(root);
   const tasks = checkOpenTasks(root, now);
 
@@ -189,6 +197,7 @@ if (isMain) {
       .map((t) => `${t.name}:${t.ok ? 'OK' : t.level === 'error' ? 'ERR' : 'WARN'}`)
       .join(', ');
     console.log(`2) 런타임 도구: ${toolLine}`);
+    for (const t of report.tools.filter((t) => t.level !== 'ok')) console.warn(`   [주의] ${t.name}: ${t.detail}`);
 
     console.log(`3) 권한·설정 파일: ${report.configs.ok ? '정상' : '오류'}`);
     for (const e of report.configs.errors) console.error(`   [오류] ${e}`);

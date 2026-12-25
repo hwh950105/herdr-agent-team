@@ -46,6 +46,15 @@ mkdirSync(join(config, 'hc-agents'), { recursive: true });
 const work = mkdtempSync(join(config, 'hc-agents', 'apply-'));
 process.on('exit', () => rmSync(work, { recursive: true, force: true }));
 
+mkdirSync(join(work, '.hc'));
+for (const { name, code } of scripts) writeFileSync(join(work, '.hc', name), code);
+const runUp = (flag, more = {}) => call(process.execPath, [join(work, '.hc', 'up.mjs'), flag], 300000, { HC_SCOPE_ROOT: root, ...more });
+// 다른 권한 파일이 커밋돼 있지 않으면 기동이 거부된다. 설정만 커밋되고 봇은 그대로인 상태를 막으려고 먼저 확인한다(옛 템플릿에는 이 확인이 없다).
+if (pm && up.includes("'--check'")) {
+  const ready = runUp('--check');
+  if (ready.status !== 0) stop(`설정을 커밋하지 않았습니다. ${(ready.stderr ?? '').trim() || '기동 전 확인이 끝나지 않았습니다.'}`);
+}
+
 const saved = git('cat-file', 'blob', `${head}:./${TEAM}`);
 if (saved.status !== 0 || saved.stdout.replaceAll('\r\n', '\n') !== settings) {
   for (const ref of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'REBASE_HEAD']) if (git('rev-parse', '--verify', '-q', ref).status === 0) stop('병합·리베이스가 진행 중이라 커밋하지 않았습니다. 끝낸 뒤 다시 누르세요.');
@@ -71,8 +80,6 @@ try { probe = JSON.parse(call('hc', ['run', '--no-parent', '--cwd', SAFE_CWD, '-
 if (probe?.address) call('hc', ['rm', probe.address]);
 const socket = probe?.output?.trim();
 if (!socket || socket === 'undefined') stop('Herdr 연결 정보를 읽지 못했습니다. PM에게 "팀 설정 적용해 줘"라고 요청하세요.');
-mkdirSync(join(work, '.hc'));
-for (const { name, code } of scripts) writeFileSync(join(work, '.hc', name), code);
-const r = call(process.execPath, [join(work, '.hc', 'up.mjs'), '--apply'], 300000, { HC_SCOPE_ROOT: root, HC_TERMINAL_ID: pm, HC_TERMINAL_SOCKET: socket });
+const r = runUp('--apply', { HC_TERMINAL_ID: pm, HC_TERMINAL_SOCKET: socket });
 process.stdout.write(r.stdout ?? '');
 if (r.status !== 0) stop((r.stderr ?? '').trim() || '기동 스크립트가 끝나지 않았습니다.');

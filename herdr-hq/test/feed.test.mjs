@@ -70,7 +70,7 @@ test('작업과 보고를 읽고 검증·해제의 시각과 이벤트를 보존
   assert.deepEqual(feed.tasks[0], {
     id: 'fix', from: 't1', target: 't2', kind: 'task', fix_of: 'prior', attempt: 1,
     goal, scope: 'src/, test/', browser: true, nudges: 3, sent_ms: base,
-    report: { status: 'done', ms: base + 1000, summary },
+    report: { status: 'done', verdict: null, ms: base + 1000, summary },
     check: null, closed: { type: 'released', ms: base + 3000, note: '범위 해제' },
     state: 'released', last_ms: base + 3000,
   });
@@ -84,6 +84,18 @@ test('작업과 보고를 읽고 검증·해제의 시각과 이벤트를 보존
     { ms: base, type: 'fix', id: 'fix', from: 't1', to: 't2', text: goal },
     { ms: base - 1000, type: 'qa', id: 'qa', from: 't1', to: 't3', text: '브라우저 검증' },
   ]);
+});
+
+test('검토 판정을 따로 읽고, 받았는지 확인하지 못한 첫 전송은 진행 중으로 보지 않는다', (t) => {
+  const dir = project(t);
+  for (const id of ['a', 'b', 'c']) fixture(dir, `tasks/${id}.md`, `[hc-task] id=${id} from=t1\n목표: x\n`);
+  fixture(dir, 'tasks/a.env', 'TARGET=t2\n'); fixture(dir, 'reports/a.md', '[hc-report] id=a status=done\n## 요약\n**판정: 불합격**\n## 상세\n판정: 통과\n');
+  fixture(dir, 'tasks/b.env', 'TARGET=t2\nTURN=1\nNUDGES=0\nPENDING=1\n');
+  fixture(dir, 'tasks/c.env', 'TARGET=t2\nTURN=1\nNUDGES=0\n');
+  const { tasks, events } = runFeed(dir), by = Object.fromEntries(tasks.map((x) => [x.id, x]));
+  assert.equal(by.a.report.verdict, '불합격');
+  assert.deepEqual([by.b.state, by.c.state], ['pending', 'working']);
+  assert.deepEqual(events.filter((e) => e.type === 'assign').map((e) => e.id).sort(), ['a', 'c']);
 });
 
 test('직접 작업 예약은 예약자와 목표를 표시하고 검증·해제 이벤트만 남긴다', (t) => {
@@ -139,7 +151,7 @@ test('깨진 JSON은 건너뛰고 작업·보고와 기본 상태를 읽는다',
   assert.equal(tasks.working.target, 't2');
   assert.equal(tasks.working.attempt, 0);
   assert.equal(tasks.reported.state, 'unknown');
-  assert.deepEqual(tasks.reported.report, { status: 'unknown', ms: base + 1000, summary: '첫 본문' });
+  assert.deepEqual(tasks.reported.report, { status: 'unknown', verdict: null, ms: base + 1000, summary: '첫 본문' });
 });
 
 test('작업 기본 한도는 40개이고 이벤트는 전체 작업에서 최근 60개를 고른다', (t) => {
@@ -364,6 +376,10 @@ test('저장소 설정에 적힌 필터·서명 확인 프로그램을 실행하
   writeFileSync(join(dir, '.gitattributes'), '* filter=x\n');
   fixture(dir, 'team.json', '[]', base + 5000); // 크기가 같아 git이 내용을 비교한다
   const seen = runFeed(dir);
+  const detail = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('../mods/agent-hq/git-detail.mjs', import.meta.url)), dir, ...args], { encoding: 'utf8' });
+  assert.match(detail('file', '.hc/team.json').stdout, /^-\{\}[\s\S]*^\+\[\]/m);
+  assert.match(detail('commit', seen.git.commits[0].hash).stdout, /team\.json \|[\s\S]*^diff --git/m);
+  for (const bad of [['commit', '--output=x'], ['commit', 'HEAD'], ['other', 'x'], []]) assert.equal(detail(...bad).status, 1);
   assert.equal(seen.team.uncommitted, true); assert.ok(seen.git.changes.modified >= 1);
   assert.throws(() => readFileSync(ran), /ENOENT/);
   spawnSync('git', ['-c', 'core.fsmonitor=false', 'status'], { cwd: dir, stdio: 'ignore' });

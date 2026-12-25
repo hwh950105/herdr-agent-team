@@ -284,7 +284,8 @@ function recordState(rec, { verified, released }) {
   if (rec.kind === 'claim') return 'working';
   const r = reportStatus(rec.id);
   if (r) return r;
-  return fs.existsSync(f(rec.id, 'env')) ? 'working' : 'pending';
+  // 아직 보내지 않았거나(기록 없음) 상대가 받았는지 확인하지 못했으면(PENDING=1) pending
+  try { return /^PENDING=1\r?$/m.test(fs.readFileSync(f(rec.id, 'env'), 'utf8')) ? 'pending' : 'working'; } catch { return 'pending'; }
 }
 function allRecords() {
   let names = [];
@@ -337,8 +338,9 @@ function reserve({ id, target, name, body, fixOf, kind }) {
   if (fs.existsSync(f(id, 'env'))) throw new Refuse(`이미 보낸 작업ID입니다: ${id}`, 1);
   const scope = parseScope(body);
   if (scope.status === 'unparsed') throw new Refuse(`담당 파일을 경로로 해석할 수 없어 예약하지 않습니다: ${scope.raw || '(빈 값)'}\n형식: "담당 파일: src/a.js, test/", 고칠 파일이 없으면 "담당 파일: 없음" (괄호 설명은 한 칸 띄어서, 공백이 있는 이름은 이미 있는 파일만, 링크를 거치는 경로는 실제 경로로)`, 8);
+  if (scope.status === 'none') throw new Refuse(`'담당 파일:' 줄이 없어 보내지 않습니다. 고칠 파일을 적으세요: "담당 파일: src/a.js, test/", 없으면 "담당 파일: 없음"`, 8);
   const { mode, level } = kind === 'claim' ? { mode: '구현', level: null } : directive(body);
-  if (READ_ONLY.includes(mode) && (scope.status !== 'applied' || scope.entries.length)) throw new Refuse(`모드: ${mode} 는 읽기 전용입니다. '담당 파일: 없음' 으로 보내세요.`);
+  if (READ_ONLY.includes(mode) && scope.entries.length) throw new Refuse(`모드: ${mode} 는 읽기 전용입니다. '담당 파일: 없음' 으로 보내세요.`);
   const existing = load(id);
   if (existing) {
     if (isDone(id) || reportStatus(id) || existing.target !== target || existing.fixOf !== (fixOf || null) || JSON.stringify(existing.scope) !== JSON.stringify(scope)) throw new Refuse(`이미 예약된 작업ID입니다: ${id}`, 1);
@@ -360,17 +362,13 @@ function reserve({ id, target, name, body, fixOf, kind }) {
       throw new Refuse(`중단: ${root} 계열의 자동 수정이 이미 ${MAX_FIX}회입니다(${fixOf} 까지). 더 재지시하지 말고 원인과 시도 내역을 사용자에게 보고하세요.`);
     }
   }
-  if (scope.status === 'applied') {
-    const hits = [];
-    for (const r of active(root)) {
-      if (r.id === id || r.scope.status !== 'applied') continue;
-      const o = overlaps(scope.entries, r.scope.entries);
-      if (o) hits.push(`  ${r.id} (${r.target}, ${stateOf(r)}): ${o}`);
-    }
-    if (hits.length) throw new Refuse(`범위 겹침: ${id} 의 담당 파일이 진행 중인 작업과 겹칩니다. 순서를 나누거나 범위를 조정하세요.\n${hits.join('\n')}`);
-  } else {
-    err(`경고: ${id} 에 '담당 파일:' 줄이 없어 소유 검사 미적용. 형식: "담당 파일: src/a.js, test/" (괄호 설명 가능)`);
+  const hits = [];
+  for (const r of active(root)) {
+    if (r.id === id || r.scope.status !== 'applied') continue;
+    const o = overlaps(scope.entries, r.scope.entries);
+    if (o) hits.push(`  ${r.id} (${r.target}, ${stateOf(r)}): ${o}`);
   }
+  if (hits.length) throw new Refuse(`범위 겹침: ${id} 의 담당 파일이 진행 중인 작업과 겹칩니다. 순서를 나누거나 범위를 조정하세요.\n${hits.join('\n')}`);
   if (existing) return { root: existing.root, attempt: existing.attempt, mode };
   writeJson(id, 'scope.json', { id, target, kind: kind || 'task', root, fixOf: fixOf || null, attempt, mode, level, scope, baseline: scan(), startedAt: new Date().toISOString() });
   return { root, attempt, mode };

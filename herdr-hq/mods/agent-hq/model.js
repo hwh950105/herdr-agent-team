@@ -28,9 +28,10 @@ function selectTeam(terminals, spaceId, now) {
 
 function roleMatches(role, terminal, lead) {
   const match = role.match;
+  const name = terminal.name?.replace(/-t[0-9][0-9a-z]*(-\d+)?$/, ''); // 이름이 겹칠 때 up.mjs가 붙이는 '-<PM 주소>'(team.mjs roleOf와 같은 규칙)
   return Boolean(match && (
     (match.lead === true && terminal === lead) ||
-    (match.suffix && terminal.name?.endsWith(match.suffix)) ||
+    (match.suffix && name?.endsWith(match.suffix)) ||
     (match.app && match.app === terminalApp(terminal)) ||
     // agent:false = 에이전트 상태를 보고하지 않는 터미널(hc run --bg로 띄운 서버·watch 등)
     (match.agent === false && terminal !== lead && terminal.status == null && !terminalApp(terminal))
@@ -174,6 +175,12 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
     if (m?.status === 'idle' && now - task.sent_ms >= 300_000) {
       alerts.push({ rank: 4, level: 'warn', text: `${m.name}(${m.id})의 ${task.id} 작업 보고를 확인해 주세요.`, member: m.id });
     }
+  }
+
+  for (const task of taskRecords) {
+    if (task.state !== 'done' || task.report?.verdict !== '불합격') continue;
+    const m = membersByAddress.get(task.target);
+    alerts.push({ rank: 4, level: 'warn', text: `${m ? `${m.name}(${m.id})의 ` : ''}${task.id} 검토 결과가 불합격입니다.`, member: m?.id ?? null });
   }
 
   alerts.sort((a, b) => a.rank - b.rank);

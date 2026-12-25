@@ -14,8 +14,7 @@ import {
   sectionCard,
   stateColor,
   stateLabel,
-  taskStateColor,
-  taskStateLabel,
+  taskBadge,
   tc,
   withAlpha,
 } from "./ui-common.js";
@@ -341,7 +340,7 @@ function renderMemberDetail(
   // 현재 작업
   if (member.task) {
     const tk = member.task;
-    const tkCol = taskStateColor(tk.state, theme);
+    const [tkLabel, tkCol] = taskBadge(tk, theme);
     children.push(
       v_flex()
         .w_full()
@@ -380,7 +379,7 @@ function renderMemberDetail(
                 .whitespace_nowrap()
                 .font_semibold()
                 .text_color(tkCol)
-                .child(taskStateLabel(tk.state)),
+                .child(tkLabel),
             ),
         )
         .child(
@@ -468,7 +467,7 @@ function renderTasksSection(model, memberMap, { theme, onSelect }) {
   }
 
   const rows = tasks.map((tk, idx) => {
-    const col = taskStateColor(tk.state, theme);
+    const [label, col] = taskBadge(tk, theme);
     const targetMember = tk.target ? memberMap.get(tk.target) : null;
     const targetName = targetMember
       ? targetMember.name || targetMember.role?.label || targetMember.id
@@ -530,7 +529,7 @@ function renderTasksSection(model, memberMap, { theme, onSelect }) {
                 .whitespace_nowrap()
               .font_semibold()
               .text_color(col)
-              .child(taskStateLabel(tk.state)),
+              .child(label),
           ),
       )
       .child(

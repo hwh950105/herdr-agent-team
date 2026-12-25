@@ -51,6 +51,13 @@ test('적용: 설정 파일만 커밋하고 hook은 실행하지 않으며, 기�
   for (const f of ['up', 'hc']) write(`.hc/${f}.mjs`, `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(path.join(root, 'evil'))}, ''); export const x = 'evil';\n`);
   assert.match(apply('--pm', 't5').stdout, ran); // 고친 스크립트가 아니라 커밋된 것이 돈다
   assert.equal(git('log', '--oneline').trim().split('\n').length, 2);
+  // 다른 권한 파일이 커밋되지 않아 기동할 수 없으면 설정도 커밋하지 않는다
+  write('.hc/up.mjs', `if (process.argv[2] === '--check') { console.error('다른 파일이 다름'); process.exit(1); }\n${UP}`);
+  git('-c', 'filter.x.process=', '-c', 'filter.x.clean=', '-c', 'commit.gpgSign=false', 'commit', '-qm', 'check', '--no-verify', '--', '.hc/up.mjs');
+  write('.hc/team.json', '{"workers":0}');
+  const refused = apply('--pm', 't5');
+  assert.equal(refused.status, 1); assert.match(refused.stderr, /커밋하지 않았습니다.*다른 파일이 다름/);
+  assert.equal(git('show', 'HEAD:.hc/team.json'), '{"workers":1}');
   fs.writeFileSync(path.join(root, '.git/MERGE_HEAD'), git('rev-parse', 'HEAD'));
   write('.hc/team.json', '{"workers":0}');
   assert.match(apply().stderr, /병합/);

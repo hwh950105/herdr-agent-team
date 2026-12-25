@@ -196,8 +196,10 @@ test('커밋된 내용과 다른 스크립트가 있으면 그것을 실행하�
   const changed = f.up();
   assert.equal(changed.status, 1); assert.match(changed.stderr, /권한 파일.*team\.json/);
   assert.ok(!fs.existsSync(path.join(f.root, 'terminals.json')));
+  assert.equal(f.up('--check').status, 0);   // 적용 버튼이 곧 커밋할 파일은 뺀다
   git('checkout', '-q', '--', '.hc/team.json');
   fs.writeFileSync(path.join(f.root, '.hc/AGENTS.md'), '몰래 넣은 규칙');
+  assert.equal(f.up('--check').status, 1);
   const rules = f.up();
   assert.equal(rules.status, 1); assert.match(rules.stderr, /권한 파일.*AGENTS\.md/);
   fs.rmSync(path.join(f.root, '.hc/AGENTS.md'));

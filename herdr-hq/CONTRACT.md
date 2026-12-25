@@ -17,6 +17,7 @@ herdr-hq/
     catalog.mjs          고를 수 있는 역할·AI·모델·생각 깊이(JSON 한 줄). 읽기 전용
     apply.mjs            적용 버튼: team.json만 커밋하고 프로젝트의 `up --apply` 실행
     git-env.mjs          git을 부를 때 저장소 설정의 필터·hook·서명 프로그램과 원격 통신을 끄는 환경 변수(feed·apply 공용). 필터를 끄므로 Git LFS 파일은 시각만 바뀌어도 수정됨으로 보일 수 있고, 필요한 내용이 없는 partial clone은 git 정보가 비어 보인다
+    git-detail.mjs       Git 화면의 커밋·파일 상세(git show·diff). 화면 코드는 git을 직접 부르지 않는다
     limits.mjs           AI별 남은 한도(JSON 한 줄). 각 CLI의 조회 명령만 쓰고 읽기 전용
     limits-view.js       왼쪽 하단 한도 줄과 설정 화면의 한도 카드
     settings.js          에이전트 설정 화면
@@ -90,13 +91,14 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
       "sent_ms": 1796900000000,       // tasks/<id>.md mtime (claim이면 scope.json mtime)
       "report": {                     // reports/<id>.md 없으면 null
         "status": "done",             // 첫 줄 "[hc-report] id=<id> status=(done|failed|blocked)", 형식 불일치면 "unknown"
+        "verdict": null,              // 요약의 "판정: 통과|조건부|불합격". 없으면 null
         "ms": 1796910000000,          // mtime
         "summary": "…"                // "## 요약" 다음 첫 비어있지 않은 줄, 없으면 첫 줄 다음 첫 내용 줄. 200자 자름
       },
       "closed": null,                 // tasks/<id>.verified.json → {"type":"verified","ms","note"}, released.json → {"type":"released","ms","note":reason}
       "check": null,                  // {"status","verified"}. verified:true는 verify 때 저장된 증거(PASS·PARTIAL·MANUAL),
                                       // false는 results.jsonl의 마지막 실행(pass·fail·timeout·cancelled·unfinished·unknown). 지금 소스와 맞는지는 판정하지 않는다
-      "state": "done",                // released > verified > report.status > (env 있음 ? "working" : "pending")
+      "state": "done",                // released > verified > report.status > (env 있고 PENDING=1이 아님 ? "working" : "pending")
       "last_ms": 1796910000000        // sent_ms, report.ms, closed.ms 중 최대
     }
   ],
@@ -109,7 +111,7 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
 }
 ```
 
-- `kind:"claim"`(PM 직접 작업 예약)은 `from`을 scope.json target으로, 빈 `goal`을 `"직접 작업: <scope>"`로 채우고 assign 이벤트를 만들지 않는다.
+- `kind:"claim"`(PM 직접 작업 예약)은 `from`을 scope.json target으로, 빈 `goal`을 `"직접 작업: <scope>"`로 채우고 assign 이벤트를 만들지 않는다. 상대가 받았는지 확인하지 못한 첫 전송(`PENDING=1`)도 확인될 때까지 만들지 않는다.
 - 이벤트 `type`: `assign`(일반 지시), `fix`(fix_of가 있는 재작업 지시), `qa`(browser가 true인 지시),
   `report`(보고 도착), `verify`(verified.json), `release`(released.json). 우선순위 fix > qa > assign.
 - 파일은 BOM을 제거하고 CRLF·LF 모두 읽는다. 깨진 JSON·없는 파일은 그 항목만 건너뛴다.

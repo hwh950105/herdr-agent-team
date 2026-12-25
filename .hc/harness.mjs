@@ -1,5 +1,5 @@
 // 프로젝트 검사 명령 실행과 증거 판정. 의존성 없음(Node 18+). scope.mjs 의 test·verify·status 가 쓴다.
-// 설정 .hc/harness.json: { "requires": ["package.json"], "quick": [["npm","test"]], "full": [["npm","run","build"]] }
+// 설정 .hc/harness.json: { "requires": ["package.json"], "quick": [["npm","test"]], "full": [["npm","run","build"]] } (추가 검사가 없으면 "full": [])
 // 기록 .hc/results.jsonl: 시작·종료를 JSON 한 줄씩. 명령의 출력 본문은 저장하지 않는다.
 // 한계: 쓰기 권한이 있는 에이전트는 기록을 위조할 수 있다. 실수로 빠뜨린 검증을 막는 장치이지 보안 경계가 아니다.
 import fs from 'node:fs';
@@ -31,6 +31,7 @@ export function planOf(root, full) {
   for (const p of requires) if (!fs.existsSync(path.join(root, p))) throw new Refuse(`검사 전에 필요한 경로가 없습니다: ${p}`, 1);
   return (full ? ['quick', 'full'] : ['quick']).flatMap((group) => {
     const rows = config?.[group];
+    if (group === 'full' && Array.isArray(rows) && !rows.length) return [];   // 추가 검사가 없다고 명시한 것
     if (!Array.isArray(rows) || !rows.length) throw new Refuse(`.hc/harness.json 의 ${group} 에 검사 명령이 없습니다.`, 1);
     return rows.map((row, i) => {
       if (!Array.isArray(row) || !row.length || !row.every((s) => typeof s === 'string') || !row[0]) throw new Refuse(`.hc/harness.json 의 ${group} ${i + 1}번째 명령은 문자열 배열이어야 합니다.`, 1);
@@ -73,7 +74,7 @@ export async function runChecks(root, { id, full, keyOf }) {
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
   for (const s of signals) process.on(s, cancel);
   try {
-    append(root, { v: 1, event: 'start', run, at: Date.now(), id, scope: full ? 'full' : 'quick', pid: process.pid, by: process.env.HC_TERMINAL_ID ?? null, key: keyOf() });
+    append(root, { v: 1, event: 'start', run, at: Date.now(), id, scope: full ? 'full' : 'quick', groups: [...new Set(plan.map((p) => p.group))], pid: process.pid, by: process.env.HC_TERMINAL_ID ?? null, key: keyOf() });
     for (const { group, index, row } of plan) {
       if (stopped) break;
       console.log(`[${group} ${index}] ${row.join(' ')}`);
@@ -101,7 +102,7 @@ export async function runChecks(root, { id, full, keyOf }) {
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 function complete(first, last) {
-  const groups = first.scope === 'full' ? ['quick', 'full'] : ['quick'];
+  const groups = first.groups ?? (first.scope === 'full' ? ['quick', 'full'] : ['quick']);   // groups: 그때 실행하기로 한 묶음
   if (last.code !== 0 || !Array.isArray(last.checks) || last.checks.length !== last.planned) return false;
   let at = 0;
   for (const group of groups) {

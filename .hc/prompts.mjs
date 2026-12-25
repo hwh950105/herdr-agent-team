@@ -4,6 +4,7 @@
 //   node .hc/prompts.mjs validate                 필수 항목·크기 검사
 //   node .hc/prompts.mjs header <터미널 이름>      지시문 앞에 붙일 줄. 팀 터미널이 아니면 빈 출력
 //   node .hc/prompts.mjs show <역할|터미널 이름>   실제로 적용되는 프롬프트
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,11 +45,14 @@ export function buildPromptHeader(root, target) {
   const role = String(target).split(/\s+/).map(roleOf).find(Boolean);
   if (!role) return '';
   const project = projectFile(root);
+  // 판: 내용이 바뀌면 달라진다. 지시마다 같은 파일을 다시 읽지 않게 하되, 고친 내용은 놓치지 않게 한다.
+  const edition = (file) => `${file} (판 ${createHash('sha1').update(read(file) ?? '').digest('hex').slice(0, 7)})`;
   return [
     `[역할] 너는 이 팀의 ${ROLES[role].label}(${role})이다.${role === 'pm' ? '' : ' PM이 아니다.'}`,
     `[공동 규칙] 이 세션에서 아직 읽지 않았으면 먼저 ${join(root, '.hc', 'AGENTS.md')} 를 끝까지 읽고 따른다.`,
-    ...(project ? [`[프로젝트 규칙] 시작 전에 ${project} 를 확인한다.`] : []),
-    `[역할 지침] 시작 전에 ${fileOf(root, ROLES[role].prompt)} 를 읽고 따른다(이 지시·.hc/AGENTS.md 와 다르면 그쪽이 우선).`,
+    ...(project ? [`[프로젝트 규칙] 시작 전에 ${edition(project)} 를 확인한다.`] : []),
+    `[역할 지침] 시작 전에 ${edition(fileOf(root, ROLES[role].prompt))} 를 읽고 따른다(이 지시·.hc/AGENTS.md 와 다르면 그쪽이 우선).`,
+    '위 파일은 이 세션에서 같은 판을 이미 읽었고 내용이 대화에 남아 있으면 다시 읽지 않는다.',
   ].join('\n');
 }
 

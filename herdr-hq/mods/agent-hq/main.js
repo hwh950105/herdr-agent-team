@@ -16,7 +16,7 @@ import { settingsView } from "./settings.js";
 
 const K = { feed: "agent-hq.feed", roles: "agent-hq.roles", sel: "agent-hq.selected", totoName: "agent-hq.totoName", limits: "agent-hq.limits" };
 const FALLBACK_ROLES = {
-  roles: [{ key: "pm", label: "PM · 총괄", agent: "Claude Code", color: "#F59E0B", species: "crab", prompt: ".hc/prompts/pm.md", zone: "pm", seat: true, match: { lead: true } }],
+  roles: [{ key: "pm", label: "PM · 총괄", color: "#F59E0B", prompt: ".hc/prompts/pm.md", zone: "pm", seat: true, match: { lead: true } }],
   fallback: { key: "guest", label: "게스트", agent: "기타", color: "#94A3B8", species: "sheep", zone: "lounge", seat: false },
 };
 const LIMITS_MS = 300000; // 한도는 CLI를 띄워 묻기 때문에 5분마다만 읽는다.
@@ -88,6 +88,9 @@ export function currentModel() {
   else if (!model.members.some((m) => m.address) && model.ok) model = { ...model, members: [], error: "이 Workspace에는 아직 에이전트가 없습니다." };   // 빈 자리만 있으면 비운다. 오류가 아니므로 ok 는 그대로 둔다
   return model;
 }
+
+// 화면에서 git을 직접 부르지 않는다: 저장소 설정에 적힌 프로그램이 실행될 수 있다(git-detail.mjs).
+const gitDetail = (dir, kind, value) => exec("node", [`${appHome()}/mods/agent-hq/git-detail.mjs`, dir, kind, value], { timeout: 25000 });
 
 function validRoles(r) {
   const ok = (x) => x && typeof x.key === "string" && typeof x.color === "string" && typeof x.zone === "string";
@@ -261,11 +264,7 @@ export default class AgentHq extends View {
     cx.spawn(async (cx) => {
       let result;
       try {
-        const r = await exec(
-          "git",
-          ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "show", "--no-ext-diff", "--no-textconv", "--stat", "--patch", "--format=", hash],
-          { cwd: dir, timeout: 10000 },
-        );
+        const r = await gitDetail(dir, "commit", hash);
         if (r.code !== 0) {
           result = { error: `커밋 상세를 읽지 못했습니다 (종료 코드 ${r.code}).` };
         } else {
@@ -311,18 +310,7 @@ export default class AgentHq extends View {
             };
           }
         } else {
-          let r = await exec(
-            "git",
-            ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "HEAD", "--", filePath],
-            { cwd: dir, timeout: 10000 },
-          );
-          if (r.code !== 0) {
-            r = await exec(
-              "git",
-              ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "--", filePath],
-              { cwd: dir, timeout: 10000 },
-            );
-          }
+          const r = await gitDetail(dir, "file", filePath);
           if (r.code !== 0) {
             result = { error: `git diff 실행 실패 (종료 코드 ${r.code}).` };
           } else {

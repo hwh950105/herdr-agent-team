@@ -3,6 +3,7 @@
 //   up [--art [codex|agy]] [--no-qa]           PM 터미널에서 실행. --art: 꺼 둔 이미지 담당도 이번에 띄운다(AI를 적으면 설정보다 우선)
 //   up --apply                                 떠 있는 팀원 중 설정이 바뀐 것만 닫고 새로 띄운다. 작업 중이면 그대로 두고, 안 떠 있던 팀원은 띄우지 않는다
 //   up pm                                      지금 터미널에서 설정된 AI로 PM을 시작한다
+//   up --check                                 권한 파일이 커밋된 내용과 같은지만 본다(team.json 제외. 적용 버튼이 설정을 커밋하기 전에 쓴다)
 //   up --prefix                                터미널 이름 앞에 붙는 프로젝트 이름
 // 기존 자식은 작업 폴더·역할·상태·실행 인자를 확인해 재사용하고, 하나라도 이상하면 아무것도 새로 띄우지 않는다.
 // 전제: hc run 은 자식 터미널에 그 터미널 자신의 HC_TERMINAL_ID/HC_TERMINAL_SOCKET 을 넣어 준다.
@@ -33,7 +34,10 @@ function changedGuarded() {
   const noRepo = /not a git repository/.test(head.stderr ?? '') && !existsSync(join(PROJECT, '.git'));
   // HEAD가 없는 브랜치를 가리켜도 1이므로, 커밋이 하나도 없는지까지 본다.
   const all = git('rev-list', '--all', '--max-count=1');
-  if (noRepo || (head.status === 1 && all.status === 0 && !all.stdout.trim())) return [];
+  if (noRepo || (head.status === 1 && all.status === 0 && !all.stdout.trim())) {
+    console.error('참고: 첫 커밋이 없어 권한 파일이 바뀌었는지 확인하지 못했습니다. 템플릿 파일을 커밋하면 다음부터 확인합니다.');
+    return [];
+  }
   // 커밋된 내용의 해시와 파일의 원래 바이트를 직접 비교한다. git diff는 .gitattributes(인코딩·필터·ident)로 바꾼 뒤 비교하므로 고친 파일도 같다고 할 수 있다.
   const tree = git('--no-replace-objects', 'ls-tree', '-r', '-z', 'HEAD', '--', ...GUARDED);
   if (head.status !== 0 || tree.status !== 0) return ['(git 으로 확인하지 못함)'];
@@ -73,11 +77,13 @@ if (argv.length === 1 && argv[0] === '--prefix') {
   console.log(prefixOf(PROJECT));
   process.exit(0);
 }
-const changed = changedGuarded();
+const onlyCheck = argv.length === 1 && argv[0] === '--check';
+const changed = changedGuarded().filter((file) => !onlyCheck || file !== '.hc/team.json');
 if (changed.length) {
   console.error(`경고: 권한 파일이 커밋된 내용과 다릅니다: ${changed.join(', ')}. 누가 왜 바꿨는지 git diff 로 확인하고, 맞으면 커밋한 뒤 다시 실행하세요.`);
   process.exit(1);
 }
+if (onlyCheck) process.exit(0);
 const { ROOT, WIN, die, findDialog, hc, requireHerdr, run, statusOf, terminal, warn, which } = await import('./hc.mjs');
 const { AIS, DEFAULT_TEAM, ROLES, loadTeam, roleOf, stateDir } = await import('./team.mjs');
 const { openTaskOf } = await import('./scope.mjs');

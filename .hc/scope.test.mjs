@@ -175,7 +175,7 @@ test('verify: done 보고만, 범위 밖 변경 있으면 거부(7), 이후 범�
   } finally { t.cleanup(); }
 });
 
-test('담당 파일을 해석할 수 없으면 예약하지 않고, 줄이 없으면 경고 후 check 는 판정 불가(8)', () => {
+test('담당 파일을 해석할 수 없거나 줄이 없으면 예약하지 않고, 줄 없이 예약된 옛 기록의 check 는 판정 불가(8)', () => {
   const t = project();
   try {
     assert.equal(t.start('U', 'public 폴더 안만').code, 8);
@@ -183,8 +183,11 @@ test('담당 파일을 해석할 수 없으면 예약하지 않고, 줄이 없�
     assert.equal(fs.existsSync(path.join(t.root, '.hc/tasks/U.scope.json')), false);
     t.write('.hc/tasks/U.body', '목표: x\n');
     const r = t.run('start', 'U', 't9', path.join(t.root, '.hc/tasks/U.body'));
-    assert.equal(r.code, 0);
-    assert.match(r.err, /소유 검사 미적용/);
+    assert.equal(r.code, 8);
+    assert.match(r.err, /줄이 없어/);
+    assert.equal(t.start('U', '없음').code, 0);
+    const old = path.join(t.root, '.hc/tasks/U.scope.json');
+    fs.writeFileSync(old, JSON.stringify({ ...JSON.parse(fs.readFileSync(old, 'utf8')), scope: { status: 'none', raw: '', entries: [] } }));
     t.write('public/index.html');
     assert.equal(t.run('check', 'U').code, 8);
     t.report('U', 'done');

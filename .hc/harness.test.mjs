@@ -115,6 +115,7 @@ test('첫 실패에서 멈추고, 빈 그룹·빠진 경로·잘못된 형식은
   const before = fs.readFileSync(p.results, 'utf8');
   for (const c of [{ quick: [] }, { quick: ['npm test'] }, { quick: [OK], requires: ['none.txt'] }]) { p.configure(c); assert.equal(p.run('test').code, 1); }
   p.configure({ quick: [OK] }); assert.equal(p.run('test', '--full').code, 1);
+  p.configure({ quick: [], full: [OK] }); assert.equal(p.run('test', '--full').code, 1);
   assert.equal(p.run('test', '--ful').code, 1);
   assert.equal(fs.readFileSync(p.results, 'utf8'), before);
   p.configure({ quick: [['no-such-command-hc']] });
@@ -158,6 +159,13 @@ test('실행 중은 RUNNING, 중단은 CANCELLED, 기록 없이 죽은 실행도
   process.kill(Number(fs.readFileSync(path.join(p.root, 'pid'), 'utf8')));   // SIGKILL로 부모를 잃은 시험용 sleep 정리
 });
 
+test('추가 검사가 없다고 full을 비워 두면 quick만 한 번 돌리고 통합 통과로 본다', (t) => {
+  const p = project(t, { quick: [js("require('fs').appendFileSync('.hc/tasks/n','x')")], full: [] });
+  const r = p.run('test', '--full');
+  assert.equal(r.code, 0, r.err); assert.match(r.out, /통합 PASS/);
+  assert.equal(fs.readFileSync(path.join(p.root, '.hc/tasks/n'), 'utf8'), 'x');
+});
+
 test('기록 판정: 불완전한 성공, 깨진 줄, 다시 실행한 뒤의 회복', (t) => {
   const p = project(t);
   const start = (run, scope = 'full') => ({ v: 1, event: 'start', run, id: 'A', scope, pid: 1, key: 'k' });
@@ -171,6 +179,8 @@ test('기록 판정: 불완전한 성공, 깨진 줄, 다시 실행한 뒤의 �
   assert.equal(put(start('1'), end('1', [check('quick', 2), check('full', 1)])), 'NOT_VERIFIED');
   assert.equal(put(start('1'), end('1', good, { planned: 3 })), 'NOT_VERIFIED');
   assert.equal(put(start('1'), end('1', good, { code: 1 })), 'NOT_VERIFIED');
+  assert.equal(put({ ...start('1'), groups: ['quick'] }, end('1', [check('quick', 1)])), 'PASS');
+  assert.equal(put({ ...start('1'), groups: ['quick', 'full'] }, end('1', [check('quick', 1)])), 'NOT_VERIFIED');
   assert.equal(put({ ...start('1'), key: null }, end('1', good, { key: null })), 'NOT_VERIFIED');
   assert.equal(put(start('1'), end('1', good), '{"event":'), 'NOT_VERIFIED');
   assert.equal(put(start('1'), '{"event":', start('2'), end('2', good)), 'PASS');

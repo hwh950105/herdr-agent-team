@@ -27,6 +27,10 @@ test('지시 머리말은 터미널 이름의 역할을 알려 주고, project.m
   assert.match(dev, /\[역할\] 너는 이 팀의 풀스택 2\(dev2\)이다\. PM이 아니다/);
   assert.match(dev, /\[역할 지침\].*prompts[\\/]dev\.md/);
   assert.doesNotMatch(dev, /project\.md/);
+  const edition = (text) => text.match(/dev\.md \(판 (\w{7})\)/)[1], first = edition(dev);
+  writeFileSync(join(dir, '.hc/prompts/dev.md'), '바뀐 지침');
+  assert.notEqual(edition(buildPromptHeader(dir, 'x-dev1')), first);
+  cpSync(join(DEFAULT_ROOT, '.hc/prompts/dev.md'), join(dir, '.hc/prompts/dev.md'));
   assert.match(buildPromptHeader(dir, 't1 myproj-art'), /prompts[\\/]art\.md/);
   assert.equal(buildPromptHeader(dir, 't99 guest'), '');
   writeFileSync(join(dir, '.hc/prompts/project.md'), '# 규칙\n- 필수 검증 명령: npm run verify\n');
@@ -39,6 +43,8 @@ test('지시 머리말은 터미널 이름의 역할을 알려 주고, project.m
 test('진단은 끊어진 팀 규칙, 빠진 필수 항목, 전체 허용, 무시되는 우회 설정을 알린다', (t) => {
   const dir = copy(t);
   assert.equal(runDoctor(dir).ok, true);
+  writeFileSync(join(dir, '.hc/team.json'), '{"roles":{"dev1":{"on":false},"qa":{"ai":"agy"}}}');
+  assert.deepEqual(runDoctor(dir).tools.map((x) => x.name).filter((n) => ['claude', 'codex', 'agy'].includes(n)), ['claude', 'agy']);   // 끈 역할의 AI는 보지 않는다
   writeFileSync(join(dir, 'AGENTS.md'), '# 내 규칙\n');
   writeFileSync(join(dir, '.hc/prompts/dev.md'), '# 깨진 프롬프트\n');
   writeFileSync(join(dir, '.hc/agy-settings.mac.json'), '{"allow":["command(*)"]}');
