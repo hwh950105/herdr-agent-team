@@ -1,10 +1,10 @@
 {
   "roles": [
-    {"key": "pm", "name": "PM노예", "label": "PM · 총괄", "color": "#F59E0B", "prompt": ".hc/prompts/pm.md", "zone": "pm", "seat": true, "match": {"lead": true}},
-    {"key": "dev1", "name": "FS1노예", "label": "풀스택 1", "color": "#22C55E", "prompt": ".hc/prompts/dev.md", "zone": "dev1", "seat": true, "match": {"suffix": "-dev1"}},
-    {"key": "dev2", "name": "FS2노예", "label": "풀스택 2", "color": "#3B82F6", "prompt": ".hc/prompts/dev.md", "zone": "dev2", "seat": true, "match": {"suffix": "-dev2"}},
-    {"key": "qa", "name": "QA노예", "label": "QA · 코드 리뷰", "color": "#A855F7", "prompt": ".hc/prompts/qa.md", "zone": "qa", "seat": true, "match": {"suffix": "-qa"}},
-    {"key": "art", "name": "ART노예", "label": "이미지 생성", "color": "#EC4899", "prompt": ".hc/prompts/art.md", "zone": "art", "seat": false, "match": {"suffix": "-art"}},
+    {"key": "pm", "name": "PM", "label": "PM · 총괄", "color": "#F59E0B", "prompt": ".hc/prompts/pm.md", "zone": "pm", "seat": true, "match": {"lead": true}},
+    {"key": "dev1", "name": "Dev 1", "label": "풀스택 1", "color": "#22C55E", "prompt": ".hc/prompts/dev.md", "zone": "dev1", "seat": true, "match": {"suffix": "-dev1"}},
+    {"key": "dev2", "name": "Dev 2", "label": "풀스택 2", "color": "#3B82F6", "prompt": ".hc/prompts/dev.md", "zone": "dev2", "seat": true, "match": {"suffix": "-dev2"}},
+    {"key": "qa", "name": "QA", "label": "QA · 코드 리뷰", "color": "#A855F7", "prompt": ".hc/prompts/qa.md", "zone": "qa", "seat": true, "match": {"suffix": "-qa"}},
+    {"key": "art", "name": "Art", "label": "이미지 생성", "color": "#EC4899", "prompt": ".hc/prompts/art.md", "zone": "art", "seat": false, "match": {"suffix": "-art"}},
     {"key": "server", "label": "서버 · 상주 프로세스", "agent": "서버", "color": "#22D3EE", "zone": "server", "seat": false, "match": {"suffix": "-dev", "agent": false}}
   ],
   "fallback": {"key": "guest", "label": "게스트", "agent": "기타", "color": "#94A3B8", "species": "sheep", "zone": "lounge", "seat": false}

@@ -296,7 +296,7 @@ function renderMemberDetail(
         .child(div().w(6).h(6).rounded(3).bg(stCol))
         .child(
           div()
-            .text_size(member.state === "BLOCKED" ? 22 : 11)
+            .text_size(member.state === "BLOCKED" ? 16 : 11)
             .whitespace_nowrap()
             .font_semibold()
             .text_color(stCol)
@@ -372,7 +372,7 @@ function renderMemberDetail(
                 .py(tk.state === "blocked" ? 3 : 1)
                 .rounded(4)
                 .bg(withAlpha(tkCol, "26"))
-                .text_size(tk.state === "blocked" ? 22 : 10)
+                .text_size(tk.state === "blocked" ? 16 : 10)
                 .whitespace_nowrap()
                 .font_semibold()
                 .text_color(tkCol)

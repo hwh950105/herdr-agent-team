@@ -150,7 +150,7 @@ test('역할 순서와 주소순을 지키고 빈 자리, fallback, 표시 필�
   assert.deepEqual(result.members.map(({ id }) => id), ['lead', 'a', 'b', 'seat:dev2', 'seat:qa', 'custom', 'guest']);
   const [, a, , , emptySeat, custom, guest] = result.members;
   assert.deepEqual(a, {
-    id: 'a', address: 'a', role: roles.roles.find((r) => r.key === 'dev1'), lead: false, name: 'FS1노예', state: 'IDLE', status: 'idle',
+    id: 'a', address: 'a', role: roles.roles.find((r) => r.key === 'dev1'), lead: false, name: 'Dev 1', state: 'IDLE', status: 'idle',
     since_ms: now - 1000, uptime_ms: 3000, app: 'codex', ai: null, program: 'Codex', msg: '검토 중', cwd, task: null, open_tasks: 0,
     model: { name: null, source: null, configured: null, mismatch: false }, activity_ms: null, usage: null, limits: [],
   });
@@ -225,8 +225,8 @@ test('feed 대기 또는 실패 시에도 터미널 모델을 유지한다', () 
 
 test('roles.json의 고정 name이 터미널 이름(프로젝트 접두사)보다 우선한다', () => {
   const result = model({ terminals: [terminal('a', { name: 'repo-dev1' }), terminal('g', { name: 'repo-misc' })] });
-  assert.equal(result.members.find((m) => m.id === 'a').name, 'FS1노예');
-  assert.equal(result.members.find((m) => m.id === 'lead').name, 'PM노예');
+  assert.equal(result.members.find((m) => m.id === 'a').name, 'Dev 1');
+  assert.equal(result.members.find((m) => m.id === 'lead').name, 'PM');
   assert.equal(result.members.find((m) => m.id === 'g').name, 'repo-misc'); // 고정 이름 없는 역할은 터미널 이름
 });
 

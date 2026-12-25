@@ -351,7 +351,7 @@ function bubbleOf(vis, idx, animate, w, big) {
   if (!vis.bubble) return null;
   const { color, head, dots, text: label } = vis.bubble;
   return div().px(big ? 10 : 7).py(big ? 2 : 2).max_w(w).rounded(6).bg(big ? "#B91C1C" : "#111827").border(big ? 2 : 1).border_color(big ? "#FCA5A5" : color)
-    .text_size(big ? 22 : 10).font_semibold().text_color(big ? "#FFFFFF" : color)
+    .text_size(big ? 16 : 10).font_semibold().text_color(big ? "#FFFFFF" : color)
     .when(big, (el) => el.flex_none().whitespace_nowrap()) // 승인 필요: 바로 보이게 크게, 자르지 않는다
     .when(!big && !dots, (el) => el.truncate())
     .when(Boolean(head), (el) => el.child(div().text_size(9).text_color("#94A3B8").truncate().child(head)))

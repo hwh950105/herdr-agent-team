@@ -69,7 +69,7 @@ export function topView(
           .child(div().w(6).h(6).rounded(3).bg(col))
           .child(
             div()
-              .text_size(st === "BLOCKED" ? 22 : 11)
+              .text_size(st === "BLOCKED" ? 16 : 11)
               .whitespace_nowrap()
               .text_color(st === "BLOCKED" ? col : fg)
               .child(`${stateLabel(st)} ${n}`),

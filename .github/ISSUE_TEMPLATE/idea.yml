@@ -1,0 +1,13 @@
+name: Idea / 제안
+description: Suggest an improvement / 개선할 점 제안
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is hard to do today? / 지금 무엇이 불편한가요?
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help? / 어떻게 되면 좋을까요?
