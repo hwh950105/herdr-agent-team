@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 export const STATES = ['OFFLINE', 'ERROR', 'BLOCKED', 'COMMUNICATING', 'TESTING', 'WORKING', 'WAITING', 'COMPLETED', 'IDLE'];
 export const UNSUPPORTED = ['THINKING 상태', '누적 사용량·청구액', 'Antigravity 사용량', '테스트 로그 상세'];
 
@@ -159,28 +160,28 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
   for (const m of members) {
     if (m.role?.zone !== 'server') counts[m.state]++; // 서버는 팀원 인원·상태 집계에서 뺀다(오류 알림은 남김)
     const add = (rank, level, text) => alerts.push({ rank, level, text: `${m.name}(${m.id}) ${text}`, member: m.id });
-    if (m.state === 'BLOCKED') add(0, 'warn', '승인 필요 · 작업이 막혔습니다.');
-    if (m.state === 'ERROR') add(1, 'error', '오류가 발생했습니다.');
+    if (m.state === 'BLOCKED') add(0, 'warn', tr`승인 필요 · 작업이 막혔습니다.`);
+    if (m.state === 'ERROR') add(1, 'error', tr`오류가 발생했습니다.`);
     if (m.status === 'working' && m.state !== 'OFFLINE' && m.state !== 'ERROR' && m.since_ms != null) {
       // 안내만 한다. 활동 시각을 모르면 무활동이라고 하지 않는다.
       const quiet = m.activity_ms == null ? 0 : now - Math.max(m.since_ms, m.activity_ms);
-      if (quiet >= TEN_MINUTES) add(2, 'warn', `${Math.floor(quiet / ONE_MINUTE)}분간 새 활동이 없습니다.`);
-      else if (now - m.since_ms >= THIRTY_MINUTES) add(3, 'warn', '30분 이상 실행 중입니다.');
+      if (quiet >= TEN_MINUTES) add(2, 'warn', tr`${Math.floor(quiet / ONE_MINUTE)}분간 새 활동이 없습니다.`);
+      else if (now - m.since_ms >= THIRTY_MINUTES) add(3, 'warn', tr`30분 이상 실행 중입니다.`);
     }
-    if (m.model.mismatch) add(5, 'warn', `설정과 다른 모델입니다: 실제 ${m.model.name}, 설정 ${m.model.configured}`);
+    if (m.model.mismatch) add(5, 'warn', tr`설정과 다른 모델입니다: 실제 ${m.model.name}, 설정 ${m.model.configured}`);
   }
   if (!ok) alerts.push({ rank: 1, level: 'error', text: error, member: null });
   for (const task of openTasks) {
     const m = membersByAddress.get(task.target);
     if (m?.status === 'idle' && now - task.sent_ms >= 300_000) {
-      alerts.push({ rank: 4, level: 'warn', text: `${m.name}(${m.id})의 ${task.id} 작업 보고를 확인해 주세요.`, member: m.id });
+      alerts.push({ rank: 4, level: 'warn', text: tr`${m.name}(${m.id})의 ${task.id} 작업 보고를 확인해 주세요.`, member: m.id });
     }
   }
 
   for (const task of taskRecords) {
     if (task.state !== 'done' || task.report?.verdict !== '불합격') continue;
     const m = membersByAddress.get(task.target);
-    alerts.push({ rank: 4, level: 'warn', text: `${m ? `${m.name}(${m.id})의 ` : ''}${task.id} 검토 결과가 불합격입니다.`, member: m?.id ?? null });
+    alerts.push({ rank: 4, level: 'warn', text: tr`${m ? tr`${m.name}(${m.id})의 ` : ''}${task.id} 검토 결과가 불합격입니다.`, member: m?.id ?? null });
   }
 
   alerts.sort((a, b) => a.rank - b.rank);
@@ -211,10 +212,10 @@ export function boardOf(tasks, now) {
 /** 마지막 통합 검사 → [켤 불, 설명]. 통과 뒤에 새 커밋이 있으면 다시 검사해야 한다. */
 export function suiteLight(model) {
   const suite = model?.suite;
-  if (!suite) return ['off', '검사 기록 없음'];
-  if (suite.status === 'fail' || suite.status === 'timeout') return ['red', suite.status === 'fail' ? '검사 실패' : '검사 시간 초과'];
-  if (suite.status === 'pass') return (model.git?.commits?.[0]?.ms ?? 0) > suite.ms ? ['yellow', '새 커밋 · 다시 검사'] : ['green', '검사 통과 기록'];
-  return ['yellow', suite.status === 'unfinished' ? '검사 중이거나 중단' : suite.status === 'cancelled' ? '검사 취소' : '검사 기록 확인 불가'];
+  if (!suite) return ['off', tr`검사 기록 없음`];
+  if (suite.status === 'fail' || suite.status === 'timeout') return ['red', suite.status === 'fail' ? tr`검사 실패` : tr`검사 시간 초과`];
+  if (suite.status === 'pass') return (model.git?.commits?.[0]?.ms ?? 0) > suite.ms ? ['yellow', tr`새 커밋 · 다시 검사`] : ['green', tr`검사 통과 기록`];
+  return ['yellow', suite.status === 'unfinished' ? tr`검사 중이거나 중단` : suite.status === 'cancelled' ? tr`검사 취소` : tr`검사 기록 확인 불가`];
 }
 
 /** 사무실에 그릴 서류. 작업마다 가장 최근 것만 남겨 보고가 오면 지시 서류를 대신한다. slot은 같은 자리에 쌓이는 순서(최대 4장). */
@@ -237,6 +238,6 @@ const APP_AI = { "claude-code": "claude", codex: "codex", antigravity: "agy" };
 export function restartReason(member, set, ais) {
   if (!member?.address || member.state === "OFFLINE") return null;
   const running = APP_AI[member.app];
-  if (running && running !== set.ai) return `지금은 ${ais[running].label}로 실행 중`;
-  return member.model?.mismatch ? `지금은 ${member.model.name} 모델로 실행 중` : null;
+  if (running && running !== set.ai) return tr`지금은 ${ais[running].label}로 실행 중`;
+  return member.model?.mismatch ? tr`지금은 ${member.model.name} 모델로 실행 중` : null;
 }

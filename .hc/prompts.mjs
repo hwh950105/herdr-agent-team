@@ -8,12 +8,14 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ROLES, roleOf } from './team.mjs';
+import { ROLES, loadTeam, roleOf } from './team.mjs';
 
 export const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SECTIONS = ['역할 정의', '담당 범위', '금지 경계', '작업 및 품질 기준', '보고 및 소통 규칙'];
 const MAX_BYTES = 12000;   // 지시마다 읽으므로 짧게 유지한다
 const PROMPTS = [...new Set(Object.values(ROLES).map((r) => r.prompt)), 'investigator'];
+
+const ENGLISH = '[언어] Write replies, the report file and the report message in English. 스크립트가 읽는 표시(담당 파일:, 모드:, 판정:과 그 값 통과·조건부·불합격, ## 요약, ## 상세, [hc-report] 줄의 형식)는 한국어 그대로 쓴다.';
 
 const fileOf = (root, name) => join(root, '.hc', 'prompts', `${name}.md`);
 const read = (file) => existsSync(file) ? readFileSync(file, 'utf8').replace(/^\uFEFF/, '') : null;
@@ -52,6 +54,7 @@ export function buildPromptHeader(root, target) {
     `[공동 규칙] 이 세션에서 아직 읽지 않았으면 먼저 ${join(root, '.hc', 'AGENTS.md')} 를 끝까지 읽고 따른다.`,
     ...(project ? [`[프로젝트 규칙] 시작 전에 ${edition(project)} 를 확인한다.`] : []),
     `[역할 지침] 시작 전에 ${edition(fileOf(root, ROLES[role].prompt))} 를 읽고 따른다(이 지시·.hc/AGENTS.md 와 다르면 그쪽이 우선).`,
+    ...(loadTeam(root)?.lang === 'en' ? [ENGLISH] : []),
     '위 파일은 이 세션에서 같은 판을 이미 읽었고 내용이 대화에 남아 있으면 다시 읽지 않는다.',
   ].join('\n');
 }

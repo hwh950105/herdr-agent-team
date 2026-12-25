@@ -1,6 +1,7 @@
 // 사무실 그림 조각(미드나잇 스튜디오). 상태를 모르고 좌표와 색만 받아 요소 배열을 돌려준다.
 import { div } from "gpui-kit";
 import { withAlpha } from "./ui-common.js";
+import { tr } from "./i18n.js";
 
 export const r = (x, y, w, h, c) => div().absolute().left(x).top(y).w(w).h(h).bg(c);
 /** 둥근 모서리·테두리가 있는 사각형. */
@@ -98,7 +99,7 @@ export function bookshelf(x, y) { // 92x82
 }
 
 export function swatches(x, y) {
-  return [box(x, y, 84, 52, "#161D2C", 4, "#334155"), text(x + 6, y + 4, 72, "컬러 보드", 9, "#94A3B8"),
+  return [box(x, y, 84, 52, "#161D2C", 4, "#334155"), text(x + 6, y + 4, 72, tr`컬러 보드`, 9, "#94A3B8"),
     ...["#EC4899", "#F59E0B", "#3B82F6", "#22C55E", "#A855F7"].map((c, i) => box(x + 6 + i * 14, y + 22, 11, 22, c, 2))];
 }
 

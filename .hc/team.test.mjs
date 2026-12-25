@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_TEAM, loadTeam, roleOf } from './team.mjs';
+import { buildPromptHeader } from './prompts.mjs';
 
 delete process.env.HC_TERMINAL_ID;   // 팀원 터미널에서 돌려도 '팀원은 거부' 검사에 걸리지 않게 한다
 
@@ -101,7 +102,7 @@ test('set으로 바꾼 값은 다음 지시에 바로 적용되고, 잘못된 �
   assert.equal(p.start('B', 'src/b.js').code, 6);
   assert.equal(set('roles.dev1.model', 'm-1').status, 0);
   assert.equal(set('review', 'true').status, 0);
-  assert.deepEqual(loadTeam(p.root), { mode: 'auto', workers: 1, verification: 'adaptive', review: true, roles: roles({ dev1: { model: 'm-1' } }) });
+  assert.deepEqual(loadTeam(p.root), { lang: 'ko', mode: 'auto', workers: 1, verification: 'adaptive', review: true, roles: roles({ dev1: { model: 'm-1' } }) });
   const before = fs.readFileSync(file, 'utf8');
   for (const bad of [['mode', 'team'], ['workers', '3'], ['workers', '"1"'], ['nope', '1'], ['roles', '{"dev1":{"model":"x y"}}'], ['roles.dev1.model', '--yolo'], ['roles.dev1.model', ''], ['roles.dev3.model', 'x'], ['roles.dev1.name', 'x'], ['roles.dev1.on', 'off'], ['roles.pm.on', 'false'], ['roles.art.ai', 'claude'], ['roles.dev2.effort', 'ultra'], ['roles.__proto__.on', 'true'], ['mode'], ['mode', 'solo', 'x']]) {
     assert.notEqual(set(...bad).status, 0, bad.join(' '));
@@ -132,7 +133,7 @@ test('잘못된 설정은 추측하지 않고 거부한다', (t) => {
     assert.equal(p.start('A', 'src/a.js').code, 1);
   }
   p.configure({ roles: { qa: { model: 'claude-opus-5-5[1m]' } } });
-  assert.deepEqual(loadTeam(p.root), { mode: 'auto', workers: 2, verification: 'adaptive', review: false, roles: roles({ qa: { model: 'claude-opus-5-5[1m]' } }) });
+  assert.deepEqual(loadTeam(p.root), { lang: 'ko', mode: 'auto', workers: 2, verification: 'adaptive', review: false, roles: roles({ qa: { model: 'claude-opus-5-5[1m]' } }) });
 });
 
 test('꺼 둔 역할에는 지시를 보내지 않는다. 아트는 필요할 때 띄우므로 설정과 관계없이 보낸다', (t) => {
@@ -164,4 +165,18 @@ test('Claude 팀원의 금지 목록은 위험한 명령과 설정을 바꾸는 
   for (const command of ['node .hc\\scope.mjs verify a x', 'pwsh -File .hc\\task.ps1 send t a']) assert.ok(denied('PowerShell', command), command);
   for (const command of ['cat /p/.hc/up.sh', 'hc send t52 "[hc-report] scope.mjs 의 claim 문제, task.sh 의 verify 문제"', 'git diff -- .hc/scope.mjs', '.hc/task.sh status', '.hc/task.sh check a', 'node --test .hc/scope.test.mjs', 'node .hc/team.mjs', '.hc/task.sh team', 'node --test .hc/team.test.mjs', '.hc/task.sh test mm1']) assert.ok(!denied('Bash', command), command);
   }
+});
+
+test('답변 언어: en만 파일에 남기고, 지시 머리말에 영어로 쓰라는 줄을 붙인다', (t) => {
+  const p = project(t), file = path.join(p.root, '.hc/team.json');
+  const set = (key, value) => spawnSync(process.execPath, [fileURLToPath(new URL('./team.mjs', import.meta.url)), 'set', key, value, '--root', p.root], { encoding: 'utf8' });
+  assert.equal(set('workers', '1').status, 0);
+  assert.equal('lang' in JSON.parse(fs.readFileSync(file, 'utf8')), false, '옛 템플릿이 읽을 수 있게 기본값은 적지 않는다');
+  assert.doesNotMatch(buildPromptHeader(p.root, 'x-dev1'), /\[언어\]/);
+  assert.equal(set('lang', 'en').status, 0);
+  assert.equal(loadTeam(p.root).lang, 'en');
+  assert.match(buildPromptHeader(p.root, 'x-dev1'), /\[언어\] Write replies/);
+  assert.notEqual(set('lang', 'fr').status, 0);
+  assert.equal(set('lang', 'ko').status, 0);
+  assert.equal('lang' in JSON.parse(fs.readFileSync(file, 'utf8')), false);
 });

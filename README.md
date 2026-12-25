@@ -10,7 +10,7 @@
 
 *Agent HQ, the optional control room for the Herdr app. Characters move with the real state of each agent. Sample data shown.*
 
-> **Work in progress.** Not a stable release. The team rules, command output and Agent HQ are **in Korean for now**, and agents answer in Korean by default ([how to change the reply language](docs/setup.md#reply-language)).
+> **Work in progress.** Not a stable release. Agent HQ and agent replies are available in English ([switch the language](docs/setup.md#reply-language)); Korean is the default, and the team rules and command output are **in Korean for now**.
 
 ## What you get
 

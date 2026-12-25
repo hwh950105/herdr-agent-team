@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// "에이전트 설정" 화면에서 고를 수 있는 값: 역할, AI, 모델 ID, 생각 깊이. 결과는 JSON 한 줄.
+// "설정" 화면에서 고를 수 있는 값: 역할, AI, 모델 ID, 생각 깊이. 결과는 JSON 한 줄.
 // 모델은 각 CLI가 알려 주는 목록만 쓴다. 읽지 못하면 빈 목록이고, 화면에서 직접 입력할 수 있다.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

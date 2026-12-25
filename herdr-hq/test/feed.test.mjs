@@ -292,7 +292,9 @@ test('마지막 통합 검사만 검사 배지 값으로 넘긴다', (t) => {
 test('운영 설정을 검증해 읽고, 잘못됐거나 읽지 못해도 feed는 유지한다', (t) => {
   const dir = project(t);
   fixture(dir, 'team.json', JSON.stringify({ roles: { dev1: { model: 'm-1' } } }));
-  assert.deepEqual(runFeed(dir).team, { settings: { ...DEFAULT_TEAM, roles: { ...DEFAULT_TEAM.roles, dev1: { ...DEFAULT_TEAM.roles.dev1, model: 'm-1' } } }, error: null, uncommitted: null });
+  assert.deepEqual(runFeed(dir).team, { settings: { ...DEFAULT_TEAM, roles: { ...DEFAULT_TEAM.roles, dev1: { ...DEFAULT_TEAM.roles.dev1, model: 'm-1' } } }, error: null, uncommitted: null, canLang: false });
+  writeFileSync(join(dir, '.hc', 'team.mjs'), readFileSync(new URL('../../.hc/team.mjs', import.meta.url)));
+  assert.equal(runFeed(dir).team.canLang, true, '답변 언어를 아는 템플릿만 바꾸게 한다');
   fixture(dir, 'team.json', JSON.stringify({ roles: { dev2: { model: 3 } } }));
   const bad = runFeed(dir);
   assert.equal(bad.ok, true);

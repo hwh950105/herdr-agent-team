@@ -18,6 +18,7 @@ import {
   tc,
   withAlpha,
 } from "./ui-common.js";
+import { tr } from "./i18n.js";
 
 function kvRow(label, value, theme, valueColor) {
   const muted = tc(theme, "muted", "#94A3B8");
@@ -57,7 +58,7 @@ function renderAlertsSection(model, { theme, onSelect }) {
   const alerts = Array.isArray(model?.alerts) ? model.alerts : [];
   if (!alerts.length) return null;
   return sectionCard(
-    `확인 필요 (${alerts.length})`,
+    tr`확인 필요 (${alerts.length})`,
     alerts.map((alert, idx) => {
       const col = alert.level === "error" ? "#EF4444" : "#F59E0B";
       return div()
@@ -82,18 +83,18 @@ function renderUsageSection(member, now, theme) {
   const { usage, limits = [] } = member;
   const window = usage?.context_window;
   const rows = [
-    kvRow("입력(캐시 포함)", formatCount(usage?.input), theme),
-    kvRow("그중 캐시", formatCount(usage?.cached), theme),
-    kvRow("출력", formatCount(usage?.output), theme),
+    kvRow(tr`입력(캐시 포함)`, formatCount(usage?.input), theme),
+    kvRow(tr`그중 캐시`, formatCount(usage?.cached), theme),
+    kvRow(tr`출력`, formatCount(usage?.output), theme),
   ];
-  if (window && usage.input != null) rows.push(kvRow("컨텍스트", `${Math.round((usage.input / window) * 100)}% / ${formatCount(window)}`, theme));
+  if (window && usage.input != null) rows.push(kvRow(tr`컨텍스트`, `${Math.round((usage.input / window) * 100)}% / ${formatCount(window)}`, theme));
   for (const limit of limits) {
-    const span = limit.window_minutes == null ? "계정" : formatDuration(limit.window_minutes * 60000);
-    const reset = limit.resets_ms == null ? "" : limit.resets_ms > now ? ` · ${formatDuration(limit.resets_ms - now)} 뒤 초기화` : " · 초기화 시각 지남";
-    rows.push(kvRow(`${span} 한도`, `${limit.used_percent}% 사용${reset}`, theme));
+    const span = limit.window_minutes == null ? tr`계정` : formatDuration(limit.window_minutes * 60000);
+    const reset = limit.resets_ms == null ? "" : limit.resets_ms > now ? tr` · ${formatDuration(limit.resets_ms - now)} 뒤 초기화` : tr` · 초기화 시각 지남`;
+    rows.push(kvRow(tr`${span} 한도`, tr`${limit.used_percent}% 사용${reset}`, theme));
   }
-  rows.push(div().text_size(10).text_color(muted).child("마지막 응답의 토큰 수입니다. 누적값이나 청구액이 아닙니다."));
-  return sectionCard("최근 사용량", rows, theme);
+  rows.push(div().text_size(10).text_color(muted).child(tr`마지막 응답의 토큰 수입니다. 누적값이나 청구액이 아닙니다.`));
+  return sectionCard(tr`최근 사용량`, rows, theme);
 }
 
 function findLastReportSummary(member, tasks) {
@@ -106,7 +107,7 @@ function findLastReportSummary(member, tasks) {
 }
 
 function memberDisplayName(id, memberMap) {
-  if (!id) return "전체";
+  if (!id) return tr`전체`;
   const m = memberMap.get(id);
   if (!m) return id;
   return m.name || m.role?.label || m.id;
@@ -130,7 +131,7 @@ function renderPromptPreview(promptPath, { theme, promptOpen, promptDetail, load
         .flex_1()
         .min_w(100)
         .gap(1)
-        .child(div().text_size(10).text_color(muted).child("전용 프롬프트 파일"))
+        .child(div().text_size(10).text_color(muted).child(tr`전용 프롬프트 파일`))
         .child(div().text_size(11).font_semibold().text_color(accent).truncate().child(promptPath)),
     )
     .child(
@@ -151,7 +152,7 @@ function renderPromptPreview(promptPath, { theme, promptOpen, promptDetail, load
               .text_color("#E2E8F0")
               .hover((s) => s.opacity(0.9))
               .on_click((_e, cx) => onReloadPrompt?.(promptPath, cx))
-              .child("새로고침"),
+              .child(tr`새로고침`),
           ),
         )
         .child(
@@ -168,7 +169,7 @@ function renderPromptPreview(promptPath, { theme, promptOpen, promptDetail, load
             .text_color("#F8FAFC")
             .hover((s) => s.opacity(0.9))
             .on_click((_e, cx) => onTogglePrompt?.(promptPath, cx))
-            .child(promptOpen ? "접기" : "열람"),
+            .child(promptOpen ? tr`접기` : tr`열람`),
         ),
     );
 
@@ -185,13 +186,13 @@ function renderPromptPreview(promptPath, { theme, promptOpen, promptDetail, load
   if (!promptOpen) return box;
 
   if (loadingPrompt && !promptDetail) {
-    return box.child(div().text_size(10).text_color(muted).child("프롬프트 파일을 읽는 중…"));
+    return box.child(div().text_size(10).text_color(muted).child(tr`프롬프트 파일을 읽는 중…`));
   }
   if (!promptDetail) {
-    return box.child(div().text_size(10).text_color(muted).child("프로젝트 경로가 연결되면 프롬프트 본문을 표시합니다."));
+    return box.child(div().text_size(10).text_color(muted).child(tr`프로젝트 경로가 연결되면 프롬프트 본문을 표시합니다.`));
   }
   if (!promptDetail.ok) {
-    return box.child(div().text_size(10).text_color("#F87171").child(promptDetail.error || "읽기 실패"));
+    return box.child(div().text_size(10).text_color("#F87171").child(promptDetail.error || tr`읽기 실패`));
   }
 
   const lines = Array.isArray(promptDetail.lines) ? promptDetail.lines.slice(0, 80) : [];
@@ -202,7 +203,7 @@ function renderPromptPreview(promptPath, { theme, promptOpen, promptDetail, load
       div()
         .text_size(10)
         .text_color(muted)
-        .child(`${promptDetail.lineCount}줄 · ${promptDetail.charCount}자${truncated ? " (앞 80줄 미리보기)" : ""}`),
+        .child(tr`${promptDetail.lineCount}줄 · ${promptDetail.charCount}자${truncated ? tr` (앞 80줄 미리보기)` : ""}`),
     )
     .child(
       v_flex()
@@ -305,15 +306,15 @@ function renderMemberDetail(
     );
 
   const rows = [
-    kvRow("모델", modelText(member.model), theme, member.model?.mismatch ? "#F59E0B" : undefined),
-    kvRow("이 상태로", sinceDur, theme),
+    kvRow(tr`모델`, modelText(member.model), theme, member.model?.mismatch ? "#F59E0B" : undefined),
+    kvRow(tr`이 상태로`, sinceDur, theme),
   ];
   if (more) {
     rows.push(
-      kvRow("AI 엔진", member.program || member.app || "-", theme),
-      kvRow("설정 모델", member.model?.configured ?? "기본값", theme),
-      kvRow("실행 시간", formatDuration(member.uptime_ms), theme),
-      kvRow("마지막 활동", member.activity_ms == null ? "미확인" : formatAgo(now, member.activity_ms), theme),
+      kvRow(tr`AI 엔진`, member.program || member.app || "-", theme),
+      kvRow(tr`설정 모델`, member.model?.configured ?? tr`기본값`, theme),
+      kvRow(tr`실행 시간`, formatDuration(member.uptime_ms), theme),
+      kvRow(tr`마지막 활동`, member.activity_ms == null ? tr`미확인` : formatAgo(now, member.activity_ms), theme),
     );
   }
   const metaBox = v_flex().w_full().gap(4).children(rows);
@@ -362,7 +363,7 @@ function renderMemberDetail(
                 .font_semibold()
                 .text_color(fg)
                 .truncate()
-                .child(`현재 작업 · ${tk.id}`),
+                .child(tr`현재 작업 · ${tk.id}`),
             )
             .children([checkChip(tk)].filter(Boolean))
             .child(
@@ -385,7 +386,7 @@ function renderMemberDetail(
             .text_color(fg)
             .child(clip(tk.goal || "-", more ? 160 : 70)),
         )
-        .when(more, (el) => el.child(div().text_size(10).text_color(muted).child(`범위: ${clip(tk.scope || "없음", 120)}`))),
+        .when(more, (el) => el.child(div().text_size(10).text_color(muted).child(tr`범위: ${clip(tk.scope || tr`없음`, 120)}`))),
     );
   }
 
@@ -398,7 +399,7 @@ function renderMemberDetail(
         .gap(2)
         .rounded(6)
         .bg(raised)
-        .child(div().text_size(10).text_color(muted).child("에이전트 메시지"))
+        .child(div().text_size(10).text_color(muted).child(tr`에이전트 메시지`))
         .child(div().text_size(11).text_color(fg).child(clip(member.msg, more ? 160 : 70))),
     );
   }
@@ -412,7 +413,7 @@ function renderMemberDetail(
         .gap(2)
         .rounded(6)
         .bg(raised)
-        .child(div().text_size(10).text_color(muted).child("마지막 보고 요약"))
+        .child(div().text_size(10).text_color(muted).child(tr`마지막 보고 요약`))
         .child(div().text_size(11).text_color(fg).child(clip(lastReport, 200))),
     );
   }
@@ -437,10 +438,10 @@ function renderMemberDetail(
           .hover((s) => s.opacity(0.9))
           .on_click((_e, cx) => onOpen?.(member.id, cx)),
       )
-      .child(canOpen ? "터미널 열기" : "터미널 없음 (자리 비움)"),
+      .child(canOpen ? tr`터미널 열기` : tr`터미널 없음 (자리 비움)`),
   );
 
-  return sectionCard("선택한 팀원", children, theme);
+  return sectionCard(tr`선택한 팀원`, children, theme);
 }
 
 /** 최근 작업 5개. 한 건에 두 줄까지만 쓴다. */
@@ -449,7 +450,7 @@ function renderTasksSection(model, memberMap, { theme, onSelect }) {
   const muted = tc(theme, "muted", "#94A3B8");
   const tasks = (model?.tasks ?? []).slice(0, 5);
   if (!tasks.length) return null;
-  return sectionCard("작업 현황", tasks.map((tk, idx) => {
+  return sectionCard(tr`작업 현황`, tasks.map((tk, idx) => {
     const [label, col] = taskBadge(tk, theme);
     const target = memberMap.get(tk.target);
     return v_flex().id(`panel-task-${idx}`).w_full().gap(1).pl(8).border_l(2).border_color(col)
@@ -468,7 +469,7 @@ function renderEventsSection(model, memberMap, { theme, onSelect }) {
   const muted = tc(theme, "muted", "#94A3B8");
   const events = (model?.events ?? []).slice(0, 5);
   if (!events.length) return null;
-  return sectionCard("최근 메시지", events.map((ev, idx) => {
+  return sectionCard(tr`최근 메시지`, events.map((ev, idx) => {
     const col = linkColor(ev.type, ev.status);
     const from = memberMap.get(ev.from), to = memberMap.get(ev.to);
     const who = [memberDisplayName(ev.from, memberMap), ...(ev.to ? [memberDisplayName(ev.to, memberMap)] : [])].join(" → ");
@@ -510,8 +511,8 @@ export function panelView(
     const msg =
       model?.error ||
       (model?.ok === false
-        ? "데이터를 불러오지 못했습니다."
-        : "Herdr Core 연결을 기다리는 중");
+        ? tr`데이터를 불러오지 못했습니다.`
+        : tr`Herdr Core 연결을 기다리는 중`);
     return v_flex()
       .id("panel-empty")
       .size_full()
@@ -531,7 +532,7 @@ export function panelView(
         div()
           .text_size(11)
           .text_color(muted)
-          .child("에이전트가 실행되면 팀원 상세와 작업 현황이 표시됩니다."),
+          .child(tr`에이전트가 실행되면 팀원 상세와 작업 현황이 표시됩니다.`),
       );
   }
 
@@ -571,6 +572,6 @@ export function panelView(
     .child(
       div().id("panel-more").w_full().py(5).rounded(6).border(1).border_color(tc(theme, "border", "#28304A")).text_center()
         .text_size(11).text_color(muted).hover((s) => s.opacity(0.8)).on_click((_e, cx) => onToggleMore?.(cx))
-        .child(more ? "간단히 보기" : "자세히 보기"),
+        .child(more ? tr`간단히 보기` : tr`자세히 보기`),
     );
 }

@@ -2,6 +2,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { clip, formatAgo, safeId, tc, withAlpha } from "./ui-common.js";
+import { tr } from "./i18n.js";
 
 function refBadgeColor(ref) {
   if (ref.startsWith("HEAD ->")) return "#22C55E";
@@ -13,13 +14,13 @@ function refBadgeColor(ref) {
 function fileStatusMeta(line) {
   const code = String(line ?? "").slice(0, 2);
   const filePath = String(line ?? "").slice(3).trim() || String(line ?? "");
-  if (code === "??") return { code: "??", label: "미추적", color: "#94A3B8", filePath };
+  if (code === "??") return { code: "??", label: tr`미추적`, color: "#94A3B8", filePath };
   if (code.includes("U") || code === "AA" || code === "DD") {
-    return { code: code.trim(), label: "충돌", color: "#EF4444", filePath };
+    return { code: code.trim(), label: tr`충돌`, color: "#EF4444", filePath };
   }
-  if (code.includes("D")) return { code: "D", label: "삭제", color: "#EF4444", filePath };
-  if (code.includes("A")) return { code: "A", label: "추가", color: "#22C55E", filePath };
-  return { code: code.trim() || "M", label: "수정", color: "#F59E0B", filePath };
+  if (code.includes("D")) return { code: "D", label: tr`삭제`, color: "#EF4444", filePath };
+  if (code.includes("A")) return { code: "A", label: tr`추가`, color: "#22C55E", filePath };
+  return { code: code.trim() || "M", label: tr`수정`, color: "#F59E0B", filePath };
 }
 
 function formatDateTime(ms) {
@@ -96,13 +97,13 @@ function renderWorkingDetail(
                 .text_size(13)
                 .font_bold()
                 .text_color(fg)
-                .child(`작업 트리 미커밋 변경 (${files.length}개)`),
+                .child(tr`작업 트리 미커밋 변경 (${files.length}개)`),
             )
             .child(
               div()
                 .text_size(11)
                 .text_color(muted)
-                .child(`브랜치: ${git.branch}${git.worktree ? " (worktree)" : ""} · 파일을 클릭하면 아래에 변경 사항이 펼쳐집니다`),
+                .child(tr`브랜치: ${git.branch}${git.worktree ? " (worktree)" : ""} · 파일을 클릭하면 아래에 변경 사항이 펼쳐집니다`),
             ),
         )
         .child(
@@ -115,9 +116,9 @@ function renderWorkingDetail(
             .bg(surface)
             .border(1)
             .border_color(border)
-            .child(div().text_size(11).font_semibold().text_color(muted).child("변경 파일 목록"))
+            .child(div().text_size(11).font_semibold().text_color(muted).child(tr`변경 파일 목록`))
             .when(files.length === 0, (el) =>
-              el.child(div().text_size(11).text_color(muted).child("변경된 파일이 없습니다.")),
+              el.child(div().text_size(11).text_color(muted).child(tr`변경된 파일이 없습니다.`)),
             )
             .children(
               files.map((line, idx) => {
@@ -191,7 +192,7 @@ function renderWorkingDetail(
                               .py(4)
                               .text_size(11)
                               .text_color(muted)
-                              .child("변경 사항을 불러오는 중..."),
+                              .child(tr`변경 사항을 불러오는 중...`),
                           ),
                         )
                         .when(!loadingFile && Boolean(fileDiff?.error), (box) =>
@@ -211,7 +212,7 @@ function renderWorkingDetail(
                               .py(4)
                               .text_size(11)
                               .text_color(muted)
-                              .child("표시할 텍스트 변경 사항이 없습니다."),
+                              .child(tr`표시할 텍스트 변경 사항이 없습니다.`),
                           ),
                         )
                         .when(!loadingFile && diffLines.length > 0, (box) =>
@@ -250,7 +251,7 @@ function renderCommitDetail(commit, detail, loadingDetail, now, theme) {
       .items_center()
       .justify_center()
       .p(16)
-      .child(div().text_size(12).text_color(muted).child("왼쪽에서 커밋을 선택하세요."));
+      .child(div().text_size(12).text_color(muted).child(tr`왼쪽에서 커밋을 선택하세요.`));
   }
 
   const statLines = Array.isArray(detail?.statLines) ? detail.statLines : [];
@@ -315,7 +316,7 @@ function renderCommitDetail(commit, detail, loadingDetail, now, theme) {
             .text_size(13)
             .font_bold()
             .text_color(fg)
-            .child(commit.subject || "(제목 없음)"),
+            .child(commit.subject || tr`(제목 없음)`),
         )
         .child(
           div()
@@ -330,7 +331,7 @@ function renderCommitDetail(commit, detail, loadingDetail, now, theme) {
               .font_family("JetBrains Mono")
               .text_color(muted)
               .truncate()
-              .child(`부모: ${commit.parents.map((p) => p.slice(0, 7)).join(", ")}`),
+              .child(tr`부모: ${commit.parents.map((p) => p.slice(0, 7)).join(", ")}`),
           ),
         ),
     )
@@ -343,7 +344,7 @@ function renderCommitDetail(commit, detail, loadingDetail, now, theme) {
           .bg(surface)
           .text_size(11)
           .text_color(muted)
-          .child("커밋 상세를 불러오는 중..."),
+          .child(tr`커밋 상세를 불러오는 중...`),
       ),
     )
     .when(!loadingDetail && Boolean(detail?.error), (el) =>
@@ -371,7 +372,7 @@ function renderCommitDetail(commit, detail, loadingDetail, now, theme) {
           .bg(surface)
           .border(1)
           .border_color(border)
-          .child(div().text_size(11).font_semibold().text_color(muted).child("변경 파일 통계"))
+          .child(div().text_size(11).font_semibold().text_color(muted).child(tr`변경 파일 통계`))
           .child(
             v_flex()
               .w_full()
@@ -409,7 +410,7 @@ function renderCommitDetail(commit, detail, loadingDetail, now, theme) {
               .text_size(11)
               .font_semibold()
               .text_color(muted)
-              .child(`Diff 미리보기${detail?.truncated ? " (앞 120줄)" : ""}`),
+              .child(tr`Diff 미리보기${detail?.truncated ? tr` (앞 120줄)` : ""}`),
           )
           .child(
             v_flex()
@@ -470,13 +471,13 @@ export function gitView(
           .text_size(14)
           .font_semibold()
           .text_color(fg)
-          .child("Git 저장소 정보가 없습니다."),
+          .child(tr`Git 저장소 정보가 없습니다.`),
       )
       .child(
         div()
           .text_size(12)
           .text_color(muted)
-          .child("Git이 초기화된 프로젝트에서 작업 현황을 불러오면 커밋 히스토리가 표시됩니다."),
+          .child(tr`Git이 초기화된 프로젝트에서 작업 현황을 불러오면 커밋 히스토리가 표시됩니다.`),
       );
   }
 
@@ -567,8 +568,8 @@ export function gitView(
             .truncate()
             .child(
               dirtyCount > 0
-                ? `미커밋 ${dirtyCount}개 · 최근 커밋 ${commits.length}개`
-                : `작업 트리 깨끗함 · 최근 커밋 ${commits.length}개`,
+                ? tr`미커밋 ${dirtyCount}개 · 최근 커밋 ${commits.length}개`
+                : tr`작업 트리 깨끗함 · 최근 커밋 ${commits.length}개`,
             ),
         ),
     )
@@ -589,7 +590,7 @@ export function gitView(
         .text_color(fg)
         .hover((s) => s.bg(hoverBg))
         .on_click((_e, cx) => onRefresh?.(cx))
-        .child("새로고침"),
+        .child(tr`새로고침`),
     );
 
   // 좌측 커밋 목록
@@ -622,7 +623,7 @@ export function gitView(
                 .font_semibold()
                 .text_color("#FDE68A")
                 .truncate()
-                .child(`작업 중 변경 (${dirtyCount}개)`),
+                .child(tr`작업 중 변경 (${dirtyCount}개)`),
             )
             .child(
               div()
@@ -630,7 +631,7 @@ export function gitView(
                 .text_color(muted)
                 .truncate()
                 .child(
-                  `수정 ${ch.modified ?? 0} · 추가 ${ch.added ?? 0} · 삭제 ${ch.deleted ?? 0} · 미추적 ${ch.untracked ?? 0}`,
+                  tr`수정 ${ch.modified ?? 0} · 추가 ${ch.added ?? 0} · 삭제 ${ch.deleted ?? 0} · 미추적 ${ch.untracked ?? 0}`,
                 ),
             ),
         ),
@@ -694,7 +695,7 @@ export function gitView(
                     .font_semibold()
                     .text_color(fg)
                     .truncate()
-                    .child(clip(c.subject || "(제목 없음)", 90)),
+                    .child(clip(c.subject || tr`(제목 없음)`, 90)),
                 ),
             )
             .child(
@@ -758,7 +759,7 @@ export function gitView(
     .border_color(border)
     .overflow_y_scrollbar()
     .when(listItems.length === 0, (el) =>
-      el.child(div().text_size(11).text_color(muted).child("커밋 기록이 없습니다.")),
+      el.child(div().text_size(11).text_color(muted).child(tr`커밋 기록이 없습니다.`)),
     )
     .children(listItems);
 

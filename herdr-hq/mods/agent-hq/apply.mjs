@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// "에이전트 설정"의 적용 버튼: .hc/team.json 만 커밋한 뒤 프로젝트의 `up --apply`로 설정이 바뀐 팀원만 새로 띄운다.
+// "설정"의 적용 버튼: .hc/team.json 만 커밋한 뒤 프로젝트의 `up --apply`로 설정이 바뀐 팀원만 새로 띄운다.
 //   node apply.mjs --root <프로젝트> [--pm <PM 터미널 주소>]
 // 이 프로그램은 샌드박스 밖에서 돈다. 프로젝트 폴더의 스크립트는 에이전트가 고칠 수 있으므로 실행하지 않고, 커밋된 .hc/*.mjs 를 프로젝트 밖에 꺼내 그 사본을 실행한다.
 import { spawnSync } from 'node:child_process';

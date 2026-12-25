@@ -76,12 +76,13 @@ To update a project later, run `git pull` in the template clone, then `node ~/he
 
 ## Reply language
 
-The team rules tell agents to answer and report in Korean. To change that for your project, add this **below** the managed block in your root `AGENTS.md` and commit it:
+Agents answer in Korean by default. To switch a project to English:
 
-```text
-## Project rules
-- Reply to the user and write reports in English. This replaces the Korean-only rule.
-- Keep the Korean field names in tasks and reports (such as `담당 파일:`, `모드:`, `판정:`, `## 요약`) exactly as they are. The scripts read them.
+```bash
+.hc/task.sh team set lang en                                                          # macOS
+powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1 team set lang en     # Windows
 ```
 
-Project rules take priority over team rules, but this setup has not been tested thoroughly. Script output and Agent HQ stay in Korean. Full English support is planned.
+Commit the change. It applies to the PM's next session and to every new task. You can also choose it in Agent HQ under **설정 (Settings) → Language**, which has a separate switch for the language of the screen itself.
+
+Still in Korean for now: script output, the rule documents under `.hc/`, and field names that the scripts read, such as `담당 파일:` and `판정:`.

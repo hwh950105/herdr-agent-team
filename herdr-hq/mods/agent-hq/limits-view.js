@@ -2,6 +2,7 @@
 import { div, image, svg } from "gpui-kit";
 import { Button, h_flex, v_flex } from "gpui-base";
 import { formatDuration, tc } from "./ui-common.js";
+import { tr } from "./i18n.js";
 
 const AI = {
   claude: { label: "Claude", icon: "icons/claude.svg" },
@@ -32,12 +33,12 @@ export function footerView(limits, { theme, onOpen }) {
       .child(aiIcon(ai, 14, muted))
       .children(rows.map((r) => h_flex().flex_none().gap(3).items_center().whitespace_nowrap().text_size(12)
         .child(div().text_color(levelColor(r.left, fg)).child(`${100 - r.left}%`))
-        .child(div().text_color(muted).child(SHORT[r.label] ?? r.label))))
-      .when(!rows.length, (el) => el.child(div().text_size(11).text_color(muted).truncate().child(info?.error ?? (limits?.error ? "읽지 못함" : "읽는 중"))));
+        .child(div().text_color(muted).child(SHORT[r.label] ?? tr(r.label)))))
+      .when(!rows.length, (el) => el.child(div().text_size(11).text_color(muted).truncate().child(info?.error ?? (limits?.error ? tr`읽지 못함` : tr`읽는 중`))));
   };
   return h_flex().id("limits-footer").size_full().px(8).gap(4).items_center().overflow_hidden()
     .child(Button.new("limits-open").flex_1().min_w(0).px(6).py(4).rounded(6).overflow_hidden()
-      .accessibility_label("AI별 사용 한도. 누르면 에이전트 설정을 엽니다")
+      .accessibility_label(tr`AI별 사용 한도. 누르면 설정을 엽니다`)
       .hover((s) => s.bg(hover)).focus((s) => s.bg(hover)).on_click((_e, cx) => onOpen(cx))
       .child(v_flex().w_full().items_start().children(Object.keys(AI).map(line))));
 }
@@ -52,17 +53,17 @@ export function limitCard(limits, ai, { theme, now }) {
   const unused = [...new Set(all.map((r) => r.group))].slice(1).filter((g) => all.every((r) => r.group !== g || r.left === 100));
   const rows = all.filter((r) => !unused.includes(r.group));
   const body = rows.map((r, i) => v_flex().gap(3)
-    .when(r.group != null && r.group !== rows[i - 1]?.group, (el) => el.child(div().text_size(10).text_color(muted).child(`${r.group} 모델`)))
+    .when(r.group != null && r.group !== rows[i - 1]?.group, (el) => el.child(div().text_size(10).text_color(muted).child(tr`${r.group} 모델`)))
     .child(h_flex().w_full().justify_between().items_center().text_size(11)
-      .child(div().text_color(muted).child(r.label))
-      .child(div().font_semibold().text_color(levelColor(r.left, fg)).child(`${r.left}% 남음`)))
+      .child(div().text_color(muted).child(tr(r.label)))
+      .child(div().font_semibold().text_color(levelColor(r.left, fg)).child(tr`${r.left}% 남음`)))
     .child(div().relative().w_full().h(6).rounded(3).bg(tc(theme, "raised", "#1D2338")).overflow_hidden()
       .child(div().absolute().left(0).top(0).h(6).w(`${r.left}%`).rounded(3).bg(levelColor(r.left, tc(theme, "accent", "#60A5FA")))))
     .child(div().text_size(10).text_color(muted).child(
-      r.resets_ms == null ? "아직 쓰지 않음" : r.resets_ms > now ? `${formatDuration(r.resets_ms - now)} 뒤 초기화` : "초기화됨 · 새로 읽으세요")));
+      r.resets_ms == null ? tr`아직 쓰지 않음` : r.resets_ms > now ? tr`${formatDuration(r.resets_ms - now)} 뒤 초기화` : tr`초기화됨 · 새로 읽으세요`)));
   return v_flex().flex_1().min_w(190).p(12).gap(10).rounded(8).bg(tc(theme, "surface", "#15192A")).border(1).border_color(tc(theme, "border", "#28304A"))
     .child(h_flex().gap(7).items_center().child(aiIcon(ai, 15, fg)).child(div().text_size(13).font_semibold().text_color(fg).child(AI[ai].label)))
     .children(body)
-    .children(unused.map((g) => div().text_size(10).text_color(muted).child(`${g} 모델 · 쓰지 않음(100% 남음)`)))
-    .when(!rows.length, (el) => el.child(div().text_size(11).text_color(muted).child(info?.error ?? limits?.error ?? "읽는 중입니다.")));
+    .children(unused.map((g) => div().text_size(10).text_color(muted).child(tr`${g} 모델 · 쓰지 않음(100% 남음)`)))
+    .when(!rows.length, (el) => el.child(div().text_size(11).text_color(muted).child(info?.error ?? limits?.error ?? tr`읽는 중입니다.`)));
 }

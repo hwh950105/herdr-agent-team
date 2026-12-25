@@ -2,7 +2,7 @@
 // 팀 운영 설정(.hc/team.json) 읽기·검증·수정. 의존성 없음(Node 18+). scope.mjs·doctor.mjs·up.* 가 쓴다.
 // herdr-hq/mods/agent-hq/team.mjs 는 이 파일의 사본이다(관제실이 프로젝트 폴더의 코드를 실행하지 않게). 고치면 함께 복사한다.
 //   node .hc/team.mjs                 지금 적용되는 설정
-//   node .hc/team.mjs set <항목> <값>  한 항목 수정. 항목: mode workers verification review roles.<역할>.<on|ai|model|effort>
+//   node .hc/team.mjs set <항목> <값>  한 항목 수정. 항목: lang mode workers verification review roles.<역할>.<on|ai|model|effort>
 //                                     model·effort 값 default = CLI 기본값. ai를 바꾸면 그 역할의 model·effort는 기본값으로 돌아간다
 //   --root <폴더>                     다른 프로젝트에 적용
 import { createHash } from 'node:crypto';
@@ -63,6 +63,7 @@ function checkRoles(given) {
 
 const oneOf = (...values) => [(v) => values.includes(v), values.join(' | ')];
 const FIELDS = {
+  lang: ['ko', ...oneOf('ko', 'en')],   // 에이전트가 답변·보고에 쓰는 언어
   mode: ['auto', ...oneOf('solo', 'auto', 'parallel')],
   workers: [2, ...oneOf(0, 1, 2)],
   verification: ['adaptive', ...oneOf('adaptive', 'quick', 'full')],
@@ -114,7 +115,8 @@ export function setTeam(root, key, text) {
   const file = join(root, '.hc', 'team.json');
   const tmp = `${file}.${process.pid}.tmp`;
   try {
-    writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { flag: 'wx' });
+    // 기본 언어는 적지 않는다: 관제실이 고친 파일을 lang을 모르는 옛 템플릿의 team.mjs도 읽을 수 있어야 한다.
+    writeFileSync(tmp, `${JSON.stringify({ ...next, lang: next.lang === 'ko' ? undefined : next.lang }, null, 2)}\n`, { flag: 'wx' });
     renameSync(tmp, file);
   } catch (e) { rmSync(tmp, { force: true }); throw new Refuse(`.hc/team.json 을 저장하지 못했습니다: ${e.code ?? e.message}`, 1); }
   return next;
@@ -126,7 +128,7 @@ export const roleOf = (name) => String(name ?? '').match(/(?:^|-)(pm|dev1|dev2|q
 const describeRole = (role, { on, ai, model, effort }) => `${ROLES[role].label} ${on ? [AIS[ai].label, model, effort].filter(Boolean).join(' ') : '꺼짐'}`;
 export function describeTeam(team) {
   if (!team) return '없음(.hc/team.json 없음, 위임 제한 없음, 역할은 기본값)';
-  return `방식 ${team.mode} · 동시 위임 ${team.mode === 'solo' ? 0 : team.workers} · 검증 ${team.verification} · 독립 검토 ${team.review ? '필수' : '선택'} · ${Object.entries(team.roles).map((r) => describeRole(...r)).join(' · ')}`;
+  return `답변 언어 ${team.lang} · 방식 ${team.mode} · 동시 위임 ${team.mode === 'solo' ? 0 : team.workers} · 검증 ${team.verification} · 독립 검토 ${team.review ? '필수' : '선택'} · ${Object.entries(team.roles).map((r) => describeRole(...r)).join(' · ')}`;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

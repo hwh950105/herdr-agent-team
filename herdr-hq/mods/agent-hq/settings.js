@@ -1,9 +1,10 @@
-// "에이전트 설정" 화면: 역할별 AI·모델·생각 깊이와 운영 방식(.hc/team.json). 저장은 main.js가 team.mjs로 한다.
+// "설정" 화면: 역할별 AI·모델·생각 깊이와 운영 방식(.hc/team.json). 저장은 main.js가 team.mjs로 한다.
 import { div, svg } from "gpui-kit";
 import { Button, Input, Popover, h_flex, v_flex } from "gpui-base";
 import { restartReason } from "./model.js";
 import { aiIcon, limitCard, tightest } from "./limits-view.js";
 import { formatDuration, modelText, sectionCard, tc, withAlpha } from "./ui-common.js";
+import { LANGS, tr } from "./i18n.js";
 
 const TEAM_CHOICES = [
   ["mode", "작업 방식", [["solo", "단독"], ["auto", "자동"], ["parallel", "병렬"]]],
@@ -17,20 +18,31 @@ const ROLE_NOTE = {
   art: "꺼 두어도 이미지가 필요할 때 PM이 띄웁니다.",
 };
 
-export function settingsView(model, { theme, catalog, limits, edit, onSet, onMenu, onEditModel, onSaveModel, onCancelModel, onRetry, onRefreshLimits, onApply }) {
+export function settingsView(model, { theme, lang, catalog, limits, edit, onLang, onSet, onMenu, onEditModel, onSaveModel, onCancelModel, onRetry, onRefreshLimits, onApply }) {
   const fg = tc(theme, "foreground", "#E2E8F0");
   const muted = tc(theme, "muted", "#94A3B8");
   const accent = tc(theme, "accent", "#60A5FA");
   const note = (text, color = muted) => div().text_size(11).text_color(color).child(text);
-  const page = (children) => v_flex().id("settings-root").size_full().overflow_y_scrollbar().bg(tc(theme, "canvas", "#0E1220")).p(16).gap(10).children(children);
+  const row = (label, controls) => h_flex().w_full().items_start().gap(10)
+    .child(div().flex_none().w(84).pt(4).text_size(11).text_color(muted).child(label))
+    .child(h_flex().flex_1().min_w(0).gap(5).items_center().flex_wrap().children(controls));
+  const languages = (current, disabled, pick, id) => LANGS.map(([value, text]) => button(`lang-${id}-${value}`, text, { active: current === value, disabled, onClick: (cx) => pick(value, cx) }));
+  const page = (children) => v_flex().id("settings-root").size_full().overflow_y_scrollbar().bg(tc(theme, "canvas", "#0E1220")).p(16).gap(10)
+    .child(sectionCard(tr`언어 · Language`, [
+      row(tr`화면`, languages(lang, false, onLang, "ui")),
+      // 옛 템플릿의 team.mjs는 lang을 몰라 기동이 멈추므로, 읽을 수 있는 프로젝트에서만 바꾸게 한다.
+      ...(model.team && !model.team.error ? [row(tr`에이전트 답변`, languages(model.team.settings?.lang ?? "ko", !model.team.canLang || Boolean(edit?.saving || edit?.applying), (value, cx) => onSet("lang", value, cx), "team"))] : []),
+      note(model.team && !model.team.canLang ? tr`이 프로젝트의 팀 템플릿이 옛 버전이라 답변 언어를 바꿀 수 없습니다. init.mjs --update 로 갱신하세요.` : tr`화면 언어는 이 컴퓨터에만 저장됩니다. 답변 언어는 이 프로젝트의 .hc/team.json 에 저장되고 다음 지시부터 쓰입니다.`),
+    ], theme))
+    .children(children);
 
   const { team } = model;
-  if (!team) return page([note(model.project ? "이 프로젝트에는 .hc 폴더가 없습니다. 템플릿의 init.mjs로 먼저 배치하세요." : "프로젝트를 읽는 중입니다.")]);
-  if (team.error) return page([sectionCard("에이전트 설정", [note(team.error, "#EF4444"), note(".hc/team.json 을 직접 고치면 다시 표시됩니다.")], theme)]);
+  if (!team) return page([note(model.project ? tr`이 프로젝트에는 .hc 폴더가 없습니다. 템플릿의 init.mjs로 먼저 배치하세요.` : tr`프로젝트를 읽는 중입니다.`)]);
+  if (team.error) return page([sectionCard(tr`설정`, [note(tr(team.error), "#EF4444"), note(tr`.hc/team.json 을 직접 고치면 다시 표시됩니다.`)], theme)]);
   if (!catalog?.roles) {
-    return page([sectionCard("에이전트 설정", catalog?.error
-      ? [note(catalog.error, "#EF4444"), button("settings-retry", "다시 읽기", { onClick: onRetry })]
-      : [note("고를 수 있는 AI와 모델을 읽는 중입니다.")], theme)]);
+    return page([sectionCard(tr`설정`, catalog?.error
+      ? [note(catalog.error, "#EF4444"), button("settings-retry", tr`다시 읽기`, { onClick: onRetry })]
+      : [note(tr`고를 수 있는 AI와 모델을 읽는 중입니다.`)], theme)]);
   }
   const settings = team.settings ?? catalog.defaults;
   const applying = Boolean(edit?.applying);
@@ -57,11 +69,8 @@ export function settingsView(model, { theme, catalog, limits, edit, onSet, onMen
       .when(!disabled && !active, (el) => el.hover((s) => s.opacity(0.85)).focus((s) => s.border_color(accent)).on_click((_e, cx) => onClick?.(cx)))
       .child(text);
   }
-  const row = (label, controls) => h_flex().w_full().items_start().gap(10)
-    .child(div().flex_none().w(76).pt(4).text_size(11).text_color(muted).child(label))
-    .child(h_flex().flex_1().min_w(0).gap(5).items_center().flex_wrap().children(controls));
   const choices = (key, label, options, current) => row(label, options.map(([value, text]) =>
-    button(`set-${key}-${value}`, text, { active: current === value, disabled: saving, onClick: (cx) => onSet(key, value ?? "default", cx) })));
+    button(`set-${key}-${value}`, tr(text), { active: current === value, disabled: saving, onClick: (cx) => onSet(key, value ?? "default", cx) })));
 
   // 선택 상자. options: [{ value, text, hint, ai }]. 열린 상자는 하나뿐이라 이름만 edit.menu에 둔다.
   function dropdown(id, label, options, current, onPick) {
@@ -92,25 +101,25 @@ export function settingsView(model, { theme, catalog, limits, edit, onSet, onMen
         .children(options.map(item)));
   }
 
-  const COLS = [["역할", 112], ["AI", 158], ["모델", null], ["생각 깊이", 118], ["사용", 58]];
+  const COLS = [[tr`역할`, 112], ["AI", 158], [tr`모델`, null], [tr`생각 깊이`, 118], [tr`사용`, 58]];
   const cell = (i, child) => (COLS[i][1] == null ? div().flex_1().min_w(120) : div().flex_none().w(COLS[i][1])).when(child != null, (el) => el.child(child));
 
   function roleRow(role) {
-    const def = catalog.roles[role], set = settings.roles[role];
+    const def = { ...catalog.roles[role], label: tr(catalog.roles[role].label) }, set = settings.roles[role];
     const member = model.members.find((m) => m.role?.key === role && m.address);
     const ai = catalog.ais[set.ai];
     const known = ai.models.some((m) => m.id === set.model);
     const models = [
-      { value: null, text: "기본 모델", hint: "CLI 설정 따름" },
-      ...ai.models.map((m) => ({ value: m.id, text: m.label ?? m.id })),
-      ...(set.model && !known ? [{ value: set.model, text: set.model, hint: "직접 입력" }] : []),
-      { value: "…", text: "직접 입력…" },
+      { value: null, text: tr`기본 모델`, hint: tr`CLI 설정 따름` },
+      ...ai.models.map((m) => ({ value: m.id, text: (m.label ?? m.id).replace(" (최신)", tr` (최신)`) })),
+      ...(set.model && !known ? [{ value: set.model, text: set.model, hint: tr`직접 입력` }] : []),
+      { value: "…", text: tr`직접 입력…` },
     ];
     const efforts = ai.models.find((m) => m.id === set.model)?.efforts ?? ai.efforts;
     const running = member && member.state !== "OFFLINE";
-    const why = running && !set.on && role !== "art" ? "사용을 껐지만 아직 실행 중" : restartReason(member, set, catalog.ais);
-    const status = why ? [`${why}. ${role === "pm" ? "PM은 직접 닫고 다시 열어야" : "적용을 누르면"} 바뀝니다.${role !== "pm" && member?.model?.mismatch ? " 봇 안에서 직접 바꾼 모델이면 그 봇을 닫고 다시 띄우세요." : ""}`, "#F59E0B"]
-      : running ? [`실행 중 · ${modelText(member.model)}`, muted] : [ROLE_NOTE[role] ?? "", muted];
+    const why = running && !set.on && role !== "art" ? tr`사용을 껐지만 아직 실행 중` : restartReason(member, set, catalog.ais);
+    const status = why ? [tr`${why}. ${role === "pm" ? tr`PM은 직접 닫고 다시 열어야` : tr`적용을 누르면`} 바뀝니다.${role !== "pm" && member?.model?.mismatch ? tr` 봇 안에서 직접 바꾼 모델이면 그 봇을 닫고 다시 띄우세요.` : ""}`, "#F59E0B"]
+      : running ? [tr`실행 중 · ${modelText(member.model)}`, muted] : [tr(ROLE_NOTE[role]), muted];
     return v_flex().w_full().py(9).gap(5).border_t(1).border_color(tc(theme, "border", "#28304A"))
       .child(h_flex().w_full().gap(10).items_center()
         .child(cell(0, h_flex().gap(7).items_center()
@@ -118,17 +127,17 @@ export function settingsView(model, { theme, catalog, limits, edit, onSet, onMen
           .child(div().text_size(13).font_semibold().text_color(fg).truncate().child(def.label))))
         .child(cell(1, dropdown(`roles.${role}.ai`, `${def.label} AI`, def.ais.map((id) => {
           const left = tightest(limits, id);
-          return { value: id, text: catalog.ais[id].label, ai: id, hint: left == null ? null : `최소 ${left}% 남음`, hintColor: left != null && left <= 20 ? "#F59E0B" : null };
+          return { value: id, text: catalog.ais[id].label, ai: id, hint: left == null ? null : tr`최소 ${left}% 남음`, hintColor: left != null && left <= 20 ? "#F59E0B" : null };
         }), set.ai, (v, cx) => onSet(`roles.${role}.ai`, v, cx))))
-        .child(cell(2, dropdown(`roles.${role}.model`, `${def.label} 모델`, models, set.model, (v, cx) => (v === "…" ? onEditModel(role, set.model, cx) : onSet(`roles.${role}.model`, v ?? "default", cx)))))
-        .child(cell(3, dropdown(`roles.${role}.effort`, `${def.label} 생각 깊이`, [{ value: null, text: "기본값" }, ...efforts.map((e) => ({ value: e, text: e }))], set.effort, (v, cx) => onSet(`roles.${role}.effort`, v ?? "default", cx))))
-        .child(cell(4, role === "pm" ? note("항상") : toggle(role, set.on))))
+        .child(cell(2, dropdown(`roles.${role}.model`, tr`${def.label} 모델`, models, set.model, (v, cx) => (v === "…" ? onEditModel(role, set.model, cx) : onSet(`roles.${role}.model`, v ?? "default", cx)))))
+        .child(cell(3, dropdown(`roles.${role}.effort`, tr`${def.label} 생각 깊이`, [{ value: null, text: tr`기본값` }, ...efforts.map((e) => ({ value: e, text: e }))], set.effort, (v, cx) => onSet(`roles.${role}.effort`, v ?? "default", cx))))
+        .child(cell(4, role === "pm" ? note(tr`항상`) : toggle(role, set.on))))
       .when(edit?.editing === role, (el) => el.child(modelInput(role)))
       .when(Boolean(status[0]), (el) => el.child(div().pl(14).text_size(10).text_color(status[1]).child(status[0])));
   }
 
   function toggle(role, on) {
-    return Button.new(`set-roles.${role}.on`).w(36).h(20).rounded(10).flex_none().accessibility_label(`${catalog.roles[role].label} ${on ? "사용 중" : "꺼짐"}`)
+    return Button.new(`set-roles.${role}.on`).w(36).h(20).rounded(10).flex_none().accessibility_label(`${tr(catalog.roles[role].label)} ${on ? tr`사용 중` : tr`꺼짐`}`)
       .bg(on ? accent : tc(theme, "raised", "#1D2338")).border(1).border_color(on ? accent : tc(theme, "border", "#28304A"))
       .when(saving, (el) => el.opacity(0.5))
       .focus((s) => s.border_color(fg))
@@ -137,12 +146,12 @@ export function settingsView(model, { theme, catalog, limits, edit, onSet, onMen
   }
 
   function modelInput(role) {
-    return row("모델 이름", [
+    return row(tr`모델 이름`, [
       div().w(260).on_key_down((ev, cx) => { if (["escape", "esc"].includes(String(ev?.key ?? "").toLowerCase())) onCancelModel(cx); })
         .id(`model-input-${role}`)
         .child(Input.new(edit.input).w_full().h(26).px(6).py(2).rounded(4).bg("#1E293B").border(1).border_color("#38BDF8").text_size(11).text_color("#F8FAFC")),
-      button(`model-save-${role}`, saving ? "저장 중…" : "저장", { disabled: saving, onClick: onSaveModel }),
-      button(`model-cancel-${role}`, "닫기", { onClick: onCancelModel }),
+      button(`model-save-${role}`, saving ? tr`저장 중…` : tr`저장`, { disabled: saving, onClick: onSaveModel }),
+      button(`model-cancel-${role}`, tr`닫기`, { onClick: onCancelModel }),
     ]);
   }
 
@@ -150,25 +159,25 @@ export function settingsView(model, { theme, catalog, limits, edit, onSet, onMen
     .child(div().text_size(14).font_semibold().text_color(fg).child(text)).when(Boolean(right), (el) => el.child(right));
 
   return page([
-    heading("남은 한도", h_flex().gap(8).items_center()
-      .child(note(limits?.loading ? "읽는 중…" : limits?.at ? `${formatDuration(model.now - limits.at)} 전 확인` : ""))
-      .child(button("limits-refresh", "새로 읽기", { disabled: Boolean(limits?.loading), onClick: onRefreshLimits }))),
+    heading(tr`남은 한도`, h_flex().gap(8).items_center()
+      .child(note(limits?.loading ? tr`읽는 중…` : limits?.at ? tr`${formatDuration(model.now - limits.at)} 전 확인` : ""))
+      .child(button("limits-refresh", tr`새로 읽기`, { disabled: Boolean(limits?.loading), onClick: onRefreshLimits }))),
     h_flex().w_full().gap(10).items_stretch().flex_wrap().children(Object.keys(catalog.ais).map((ai) => limitCard(limits, ai, { theme, now: model.now }))),
-    heading(`${model.project?.name ?? "프로젝트"} 팀 구성`, h_flex().gap(8).items_center()
-      .child(note(applying ? "적용하는 중… 최대 몇 분 걸립니다" : team.uncommitted || stale.length ? "아직 적용하지 않은 변경이 있습니다" : ""))
-      .child(button("team-apply", "적용", { active: false, disabled: saving, onClick: onApply, strong: Boolean(team.uncommitted || stale.length) }))),
+    heading(tr`${model.project?.name ?? tr`프로젝트`} 팀 구성`, h_flex().gap(8).items_center()
+      .child(note(applying ? tr`적용하는 중… 최대 몇 분 걸립니다` : team.uncommitted || stale.length ? tr`아직 적용하지 않은 변경이 있습니다` : ""))
+      .child(button("team-apply", tr`적용`, { active: false, disabled: saving, onClick: onApply, strong: Boolean(team.uncommitted || stale.length) }))),
     ...(applied ? [v_flex().w_full().gap(3).p(10).rounded(6).bg(withAlpha(applied.ok ? "#22C55E" : "#EF4444", "1A")).border(1).border_color(withAlpha(applied.ok ? "#22C55E" : "#EF4444", "66"))
       .children(applied.lines.map((line) => note(line, fg)))] : []),
 
     ...(edit?.error ? [note(edit.error, "#EF4444")] : []),
-    ...(team.uncommitted ? [note("적용을 누르면 .hc/team.json 만 지금 브랜치에 커밋하고, 설정이 바뀐 봇만 닫았다가 새로 띄웁니다(그 봇의 대화는 사라집니다). 작업 중인 봇은 그대로 둡니다.", "#F59E0B")] : []),
-    ...(team.settings ? [] : [note("설정 파일이 없어 기본값을 보여 줍니다. 하나를 바꾸면 .hc/team.json 을 만듭니다.")]),
+    ...(team.uncommitted ? [note(tr`적용을 누르면 .hc/team.json 만 지금 브랜치에 커밋하고, 설정이 바뀐 봇만 닫았다가 새로 띄웁니다(그 봇의 대화는 사라집니다). 작업 중인 봇은 그대로 둡니다.`, "#F59E0B")] : []),
+    ...(team.settings ? [] : [note(tr`설정 파일이 없어 기본값을 보여 줍니다. 하나를 바꾸면 .hc/team.json 을 만듭니다.`)]),
     v_flex().w_full().px(12).rounded(8).bg(tc(theme, "surface", "#15192A")).border(1).border_color(tc(theme, "border", "#28304A"))
       .child(h_flex().w_full().h(30).gap(10).items_center().children(COLS.map(([name], i) => cell(i, note(name)))))
       .children(Object.keys(catalog.roles).map(roleRow)),
-    sectionCard("운영 방식", [
-      ...TEAM_CHOICES.map(([key, label, options]) => choices(key, label, options, settings[key])),
-      note("다음 지시부터 적용됩니다. 병렬과 독립 검토는 지침이며 도구가 강제하지 않습니다."),
+    sectionCard(tr`운영 방식`, [
+      ...TEAM_CHOICES.map(([key, label, options]) => choices(key, tr(label), options, settings[key])),
+      note(tr`다음 지시부터 적용됩니다. 병렬과 독립 검토는 지침이며 도구가 강제하지 않습니다.`),
     ], theme),
   ]);
 }

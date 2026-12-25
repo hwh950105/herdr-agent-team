@@ -1,5 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
+import { tr } from "./i18n.js";
 // Agent HQ 화면 공통 상수 및 유틸리티 (gpui-kit 전용, 부수 효과 없음)
 
 export const STATE_ORDER = [
@@ -27,7 +28,7 @@ export const STATE_LABELS = {
 };
 
 export function stateLabel(state) {
-  return STATE_LABELS[state] ?? String(state ?? "미상");
+  return tr(STATE_LABELS[state]) || String(state ?? tr`미상`);
 }
 
 export function stateColor(state, theme) {
@@ -68,15 +69,15 @@ export const TASK_STATE_LABELS = {
 };
 
 export function taskStateLabel(state) {
-  return TASK_STATE_LABELS[state] ?? String(state ?? "-");
+  return tr(TASK_STATE_LABELS[state]) || String(state ?? "-");
 }
 
 /** 작업 배지의 [글자, 색]. 끝난 검토는 판정이 통과가 아니면 판정을 보여 준다. */
 export function taskBadge(task, theme) {
   const verdict = task.state === "done" ? task.report?.verdict : null;
-  if (verdict === "불합격") return ["검토 불합격", "#EF4444"];
-  if (task.kind === "claim" && task.state === "pending") return ["직접 작업 중", taskStateColor("working", theme)];
-  if (verdict === "조건부") return ["검토 조건부", "#EAB308"];
+  if (verdict === "불합격") return [tr`검토 불합격`, "#EF4444"];
+  if (task.kind === "claim" && task.state === "pending") return [tr`직접 작업 중`, taskStateColor("working", theme)];
+  if (verdict === "조건부") return [tr`검토 조건부`, "#EAB308"];
   return [taskStateLabel(task.state), taskStateColor(task.state, theme)];
 }
 
@@ -116,17 +117,17 @@ export function checkBadge(task) {
   if (!check) return null;
   if (check.verified) {
     return check.status === "MANUAL"
-      ? { text: "수동 확인", color: "#EAB308" }
-      : { text: `검증 ${check.status}`, color: check.status === "PASS" ? "#22C55E" : "#EAB308" };
+      ? { text: tr`수동 확인`, color: "#EAB308" }
+      : { text: tr`검증 ${check.status}`, color: check.status === "PASS" ? "#22C55E" : "#EAB308" };
   }
-  const [text, color] = CHECK_LABELS[check.status] ?? ["검사 기록 확인 불가", "#EAB308"];
-  return { text, color };
+  const [text, color] = CHECK_LABELS[check.status] ?? [tr`검사 기록 확인 불가`, "#EAB308"];
+  return { text: tr(text), color };
 }
 
 const MODEL_SOURCES = { session: "세션 기록", log: "로그 추정", launch: "실행 인자" };
 
 export function modelText(model) {
-  return model?.name ? `${model.name} (${MODEL_SOURCES[model.source] ?? "출처 미상"})` : "미확인";
+  return model?.name ? `${model.name} (${tr(MODEL_SOURCES[model.source]) || tr`출처 미상`})` : tr`미확인`;
 }
 
 /** 값 없음(null)은 '—', 0은 '0'으로 구분한다. */
@@ -144,7 +145,7 @@ export const EVENT_TYPE_LABELS = {
 };
 
 export function eventTypeLabel(type) {
-  return EVENT_TYPE_LABELS[type] ?? String(type ?? "이벤트");
+  return tr(EVENT_TYPE_LABELS[type]) || String(type ?? tr`이벤트`);
 }
 
 export function linkColor(type, status) {
@@ -202,28 +203,28 @@ export function clip(text, maxLen) {
 export function formatDuration(ms) {
   if (ms == null || Number.isNaN(ms)) return "-";
   const sec = Math.max(0, Math.floor(ms / 1000));
-  if (sec < 60) return `${sec}초`;
+  if (sec < 60) return tr`${sec}초`;
   const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}분`;
+  if (min < 60) return tr`${min}분`;
   const hr = Math.floor(min / 60);
   const remMin = min % 60;
-  if (hr < 24) return remMin > 0 ? `${hr}시간 ${remMin}분` : `${hr}시간`;
+  if (hr < 24) return remMin > 0 ? tr`${hr}시간 ${remMin}분` : tr`${hr}시간`;
   const day = Math.floor(hr / 24);
   const remHr = hr % 24;
-  return remHr > 0 ? `${day}일 ${remHr}시간` : `${day}일`;
+  return remHr > 0 ? tr`${day}일 ${remHr}시간` : tr`${day}일`;
 }
 
 export function formatAgo(now, ms) {
   if (now == null || ms == null || Number.isNaN(now - ms)) return "-";
   const diff = Math.max(0, now - ms);
-  if (diff < 10000) return "방금";
+  if (diff < 10000) return tr`방금`;
   const sec = Math.floor(diff / 1000);
-  if (sec < 60) return `${sec}초 전`;
+  if (sec < 60) return tr`${sec}초 전`;
   const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}분 전`;
+  if (min < 60) return tr`${min}분 전`;
   const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr}시간 전`;
-  return `${Math.floor(hr / 24)}일 전`;
+  if (hr < 24) return tr`${hr}시간 전`;
+  return tr`${Math.floor(hr / 24)}일 전`;
 }
 
 export function safeId(prefix, raw) {

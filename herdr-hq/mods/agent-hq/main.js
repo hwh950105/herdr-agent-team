@@ -13,8 +13,9 @@ import { topView } from "./top.js";
 import { gitView } from "./git-view.js";
 import { footerView } from "./limits-view.js";
 import { settingsView } from "./settings.js";
+import { setLang, tr } from "./i18n.js";
 
-const K = { feed: "agent-hq.feed", roles: "agent-hq.roles", sel: "agent-hq.selected", totoName: "agent-hq.totoName", limits: "agent-hq.limits" };
+const K = { feed: "agent-hq.feed", roles: "agent-hq.roles", sel: "agent-hq.selected", totoName: "agent-hq.totoName", limits: "agent-hq.limits", lang: "agent-hq.lang" };
 const FALLBACK_ROLES = {
   roles: [{ key: "pm", name: "PM", label: "PM · 총괄", color: "#F59E0B", prompt: ".hc/prompts/pm.md", zone: "pm", seat: true, match: { lead: true } }],
   fallback: { key: "guest", label: "게스트", agent: "기타", color: "#94A3B8", species: "sheep", zone: "lounge", seat: false },
@@ -70,7 +71,8 @@ function activeProjectDir() {
 
 // 화면이 보는 모델: 터미널만으로 한 번 만들고, 같은 프로젝트의 feed가 있으면 그것까지 넣어 다시 만든다.
 export function currentModel() {
-  const roles = shared(K.roles) ?? FALLBACK_ROLES;
+  const named = (r) => ({ ...r, label: tr(r.label), agent: r.agent && tr(r.agent) });
+  const saved = shared(K.roles) ?? FALLBACK_ROLES, roles = { roles: saved.roles.map(named), fallback: named(saved.fallback) };
   const all = withSpaceLabels(terminals() ?? []);
   const sp = spaces() ?? [];
   const active = sp.find((s) => s.active) ?? null;
@@ -83,9 +85,9 @@ export function currentModel() {
   // feed 실패는 알림으로만(model.alerts에 이미 있다): 터미널 상태는 계속 보여 준다.
   if (!model.ok && model.members.length) model = { ...model, ok: true };
   const core = (machines() ?? []).find((m) => (m.name ?? null) === (active?.machine ?? null));
-  if (core?.layout === "unavailable") model = { ...model, ok: false, error: "Herdr Core에 연결할 수 없습니다. 복구되면 자동으로 다시 그립니다(터미널·에이전트 세션은 그대로 유지)." };
-  else if (core?.layout === "loading") model = { ...model, ok: false, error: "Herdr Core 연결을 기다리는 중" };
-  else if (!model.members.some((m) => m.address) && model.ok) model = { ...model, members: [], error: "이 Workspace에는 아직 에이전트가 없습니다." };   // 빈 자리만 있으면 비운다. 오류가 아니므로 ok 는 그대로 둔다
+  if (core?.layout === "unavailable") model = { ...model, ok: false, error: tr`Herdr Core에 연결할 수 없습니다. 복구되면 자동으로 다시 그립니다(터미널·에이전트 세션은 그대로 유지).` };
+  else if (core?.layout === "loading") model = { ...model, ok: false, error: tr`Herdr Core 연결을 기다리는 중` };
+  else if (!model.members.some((m) => m.address) && model.ok) model = { ...model, members: [], error: tr`이 Workspace에는 아직 에이전트가 없습니다.` };   // 빈 자리만 있으면 비운다. 오류가 아니므로 ok 는 그대로 둔다
   return model;
 }
 
@@ -133,6 +135,7 @@ export default class AgentHq extends View {
       const saved = cx?.window?.localStorage?.getItem(K.totoName);
       if (saved && typeof saved === "string" && saved.trim()) setShared(K.totoName, saved.trim());
     } catch {}
+    try { setShared(K.lang, cx?.window?.localStorage?.getItem(K.lang) === "en" ? "en" : "ko"); } catch {}
     this.resetGitState(null);
     if (p.loader) {
       cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "toggle") this.toggleView(); if (c === "refresh") this.dirty = true; if (c === "limits") this.loadLimits(cx); cx.notify(); } });
@@ -154,10 +157,10 @@ export default class AgentHq extends View {
       try {
         const text = await readTextFile(`${appHome()}/mods/agent-hq/roles.json`);
         const roles = JSON.parse(String(text ?? "").replace(/^﻿/, ""));
-        if (!validRoles(roles)) throw new Error("roles·fallback의 key·color·zone이 필요합니다");
+        if (!validRoles(roles)) throw new Error(tr`roles·fallback의 key·color·zone이 필요합니다`);
         setShared(K.roles, roles);
       } catch (e) {
-        console.log(`agent-hq: roles.json 읽기 실패, 기본 역할 사용: ${e?.message ?? e}`);
+        console.log(tr`agent-hq: roles.json 읽기 실패, 기본 역할 사용: ${e?.message ?? e}`);
         setShared(K.roles, FALLBACK_ROLES);
       }
     });
@@ -209,10 +212,10 @@ export default class AgentHq extends View {
       let feed;
       try {
         const r = await exec("node", [`${appHome()}/mods/agent-hq/feed.mjs`, dir, "--limit", "40", ...(await agentArgs())], { timeout: 30000 });
-        try { feed = JSON.parse(r.stdout); } catch { feed = { ok: false, error: `작업 현황 출력을 해석하지 못했습니다(feed.mjs 종료 코드 ${r.code})` }; }
+        try { feed = JSON.parse(r.stdout); } catch { feed = { ok: false, error: tr`작업 현황 출력을 해석하지 못했습니다(feed.mjs 종료 코드 ${r.code})` }; }
       } catch (e) {
         const msg = String(e?.message ?? e);
-        feed = { ok: false, error: /time/i.test(msg) ? "작업 현황 읽기가 30초 안에 끝나지 않았습니다(git이 느릴 수 있음)" : `node를 실행하지 못해 작업 현황을 읽지 못했습니다: ${msg.slice(0, 100)}` };
+        feed = { ok: false, error: /time/i.test(msg) ? tr`작업 현황 읽기가 30초 안에 끝나지 않았습니다(git이 느릴 수 있음)` : tr`node를 실행하지 못해 작업 현황을 읽지 못했습니다: ${msg.slice(0, 100)}` };
       }
       this.busy = false;
       if (norm(dir) !== norm(this.dir)) { this.dirty = true; return; } // 읽는 사이 프로젝트가 바뀌었다: 버리고 새 프로젝트를 읽는다.
@@ -267,7 +270,7 @@ export default class AgentHq extends View {
       try {
         const r = await gitDetail(dir, "commit", hash);
         if (r.code !== 0) {
-          result = { error: `커밋 상세를 읽지 못했습니다 (종료 코드 ${r.code}).` };
+          result = { error: tr`커밋 상세를 읽지 못했습니다 (종료 코드 ${r.code}).` };
         } else {
           const allLines = String(r.stdout ?? "").split(/\r?\n/);
           const diffIdx = allLines.findIndex((l) => l.startsWith("diff --git "));
@@ -280,7 +283,7 @@ export default class AgentHq extends View {
           };
         }
       } catch (e) {
-        result = { error: `git show 실행 실패: ${String(e?.message ?? e).slice(0, 120)}` };
+        result = { error: tr`git show 실행 실패: ${String(e?.message ?? e).slice(0, 120)}` };
       }
       if (norm(this.gitDir) !== reqDir) return; // 읽는 사이 프로젝트가 바뀌었다: 결과를 버린다.
       this.commitDetails[hash] = result;
@@ -302,29 +305,29 @@ export default class AgentHq extends View {
           const base = String(dir).replace(/[\\/]+$/, "");
           const text = await readTextFile(`${base}/${filePath}`);
           if (text == null) {
-            result = { error: "새 파일 내용을 읽을 수 없습니다(폴더이거나 바이너리일 수 있음)." };
+            result = { error: tr`새 파일 내용을 읽을 수 없습니다(폴더이거나 바이너리일 수 있음).` };
           } else {
             const raw = String(text).split(/\r?\n/);
             result = {
-              note: `새 파일 미리보기${raw.length > 120 ? ` (앞 120줄 / 전체 ${raw.length}줄)` : ` (${raw.length}줄)`}`,
+              note: tr`새 파일 미리보기${raw.length > 120 ? tr` (앞 120줄 / 전체 ${raw.length}줄)` : tr` (${raw.length}줄)`}`,
               lines: raw.slice(0, 120).map((l) => `+ ${l}`),
             };
           }
         } else {
           const r = await gitDetail(dir, "file", filePath);
           if (r.code !== 0) {
-            result = { error: `git diff 실행 실패 (종료 코드 ${r.code}).` };
+            result = { error: tr`git diff 실행 실패 (종료 코드 ${r.code}).` };
           } else {
             const raw = String(r.stdout ?? "").split(/\r?\n/);
             const clean = raw.length === 1 && raw[0] === "" ? [] : raw;
             result = {
-              note: clean.length > 120 ? `변경 내용 (앞 120줄 / 전체 ${clean.length}줄)` : null,
+              note: clean.length > 120 ? tr`변경 내용 (앞 120줄 / 전체 ${clean.length}줄)` : null,
               lines: clean.slice(0, 120),
             };
           }
         }
       } catch (e) {
-        result = { error: `변경 사항 읽기 실패: ${String(e?.message ?? e).slice(0, 120)}` };
+        result = { error: tr`변경 사항 읽기 실패: ${String(e?.message ?? e).slice(0, 120)}` };
       }
       if (norm(this.gitDir) !== reqDir) return; // 읽는 사이 프로젝트가 바뀌었다: 결과를 버린다.
       this.workingFileDiffs[filePath] = result;
@@ -353,7 +356,7 @@ export default class AgentHq extends View {
       const saved = cx?.window?.localStorage?.getItem(K.totoName);
       if (typeof saved === "string" && saved.trim()) return saved.trim();
     } catch {}
-    return "토토";
+    return tr`토토`;
   }
 
   openTotoEditor(cx) {
@@ -363,7 +366,7 @@ export default class AgentHq extends View {
     }
     try {
       const cur = this.getTotoName(cx);
-      const st = InputState.new({ placeholder: "봇 이름", value: cur });
+      const st = InputState.new({ placeholder: tr`봇 이름`, value: cur });
       st.on("submit", (_ev, subCx) => this.commitTotoName(subCx));
       this.totoInput = st;
       this.totoEditing = true;
@@ -378,7 +381,7 @@ export default class AgentHq extends View {
   commitTotoName(cx) {
     let raw = "";
     try { raw = String(this.totoInput?.value() ?? ""); } catch {}
-    const next = raw.replace(/\s+/g, " ").trim().slice(0, 20) || "토토";
+    const next = raw.replace(/\s+/g, " ").trim().slice(0, 20) || tr`토토`;
     setShared(K.totoName, next);
     try { cx?.window?.localStorage?.setItem(K.totoName, next); } catch {}
     this.closeTotoEditor(cx);
@@ -405,9 +408,9 @@ export default class AgentHq extends View {
       let error = null;
       try {
         const r = await exec("node", [`${appHome()}/mods/agent-hq/team.mjs`, "set", key, String(value), "--root", dir], { timeout: 10000 });
-        if (r.code !== 0) error = String(r.stderr ?? "").trim().slice(0, 300) || `저장 실패(종료 코드 ${r.code})`;
+        if (r.code !== 0) error = String(r.stderr ?? "").trim().slice(0, 300) || tr`저장 실패(종료 코드 ${r.code})`;
       } catch (e) {
-        error = `저장하지 못했습니다: ${String(e?.message ?? e).slice(0, 120)}`;
+        error = tr`저장하지 못했습니다: ${String(e?.message ?? e).slice(0, 120)}`;
       }
       this.team.saving = false;
       if (this.team.dir !== dir) { cx.notify(); return; } // 저장하는 동안 다른 프로젝트로 옮겼으면 결과를 새 화면에 섞지 않는다
@@ -432,7 +435,7 @@ export default class AgentHq extends View {
         const lines = (text) => String(text ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
         applied = { dir, ok: r.code === 0, lines: [...lines(r.stdout), ...(r.code === 0 ? [] : lines(r.stderr))].slice(0, 12) };
       } catch (e) {
-        applied = { dir, ok: false, lines: [`적용하지 못했습니다: ${String(e?.message ?? e).slice(0, 160)}`] };
+        applied = { dir, ok: false, lines: [tr`적용하지 못했습니다: ${String(e?.message ?? e).slice(0, 160)}`] };
       }
       Object.assign(this.team, { applying: false, applied });
       run("agent-hq.refresh");
@@ -451,7 +454,7 @@ export default class AgentHq extends View {
         const r = await exec("node", [`${appHome()}/mods/agent-hq/limits.mjs`], { timeout: 25000 });
         next = { data: JSON.parse(r.stdout), error: null };
       } catch (e) {
-        next = { data: old.data ?? null, error: `한도를 읽지 못했습니다: ${String(e?.message ?? e).slice(0, 120)}` };
+        next = { data: old.data ?? null, error: tr`한도를 읽지 못했습니다: ${String(e?.message ?? e).slice(0, 120)}` };
       }
       setShared(K.limits, { ...next, at: Date.now(), loading: false });
     });
@@ -462,10 +465,10 @@ export default class AgentHq extends View {
     cx.spawn(async (cx) => {
       try {
         const r = await exec("node", [`${appHome()}/mods/agent-hq/catalog.mjs`], { timeout: 20000 });
-        if (r.code !== 0) throw new Error(String(r.stderr ?? "").trim().slice(0, 200) || `종료 코드 ${r.code}`);
+        if (r.code !== 0) throw new Error(String(r.stderr ?? "").trim().slice(0, 200) || tr`종료 코드 ${r.code}`);
         this.catalog = JSON.parse(r.stdout);
       } catch (e) {
-        this.catalog = { error: `AI·모델 목록을 읽지 못했습니다: ${String(e?.message ?? e).slice(0, 200)}` };
+        this.catalog = { error: tr`AI·모델 목록을 읽지 못했습니다: ${String(e?.message ?? e).slice(0, 200)}` };
       }
       cx.notify();
     });
@@ -473,7 +476,7 @@ export default class AgentHq extends View {
 
   openModelEditor(role, current, dir, cx) {
     this.closeModelEditor();
-    const input = InputState.new({ placeholder: "모델 ID (비우면 CLI 기본값)", value: current ?? "" });
+    const input = InputState.new({ placeholder: tr`모델 ID (비우면 CLI 기본값)`, value: current ?? "" });
     input.on("submit", (_ev, subCx) => this.saveModel(dir, subCx));
     Object.assign(this.team, { editing: role, input, error: null, dir });
     input.focus();
@@ -512,7 +515,7 @@ export default class AgentHq extends View {
         const lines = text ? text.split(/\r?\n/) : [];
         entry = { ok: true, lines, lineCount: lines.length, charCount: text.length };
       } catch (e) {
-        entry = { ok: false, error: `프롬프트 파일을 읽지 못했습니다 (${relPath}): ${String(e?.message ?? e).slice(0, 100)}` };
+        entry = { ok: false, error: tr`프롬프트 파일을 읽지 못했습니다 (${relPath}): ${String(e?.message ?? e).slice(0, 100)}` };
       }
       if (norm(this.promptDir) !== reqDir) return;
       this.promptCache[relPath] = entry;
@@ -523,9 +526,11 @@ export default class AgentHq extends View {
 
   render(cx) {
     const t = theme();
+    const lang = shared(K.lang) ?? "ko";
+    setLang(lang);
     let model;
     try { model = currentModel(); } catch (e) {
-      return div().id(`ahq-${this.view}-err`).size_full().p(12).text_size(12).text_color(t.blocked).child(`Agent HQ 모델 오류: ${e?.message ?? e}`);
+      return div().id(`ahq-${this.view}-err`).size_full().p(12).text_size(12).text_color(t.blocked).child(tr`Agent HQ 모델 오류: ${e?.message ?? e}`);
     }
     this.hot = model.links.length > 0 || model.members.some((m) => m.state === "COMMUNICATING");
     const selected = shared(K.sel) ?? model.members.find((m) => m.lead)?.id ?? null;
@@ -596,6 +601,12 @@ export default class AgentHq extends View {
         if (!checking() && !this.catalog && this.currentView() === "settings") this.loadCatalog(cx);
         body = settingsView(model, {
           theme: t,
+          lang,
+          onLang: (next, clickCx) => {
+            setShared(K.lang, next);
+            try { clickCx?.window?.localStorage?.setItem(K.lang, next); } catch {}
+            clickCx.notify();
+          },
           catalog: this.catalog,
           edit: this.team,
           limits: shared(K.limits),
@@ -678,7 +689,7 @@ export default class AgentHq extends View {
         });
       }
     } catch (e) {
-      body = div().p(12).text_size(12).text_color(t.blocked).child(`Agent HQ 화면 오류(${this.view}): ${e?.message ?? e}`);
+      body = div().p(12).text_size(12).text_color(t.blocked).child(tr`Agent HQ 화면 오류(${this.view}): ${e?.message ?? e}`);
     }
     return div().id(`ahq-root-${this.view}`).size_full().overflow_hidden()
       .on_size_change((s, cx) => { this.size = s; cx.notify(); })

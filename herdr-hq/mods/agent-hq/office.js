@@ -18,6 +18,7 @@ import {
   tc,
   withAlpha,
 } from "./ui-common.js";
+import { tr } from "./i18n.js";
 
 const FLIGHT_MS = 1400;
 const FIG_H = 56;
@@ -59,25 +60,25 @@ function drawBoard(b, model, animate) {
   const suiteW = Math.min(188, Math.round(b.w * 0.52)), colW = Math.floor((b.w - 16) / 4);
   const ago = model.suite?.ms ? ` · ${formatAgo(model.now, model.suite.ms)}` : "";
   const kids = [
-    box(0, 0, b.w - 4, 30, "#1C2438", 4), text(10, 7, 56, "작업 현황", 12, "#F1F5F9"), text(68, 9, 60, `${active}건 활성`, 10, "#94A3B8"),
+    box(0, 0, b.w - 4, 30, "#1C2438", 4), text(10, 7, 56, tr`작업 현황`, 12, "#F1F5F9"), text(68, 9, 60, tr`${active}건 활성`, 10, "#94A3B8"),
     box(b.w - suiteW - 10, 5, suiteW, 20, withAlpha(color, "24"), 4, withAlpha(color, "73")),
     pulse(box(b.w - suiteW - 2, 11, 8, 8, color, 4), animate && lit !== "off"), text(b.w - suiteW + 11, 8, suiteW - 24, label.replace("검사", "통합 검사") + ago, 10, color),
   ];
   COLUMNS.forEach(([key, title, c], i) => {
     const list = board?.[key] ?? [], x = 6 + i * colW, w = colW - 4;
-    kids.push(box(x, 36, w, b.h - 46, "#121826", 4, "#222C42"), box(x + 6, 43, 6, 6, c, 3), text(x + 15, 39, w - 40, title, 10, "#CBD5E1"), text(x + w - 24, 39, 20, String(list.length), 10, c, "center"));
+    kids.push(box(x, 36, w, b.h - 46, "#121826", 4, "#222C42"), box(x + 6, 43, 6, 6, c, 3), text(x + 15, 39, w - 40, tr(title), 10, "#CBD5E1"), text(x + w - 24, 39, 20, String(list.length), 10, c, "center"));
     list.slice(0, 2).forEach((task, j) => {
       const m = model.members.find((q) => q.id === task.target), y = 56 + j * 45, waiting = key === "working" && m?.state === "BLOCKED";
       const bad = waiting || (key === "review" && (task.report?.verdict === "불합격" || ["failed", "blocked"].includes(task.state)));
       const tc = bad ? "#F87171" : key === "closed" ? c : m?.role?.color ?? c;
-      const tag = waiting ? "승인!" : bad ? task.report?.verdict ?? (task.state === "failed" ? "실패" : "막힘") : key === "closed" ? task.check?.verified ? task.check.status : task.state === "released" ? "해제" : "확인" : m?.lead ? "PM" : (m?.role?.label ?? "-").split(" · ")[0];
+      const tag = waiting ? tr`승인!` : bad ? tr(task.report?.verdict) || (task.state === "failed" ? tr`실패` : tr`막힘`) : key === "closed" ? task.check?.verified ? task.check.status : task.state === "released" ? tr`해제` : tr`확인` : m?.lead ? "PM" : (m?.role?.label ?? "-").split(" · ")[0];
       kids.push(
         box(x + 4, y, w - 8, 41, bad ? "#3A1D29" : "#1C2438", 4, bad ? "#EF4444A6" : "#28334D"), r(x + 4, y + 4, 3, 33, tc),
         text(x + 11, y + 4, w - 18, task.goal || task.id, 9, "#E2E8F0"),
         div().absolute().left(x + 11).top(y + 21).max_w(w - 20).px(5).py(1).rounded(3).bg("#0F172ABF").text_size(8).font_bold().text_color(tc).truncate().child(tag),
       );
     });
-    if (list.length > 2) kids.push(text(x + 6, b.h - 26, w - 12, `외 ${list.length - 2}개`, 9, "#64748B"));
+    if (list.length > 2) kids.push(text(x + 6, b.h - 26, w - 12, tr`외 ${list.length - 2}개`, 9, "#64748B"));
   });
   return box(b.x, b.y, b.w, b.h, "#161D2C", 6, "#7C5C3E", 2).id("office-board").overflow_hidden().children(kids);
 }
@@ -106,12 +107,12 @@ function drawGitRoom(box, model) {
     .border(2)
     .border_color("#2B3954")
     .overflow_hidden();
-  if (!git) return panel.child(div().text_size(10).text_color("#94A3B8").child("Git 저장소가 아니거나 정보를 읽지 못했습니다."));
+  if (!git) return panel.child(div().text_size(10).text_color("#94A3B8").child(tr`Git 저장소가 아니거나 정보를 읽지 못했습니다.`));
   const ch = git.changes ?? {};
-  const sync = git.ahead == null ? "원격 없음" : `↑${git.ahead} ↓${git.behind}`;
+  const sync = git.ahead == null ? tr`원격 없음` : `↑${git.ahead} ↓${git.behind}`;
   const chips = GIT_CHANGES.filter(([k]) => ch[k]).map(([k, label, color]) =>
     div().flex_none().px(5).py(1).rounded(3).bg(withAlpha(color, "26")).border(1).border_color(withAlpha(color, "88"))
-      .text_size(9).font_semibold().text_color(color).child(`${label} ${ch[k]}`));
+      .text_size(9).font_semibold().text_color(color).child(`${tr(label)} ${ch[k]}`));
   // 지금 수정 중인 파일(git status --porcelain 줄: 앞 2글자 상태 + 경로). 칸이 모자라면 "외 N개".
   const maxFiles = Math.max(1, Math.floor((box.h - 80) / 20));
   const files = Array.isArray(git.files) ? git.files : [];
@@ -124,7 +125,7 @@ function drawGitRoom(box, model) {
           .child(`${git.branch}${git.worktree ? " (worktree)" : ""}`))
         .child(div().flex_none().text_size(10).font_semibold().text_color(git.ahead || git.behind ? "#FBBF24" : "#94A3B8").child(sync)),
     )
-    .child(h_flex().gap(4).flex_wrap().children(chips.length ? chips : [div().text_size(9).text_color("#64748B").child("변경 없음")]))
+    .child(h_flex().gap(4).flex_wrap().children(chips.length ? chips : [div().text_size(9).text_color("#64748B").child(tr`변경 없음`)]))
     .children(
       files.slice(0, maxFiles).map((line) => {
         const code = line.slice(0, 2);
@@ -134,7 +135,7 @@ function drawGitRoom(box, model) {
           .child(div().flex_1().min_w(0).text_size(9).text_color("#E2E8F0").truncate().child(line.slice(3)));
       }),
     )
-    .when(total > maxFiles, (el) => el.child(div().text_size(9).text_color("#64748B").child(`외 ${total - Math.min(maxFiles, files.length)}개`)));
+    .when(total > maxFiles, (el) => el.child(div().text_size(9).text_color("#64748B").child(tr`외 ${total - Math.min(maxFiles, files.length)}개`)));
 }
 
 // 랙 3개: 실행 중인 서버(roles.json의 server 역할)가 앞에서부터 한 칸씩 차지해 녹색으로 켜지고, 나머지는 장식이다.
@@ -148,7 +149,7 @@ function drawServerRacks(b, servers, { animate, selected, onSelect, onOpen }) {
   for (let i = 0; i < RACK_SLOTS; i++) {
     const m = active[i] ?? null, isSelected = m != null && selected === m.id;
     const extra = i === RACK_SLOTS - 1 && active.length > RACK_SLOTS ? ` +${active.length - RACK_SLOTS}` : "";
-    const name = m ? (m.name ?? m.id).replace(/^.*-(?=[^-]+$)/, "") + extra : "비어 있음"; // 프로젝트 접두사를 뗀 끝 이름
+    const name = m ? (m.name ?? m.id).replace(/^.*-(?=[^-]+$)/, "") + extra : tr`비어 있음`; // 프로젝트 접두사를 뗀 끝 이름
     const kids = [text(2, 3, w - 6, name, 9, m ? "#4ADE80" : "#64748B", "center")];
     for (let k = 0; k < units; k++) {
       const led = box(10, 23 + k * 16, 4, 4, m ? (k % 3 ? "#4ADE80" : "#38BDF8") : k % 4 === 1 ? "#F59E0B" : "#38BDF8", 2);
@@ -172,12 +173,12 @@ function targetZoneFor(member) {
 function talkBubble(model, memberId) {
   const mine = (e) => e.from === memberId || e.to === memberId;
   const hit = (model?.links ?? []).find(mine) ?? (model?.events ?? []).find(mine);
-  if (!hit) return { text: "소통 중", color: "#F59E0B" };
+  if (!hit) return { text: tr`소통 중`, color: "#F59E0B" };
   const label = (id) => {
     const m = (model?.members ?? []).find((x) => x.id === id);
     return m?.lead ? "PM" : (m?.role?.label ?? m?.name ?? "").split(" · ")[0];
   };
-  return { head: [hit.from, hit.to].map(label).filter(Boolean).join(" → "), text: clip(hit.text || "소통 중", 20), color: linkColor(hit.type, resolveLinkStatus(hit, model)) };
+  return { head: [hit.from, hit.to].map(label).filter(Boolean).join(" → "), text: clip(hit.text || tr`소통 중`, 20), color: linkColor(hit.type, resolveLinkStatus(hit, model)) };
 }
 
 // "...!!!"를 잘라 보이는 폭만 왕복시켜 ". → .. → ... → ...!!!"로 보이게 한다(네이티브 loop, 다시 그리기 없음).
@@ -203,13 +204,13 @@ function memberVisual(member, model) {
         bubble: talkBubble(model, member.id),
       };
     case "WAITING":
-      return { mood: "content", bubble: { text: "⏳ 대기", color: "#EAB308" } };
+      return { mood: "content", bubble: { text: tr`⏳ 대기`, color: "#EAB308" } };
     case "BLOCKED":
-      return { mood: "angry", bubble: { text: "! 승인 필요", color: "#EF4444" } };
+      return { mood: "angry", bubble: { text: tr`! 승인 필요`, color: "#EF4444" } };
     case "ERROR":
-      return { mood: "scowl", bubble: { text: "오류", color: "#EF4444" } };
+      return { mood: "scowl", bubble: { text: tr`오류`, color: "#EF4444" } };
     case "COMPLETED":
-      return { mood: "happy", bubble: { text: "완료", color: "#22C55E" } };
+      return { mood: "happy", bubble: { text: tr`완료`, color: "#22C55E" } };
     case "IDLE": {
       const waited = member.since_ms != null ? now - member.since_ms : 0;
       return { mood: waited > 120000 ? "snooze" : "content", bubble: null };
@@ -265,7 +266,7 @@ function renderCompactList(model, { selected, theme, onSelect, onOpen }) {
         .text_size(12)
         .font_semibold()
         .text_color(muted)
-        .child("팀원 현황 (좁은 화면)"),
+        .child(tr`팀원 현황 (좁은 화면)`),
     )
     .children(
       members.map((m) => {
@@ -376,9 +377,9 @@ function drawStation(cell, key, m, { present, model, idx, selected, animate, onS
   const blocked = m.state === "BLOCKED", offline = m.state === "OFFLINE", isSelected = selected === m.id && (present || offline);
   const vis = present ? memberVisual(m, model) : {};
   const bubble = bubbleOf(vis, idx, animate, w, blocked), check = offline ? null : checkBadge(m.task);
-  const status = present ? stateLabel(m.state) : offline ? "자리 비움" : "휴식 중", sc = present ? stateColor(m.state) : "#94A3B8";
+  const status = present ? stateLabel(m.state) : offline ? tr`자리 비움` : tr`휴식 중`, sc = present ? stateColor(m.state) : "#94A3B8";
   const goal = present && ["working", "pending"].includes(m.task?.state) ? m.task.goal : "";
-  const sub = !present ? (offline ? "" : "라운지에서 휴식 중") : [APP_NAMES[m.app] ?? m.program, goal].filter(Boolean).join(" · ");
+  const sub = !present ? (offline ? "" : tr`라운지에서 휴식 중`) : [APP_NAMES[m.app] ?? m.program, goal].filter(Boolean).join(" · ");
   const tagW = Math.min(w - 16, 124);
   const kids = [];
   if (blocked) kids.push(pulse(box(0, 40, w, STATION_H - 50, "#EF44441F", 10, "#EF4444", 2), animate, 1800, 0.45));
@@ -424,7 +425,7 @@ export function officeView(
     theme,
     onSelect,
     onOpen,
-    totoName = "토토",
+    totoName = tr`토토`,
     totoEditing = false,
     totoInput = null,
     onEditToto,
@@ -443,8 +444,8 @@ export function officeView(
     const msg =
       model?.error ||
       (model?.ok === false
-        ? "데이터를 불러오지 못했습니다."
-        : "Herdr Core 연결을 기다리는 중");
+        ? tr`데이터를 불러오지 못했습니다.`
+        : tr`Herdr Core 연결을 기다리는 중`);
     return v_flex()
       .id("office-empty")
       .size_full()
@@ -465,8 +466,8 @@ export function officeView(
           .text_size(12)
           .text_color(muted)
           .child(model && model.ok !== false && model.error
-            ? "새 프로젝트라면 위의 개발 화면에서 터미널을 열고 node .hc/up.mjs pm 을 실행하세요. 이미 팀이 있으면 왼쪽에서 그 Workspace를 고르세요."
-            : "Herdr Core가 실행되고 에이전트가 연결되면 사무실이 표시됩니다."),
+            ? tr`새 프로젝트라면 위의 개발 화면에서 터미널을 열고 node .hc/up.mjs pm 을 실행하세요. 이미 팀이 있으면 왼쪽에서 그 Workspace를 고르세요.`
+            : tr`Herdr Core가 실행되고 에이전트가 연결되면 사무실이 표시됩니다.`),
       );
   }
 
@@ -492,12 +493,12 @@ export function officeView(
   const rugY = bar.y + 72, rugH = lounge.y + lounge.h - rugY - 10, midY = Math.round(L.art.y + L.art.h / 2);
   const layers = [
     ...shell(W, canvasH, L.wallH), ...nightWindow(L.window.x, L.window.y, L.window.w, L.window.h, animate),
-    zone(L.pm, "#1E1A17", "#F59E0B"), box(L.pm.x + 8, L.pm.y + 26, L.pm.w - 16, L.pm.h - 34, "#2B221D", 6, "#F59E0B40"), zoneLabel(L.pm, "PM 스튜디오", "#FCD34D"),
-    zone(L.art, "#1B191F", hasArt ? "#EC4899" : "#C89B6E"), zoneLabel(L.art, hasArt ? "아트 아틀리에" : "서재", hasArt ? "#F9A8D4" : "#DFB88C"),
-    zone(L.dev, "#161D2C", "#60A5FA"), box(L.dev.x + 8, L.dev.y + 26, L.dev.w - 16, L.dev.h - 34, "#1A2233", 8, "#28344E"), zoneLabel(L.dev, "개발 · QA 아일랜드", "#93C5FD"),
-    box(srv.x, srv.y, srv.w, srv.h, "#101724", 8, "#263B54", 2), zoneLabel(srv, "서버·인프라실", "#67E8F9"),
-    text(srv.x + srv.w - 84, srv.y + 8, 74, running ? `가동 중 ${running}` : "켜진 서버 없음", 9, running ? "#4ADE80" : "#64748B", "center"),
-    zone(lounge, "#1A2022", "#6EE7B7"), zoneLabel(lounge, "카페 라운지", "#6EE7B7"),
+    zone(L.pm, "#1E1A17", "#F59E0B"), box(L.pm.x + 8, L.pm.y + 26, L.pm.w - 16, L.pm.h - 34, "#2B221D", 6, "#F59E0B40"), zoneLabel(L.pm, tr`PM 스튜디오`, "#FCD34D"),
+    zone(L.art, "#1B191F", hasArt ? "#EC4899" : "#C89B6E"), zoneLabel(L.art, hasArt ? tr`아트 아틀리에` : tr`서재`, hasArt ? "#F9A8D4" : "#DFB88C"),
+    zone(L.dev, "#161D2C", "#60A5FA"), box(L.dev.x + 8, L.dev.y + 26, L.dev.w - 16, L.dev.h - 34, "#1A2233", 8, "#28344E"), zoneLabel(L.dev, tr`개발 · QA 아일랜드`, "#93C5FD"),
+    box(srv.x, srv.y, srv.w, srv.h, "#101724", 8, "#263B54", 2), zoneLabel(srv, tr`서버·인프라실`, "#67E8F9"),
+    text(srv.x + srv.w - 84, srv.y + 8, 74, running ? tr`가동 중 ${running}` : tr`켜진 서버 없음`, 9, running ? "#4ADE80" : "#64748B", "center"),
+    zone(lounge, "#1A2022", "#6EE7B7"), zoneLabel(lounge, tr`카페 라운지`, "#6EE7B7"),
     ...espressoBar(bar.x, bar.y, bar.w, animate), box(bar.x, rugY, bar.w, rugH, "#222B2B", 10, "#354544"),
   ];
   if (L.pm.w >= 236) layers.push(...plant(L.pm.x + 16, L.pm.y + 36));
@@ -543,7 +544,7 @@ export function officeView(
   const dummyH = 36;
   const dummyX0 = srv.x + 12;
   const dummyX1 = Math.max(dummyX0, srv.x + srv.w - 72); // 이름표 폭만큼 남긴다
-  const displayTotoName = clip(totoName || "토토", 16);
+  const displayTotoName = clip(totoName || tr`토토`, 16);
   const dummyBase = v_flex()
     .id("office-dummy-toto")
     .absolute()
@@ -596,7 +597,7 @@ export function officeView(
             .text_size(10)
             .font_semibold()
             .text_color("#94A3B8")
-            .child("봇 이름 수정 (Enter 저장 · Esc 취소)"),
+            .child(tr`봇 이름 수정 (Enter 저장 · Esc 취소)`),
         )
         .child(
           Input.new(totoInput)
@@ -626,7 +627,7 @@ export function officeView(
                 .font_semibold()
                 .text_color("#E2E8F0")
                 .on_click((_e, clickCx) => onCancelToto?.(clickCx))
-                .child("취소"),
+                .child(tr`취소`),
             )
             .child(
               div()
@@ -639,7 +640,7 @@ export function officeView(
                 .font_semibold()
                 .text_color("#F8FAFC")
                 .on_click((_e, clickCx) => onSaveToto?.(clickCx))
-                .child("저장"),
+                .child(tr`저장`),
             ),
         )
     : null;

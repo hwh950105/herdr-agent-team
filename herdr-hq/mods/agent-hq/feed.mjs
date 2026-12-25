@@ -95,7 +95,9 @@ function readTeam(project) {
       cwd: SAFE_CWD, env: gitEnv(project), encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     }) !== '';
   } catch { /* 저장소가 아님 */ }
-  return { settings, error, uncommitted };
+  let canLang = false;   // 옛 템플릿의 team.mjs는 lang 항목을 거부한다
+  try { canLang = /^\s*lang:/m.test(readFileSync(join(project, '.hc', 'team.mjs'), 'utf8')); } catch { /* 템플릿 없음 */ }
+  return { settings, error, uncommitted, canLang };
 }
 
 function readTask(hc, id, checks) {

@@ -9,6 +9,7 @@ import {
   tc,
   withAlpha,
 } from "./ui-common.js";
+import { tr } from "./i18n.js";
 
 export function topView(
   model,
@@ -32,9 +33,9 @@ export function topView(
   const projectName =
     model?.project?.name ||
     (model?.ok === false
-      ? "연결 오류"
+      ? tr`연결 오류`
       : !model
-        ? "연결 대기 중"
+        ? tr`연결 대기 중`
         : "");
 
   // 왼쪽: 프로젝트 폴더 이름
@@ -79,7 +80,7 @@ export function topView(
   } else {
     const notice =
       model?.error ||
-      (model?.ok === false ? "데이터 오류" : "Herdr Core 연결을 기다리는 중");
+      (model?.ok === false ? tr`데이터 오류` : tr`Herdr Core 연결을 기다리는 중`);
     chips.push(
       div()
         .text_size(11)
@@ -140,10 +141,10 @@ export function topView(
 
   const accent = tc(theme, "accent", "#3B82F6");
   const views = [
-    { id: "office", label: "사무실" },
-    { id: "dev", label: "개발 화면" },
-    { id: "git", label: "Git 히스토리" },
-    { id: "settings", label: "에이전트 설정" },
+    { id: "office", label: tr`사무실` },
+    { id: "dev", label: tr`개발 화면` },
+    { id: "git", label: tr`Git 히스토리` },
+    { id: "settings", label: tr`설정` },
   ];
   const viewSwitch = h_flex()
     .flex_none()

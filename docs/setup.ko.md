@@ -103,4 +103,4 @@ node ~/herdr-agent-team/init.mjs ~/work/my-app --update
 
 ## 답변 언어
 
-팀 규칙은 한국어로 답하고 보고하라고 정합니다. 바꾸는 방법과 한계는 [영문 안내](setup.md#reply-language)에 있습니다.
+기본은 한국어입니다. 영어로 바꾸려면 `.hc/task.sh team set lang en`(Windows `.hc\task.ps1 team set lang en`)을 실행하고 커밋합니다. PM의 다음 세션과 새 지시부터 적용됩니다. 관제실의 **설정 → 언어**에서도 고를 수 있고, 화면 언어는 따로 바꿉니다. 스크립트 출력, `.hc/`의 규칙 문서, `담당 파일:` 같은 표시는 아직 한국어입니다.
