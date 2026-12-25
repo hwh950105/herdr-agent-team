@@ -215,13 +215,13 @@ test('커밋된 내용과 다른 스크립트가 있으면 그것을 실행하�
   fs.rmSync(path.join(f.root, '.hc/AGENTS.md'));
   // 무시 규칙으로 숨겨도 찾는다. 개인 설정 파일은 명령을 실행하는 항목이 있을 때만 막는다.
   fs.writeFileSync(path.join(f.root, '.gitignore'), '.claude/\n.mcp.json\n');
-  for (const file of ['.mcp.json', '.claude/settings.json', '.claude/CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.override.md', 'GEMINI.md', '.gemini/settings.json', '.agents/skills/x/SKILL.md', '.agents/hooks.json', '.agent/rules/x.md', 'node.exe']) {
+  for (const file of ['.mcp.json', '.claude/settings.json', '.claude/CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.override.md', 'GEMINI.md', '.gemini/settings.json', '.agents/skills/x/SKILL.md', '.agents/hooks.json', '.agent/rules/x.md', '_agents/plugins.json', '_agent/rules.json', '.claude/scheduled_tasks.json', '.claude/loop.md', 'node.exe', 'node.vbs']) {
     fs.mkdirSync(path.dirname(path.join(f.root, file)), { recursive: true });
     fs.writeFileSync(path.join(f.root, file), '{}');
     assert.match(f.up('--check').stderr, /권한 파일이/, file);
     fs.rmSync(path.join(f.root, file));
   }
-  fs.mkdirSync(path.join(f.root, '.agents/reports'), { recursive: true }); fs.writeFileSync(path.join(f.root, '.agents/reports/x.md'), 'x');
+  for (const dir of ['.agents/reports', '.gemini/history']) { fs.mkdirSync(path.join(f.root, dir), { recursive: true }); fs.writeFileSync(path.join(f.root, dir, 'x.md'), 'x'); }
   assert.equal(f.up('--check').status, 0);   // 지시가 아닌 자료는 막지 않는다
   // 건너뛰는 이름(.DS_Store)의 폴더에 숨겨도 찾는다. 같은 이름의 일반 파일은 통과한다.
   const hidden = path.join(f.root, '.claude/agents/.DS_Store');

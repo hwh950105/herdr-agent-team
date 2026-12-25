@@ -24,12 +24,12 @@ process.env.PATH = (process.env.PATH ?? '').split(delimiter).filter((d) => isAbs
 // 이 검사를 통과하기 전에는 다른 .hc 스크립트를 불러오지 않는다(아래의 동적 import).
 const GUARDED = ['AGENTS.md', 'claude-qa-settings.json', 'claude-dev-settings.json', 'agy-settings.mac.json', 'agy-settings.win.json', 'harness.json', 'team.json', 'prompts', 'docs',
   'hc.mjs', 'up.mjs', 'task.mjs', 'harness.mjs', 'scope.mjs', 'team.mjs', 'prompts.mjs', 'doctor.mjs', 'up.sh', 'up.ps1', 'task.sh', 'task.ps1']
-  .map((f) => `.hc/${f}`).concat('AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md', '.mcp.json', '.codex', '.gemini',
-    ...['CLAUDE.md', 'settings.json', 'rules', 'agents', 'skills', 'commands', 'hooks', 'output-styles', 'workflows'].map((f) => `.claude/${f}`),
+  .map((f) => `.hc/${f}`).concat('AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md', '.mcp.json', '.codex',
+    ...['CLAUDE.md', 'settings.json', 'rules', 'agents', 'skills', 'commands', 'hooks', 'output-styles', 'workflows', 'loop.md', 'scheduled_tasks.json'].map((f) => `.claude/${f}`),
     // .agents 전체는 보지 않는다: 보고서·그림 같은 자료와 agy의 실행 기록도 여기에 쌓인다. AI가 지시·설정으로 읽는 것만 본다.
-    ...['.agents', '.agent'].flatMap((d) => ['AGENTS.md', 'GEMINI.md', 'skills', 'skills.json', 'rules', 'workflows', 'agents', 'commands', 'plugins', 'hooks', 'hooks.json', 'mcp_config.json'].map((f) => `${d}/${f}`)),
-    // Windows의 npm 설치 CLI(.cmd)는 node 를 이름만으로 불러 작업 폴더의 것을 먼저 실행한다.
-    ['com', 'exe', 'bat', 'cmd'].map((ext) => `node.${ext}`));
+    ...['.agents', '.agent', '_agents', '_agent', '.gemini'].flatMap((d) => ['AGENTS.md', 'GEMINI.md', 'settings.json', 'config', 'extensions', 'skills', 'skills.json', 'rules', 'rules.json', 'workflows', 'agents', 'commands', 'plugins', 'plugins.json', 'hooks', 'hooks.json', 'mcp_config.json'].map((f) => `${d}/${f}`)),
+    // Windows의 npm 설치 CLI(.cmd)는 node 를 이름만으로 불러 작업 폴더의 것을 먼저 실행한다(PATHEXT 순서. .js 는 npm이 뺀다).
+    ['com', 'exe', 'bat', 'cmd', 'vbs', 'vbe', 'jse', 'wsf', 'wsh', 'msc', 'py', 'pyw'].map((ext) => `node.${ext}`));
 // Windows는 PATH보다 작업 폴더의 git.exe 를 먼저 실행하므로 프로젝트 폴더에서 부르지 않고 -C 로 지정한다.
 const git = (...args) => spawnSync('git', ['-C', PROJECT, '-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', ...args], { cwd: dirname(process.execPath), env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8', windowsHide: true });
 // settings.local.json 에 있어도 되는 항목. 나머지는 명령을 실행하거나(hooks·statusLine 등) 환경을 바꿀 수 있어 사람이 확인한다.
@@ -85,7 +85,7 @@ if (argv.length === 1 && argv[0] === '--prefix') {
 const onlyCheck = argv.length === 1 && argv[0] === '--check';
 const changed = changedGuarded().filter((file) => !onlyCheck || file !== '.hc/team.json');
 if (changed.length) {
-  console.error(`경고: 권한 파일이 커밋된 내용과 다릅니다: ${changed.join(', ')}. 누가 왜 바꿨는지 git diff 로 확인하고, 맞으면 커밋한 뒤 다시 실행하세요.`);
+  console.error(`경고: 권한 파일이 커밋된 내용과 다릅니다: ${changed.join(', ')}. 누가 왜 바꿨는지 git diff 로 확인하고, 맞으면 커밋한 뒤 다시 실행하세요. 커밋하지 않을 개인 파일이면 프로젝트 밖의 사용자 설정(~/.claude, ~/.gemini 등)으로 옮기세요.`);
   process.exit(1);
 }
 if (onlyCheck) process.exit(0);
