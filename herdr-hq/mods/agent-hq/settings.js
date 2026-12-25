@@ -12,7 +12,7 @@ const TEAM_CHOICES = [
   ["review", "독립 검토", [[false, "선택"], [true, "필수"]]],
 ];
 const ROLE_NOTE = {
-  pm: "사용자가 여는 터미널. Herdr 앱 터미널에서 .hc/up.sh pm (Windows .hc\\up.ps1 pm)으로 시작하면 이 설정으로 열립니다.",
+  pm: "사용자가 여는 터미널. Herdr 앱 터미널에서 node .hc/up.mjs pm으로 시작하면 이 설정으로 열립니다.",
   qa: "구현한 AI와 다른 AI를 고르면 더 독립적으로 검토합니다.",
   art: "꺼 두어도 이미지가 필요할 때 PM이 띄웁니다.",
 };

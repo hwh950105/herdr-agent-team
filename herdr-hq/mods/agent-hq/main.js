@@ -85,7 +85,7 @@ export function currentModel() {
   const core = (machines() ?? []).find((m) => (m.name ?? null) === (active?.machine ?? null));
   if (core?.layout === "unavailable") model = { ...model, ok: false, error: "Herdr Core에 연결할 수 없습니다. 복구되면 자동으로 다시 그립니다(터미널·에이전트 세션은 그대로 유지)." };
   else if (core?.layout === "loading") model = { ...model, ok: false, error: "Herdr Core 연결을 기다리는 중" };
-  else if (!model.members.length && model.ok) model = { ...model, error: "이 Workspace에는 아직 에이전트가 없습니다." };   // 오류가 아니므로 ok 는 그대로 둔다
+  else if (!model.members.some((m) => m.address) && model.ok) model = { ...model, members: [], error: "이 Workspace에는 아직 에이전트가 없습니다." };   // 빈 자리만 있으면 비운다. 오류가 아니므로 ok 는 그대로 둔다
   return model;
 }
 

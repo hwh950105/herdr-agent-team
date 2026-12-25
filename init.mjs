@@ -363,4 +363,4 @@ console.log(update ? `다음 단계:
   1. ${path('.hc/prompts/project.md')} 에 프로젝트 설명과 규칙을 채운다. PM에게 "프로젝트를 읽고 채워 줘"라고 맡겨도 된다.
   2. ${path('.hc/harness.json')} 의 검사 명령이 맞는지 확인한다. 역할별 AI를 바꾸려면 .hc/task.sh team set roles.dev2.ai codex 처럼 정한다(기본: PM·풀스택 2·QA는 Claude, 풀스택 1은 Codex).
   3. 모두 커밋한다. 커밋 전에는 기동 스크립트가 터미널을 띄우지 않는다.
-  4. Herdr 앱에서 이 폴더를 열고, 앱 안 터미널에서 .hc/up.sh pm (Windows: .hc\\up.ps1 pm)으로 PM을 시작한 뒤 "에이전트 팀 띄워 줘"라고 요청한다.`);
+  4. Herdr 앱에서 이 폴더를 열고, 앱 안 터미널에서 node .hc/up.mjs pm으로 PM을 시작한 뒤 "에이전트 팀 띄워 줘"라고 요청한다.`);

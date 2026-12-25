@@ -792,7 +792,7 @@ export function panelView(
         div()
           .text_size(11)
           .text_color(muted)
-          .child("연결되면 팀원 상세와 작업 현황이 표시됩니다."),
+          .child("에이전트가 실행되면 팀원 상세와 작업 현황이 표시됩니다."),
       );
   }
 

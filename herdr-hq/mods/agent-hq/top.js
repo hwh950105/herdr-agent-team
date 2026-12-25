@@ -33,7 +33,7 @@ export function topView(
     model?.project?.name ||
     (model?.ok === false
       ? "연결 오류"
-      : !model || !model.members?.length
+      : !model
         ? "연결 대기 중"
         : "");
 

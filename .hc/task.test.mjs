@@ -16,6 +16,7 @@ function fixture(state = 'idle') {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-task-bin-'));   // 프로젝트 안의 hc는 실행하지 않는다
   fs.writeFileSync(path.join(bin, 'hc'), `#!/bin/bash
 case "$1" in
+  wait) echo wait >> "$MOCK_CALLS"; [ -z "$MOCK_REPORT" ] || printf '[hc-report] id=abc status=done\\n' > "$MOCK_REPORT"; exit 0 ;;
   read) [ "$MOCK_READ_FAIL" = yes ] && exit 1; echo "$MOCK_SCREEN"; exit 0 ;;
   get)
     if [ "$MOCK_SEND_OK" = working ] && [ -s "$MOCK_CALLS" ]; then MOCK_STATE=working; fi
@@ -157,5 +158,15 @@ test('예약 확정에 실패하면 미확인 기록을 남겨 wait 가 다시 �
   assert.match(fs.readFileSync(env, 'utf8'), /PENDING=1/);
   scope(0); fs.writeFileSync(path.join(f.dir, 'reports/abc.md'), '[hc-report] id=abc status=done\n');
   assert.equal(f.run(['wait', 'abc', '0'], { MOCK_TURN: '8' }).status, 0);
+  assert.doesNotMatch(fs.readFileSync(env, 'utf8'), /PENDING/);
+});
+
+test('제출 미확인인데 상대가 일하는 중이면 기다렸다가 보고가 생기면 확정하고, 시간이 다 되면 4로 끝낸다', () => {
+  const f = fixture(), env = path.join(f.dir, 'tasks/abc.env');
+  assert.equal(f.run(['send', 'alias', 'abc']).status, 1);
+  const began = Date.now(), late = f.run(['wait', 'abc', '1'], { MOCK_STATE: 'working', MOCK_TURN: '8' });
+  assert.equal(late.status, 4); assert.ok(Date.now() - began < 8000); assert.match(f.calls(), /wait/);
+  assert.match(fs.readFileSync(env, 'utf8'), /PENDING=1/);
+  f.run(['wait', 'abc', '2'], { MOCK_STATE: 'working', MOCK_TURN: '8', MOCK_REPORT: path.join(f.dir, 'reports/abc.md') });
   assert.doesNotMatch(fs.readFileSync(env, 'utf8'), /PENDING/);
 });

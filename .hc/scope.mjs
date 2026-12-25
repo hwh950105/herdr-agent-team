@@ -268,6 +268,13 @@ function verdictOf(id) {
   if (!reportStatus(id)) return null;
   return fs.readFileSync(path.join(REPORTS, `${id}.md`), 'utf8').split(/^## 상세/m, 1)[0].match(/^[\s>*#\d.-]*(?:최종\s*)?판정[\s*]*[:：][\s*]*(통과|조건부|불합격)/m)?.[1] ?? null;
 }
+/** 검토·검증 보고를 받아들이지 않을 이유. 없으면 null. */
+function verdictProblem(rec) {
+  if (recordState(rec, {}) !== 'done') return null;
+  const verdict = verdictOf(rec.id);
+  if (verdict === '불합격') return '불합격';
+  return !verdict && ['검토', '검증'].includes(rec.mode) ? '판정 없음' : null;
+}
 export function stateOf(rec) {
   return recordState(rec, readEndings(rec.id));
 }
@@ -446,7 +453,8 @@ async function cmdVerify(id, note, manual) {
   const st = stateOf(rec);
   if (st === 'verified' || st === 'released') throw new Refuse(`${id} 는 이미 ${st} 입니다.`);
   if (rec.kind !== 'claim' && st !== 'done') throw new Refuse(`${id} 의 보고 상태가 ${st} 입니다. done 보고만 verified 로 기록할 수 있습니다.`);
-  if (verdictOf(id) === '불합격') throw new Refuse(`${id} 의 판정이 불합격이라 verified 로 기록하지 않습니다. 지적을 처리한 뒤 release ${id} <처리 결과> 로 닫으세요.`);
+  const problem = verdictProblem(rec);
+  if (problem) throw new Refuse(`${id} 의 검토 결과가 '${problem}'이라 verified 로 기록하지 않습니다. 보고를 읽고 처리한 뒤 release ${id} <처리 결과> 로 닫으세요.`);
   let classified;
   const checkScope = (quiet) => {
     classified = classify(id);
@@ -485,13 +493,9 @@ const isReadOnly = (rec) => rec.kind === 'task' && rec.scope.status === 'applied
 function cmdSettle(id) {
   const rec = load(id);
   if (!rec || !isReadOnly(rec) || stateOf(rec) !== 'done') return 0;
-  const verdict = verdictOf(id);
-  if (!verdict && ['검토', '검증'].includes(rec.mode)) {
-    out(`예약 유지: ${id} 의 보고 요약에서 '판정: 통과 | 조건부 | 불합격' 줄을 찾지 못했습니다. 보고를 읽고 확인한 뒤 release ${id} <판단한 내용> 으로 닫으세요.`);
-    return 0;
-  }
-  if (verdict === '불합격') {
-    out(`예약 유지: ${id} 의 판정이 불합격입니다. 지적을 고치고 다시 검토받은 뒤 release ${id} <처리 결과> 로 닫으세요.`);
+  const problem = verdictProblem(rec);
+  if (problem) {
+    out(`예약 유지: ${id} 의 검토 결과가 '${problem}'입니다. ${problem === '불합격' ? '지적을 고치고 다시 검토받은' : "보고 요약에서 '판정: 통과 | 조건부 | 불합격' 줄을 찾지 못했습니다. 보고를 읽고 판단한"} 뒤 release ${id} <처리 결과> 로 닫으세요.`);
     return 0;
   }
   const classified = classify(id);
@@ -526,8 +530,8 @@ function cmdStatus(all) {
     out(`${r.id}\t${r.target}\t${st}\t${verdictOf(r.id) ?? '-'}\t${fix}\t${sc}${proof}`);
   }
   if (!all && open.length < recs.length) out(`끝난 작업 ${recs.length - open.length}개는 생략했습니다(전체: status --all).`);
-  const failed = open.filter(({ r }) => verdictOf(r.id) === '불합격').map(({ r }) => r.id);
-  if (failed.length) out(`주의: 해결하지 않은 불합격 판정이 있습니다: ${failed.join(', ')}`);
+  const failed = open.map(({ r }) => [r.id, verdictProblem(r)]).filter(([, problem]) => problem);
+  if (failed.length) out(`주의: 처리하지 않은 검토가 있습니다: ${failed.map(([id, problem]) => `${id}(${problem})`).join(', ')}`);
   if (source) out(`통합 검사: ${judge(ROOT, null, sourceKey(null, source)).status}`);
   return 0;
 }
@@ -557,7 +561,7 @@ function main(argv) {
       const body = fs.readFileSync(file, 'utf8');
       const { root, attempt, mode } = reserve({ id, target, name, body, fixOf });
       if (mode === '조사') out(`[원인 조사] 시작 전에 ${path.join(ROOT, '.hc', 'prompts', 'investigator.md')} 를 읽고 따른다. 이 작업에서는 평소 봇 지침보다 우선한다.`);
-      if (READ_ONLY.includes(mode)) out(`[읽기 전용] 이번 작업은 ${mode}이다. 보고와 .hc/qa/${id}/ 증거 말고는 파일을 고치지 않는다.${mode === '조사' ? '' : " 보고의 '## 요약' 첫 줄에 '판정: 통과 | 조건부 | 불합격' 중 하나를 쓴다."}${baseline()}`);
+      if (READ_ONLY.includes(mode)) out(`[읽기 전용] 이번 작업은 ${mode}이다. 보고와 .hc/qa/${id}/ 증거, 재현용 프로젝트 밖 임시 폴더 말고는 파일을 쓰지 않는다.${mode === '조사' ? '' : " 보고의 '## 요약' 첫 줄에 '판정: 통과 | 조건부 | 불합격' 중 하나를 쓴다."}${baseline()}`);
       if (fixOf) out(`[수정 재지시] 이전 작업: ${fixOf} (같은 계열 ${root} 의 자동 수정 ${attempt}/${MAX_FIX}회째). 이전 지시: .hc/tasks/${fixOf}.md / 이전 보고: .hc/reports/${fixOf}.md. 이전에 시도한 방법을 반복하지 말고, 마지막 회차에 확신이 없으면 추측 수정 대신 blocked 로 보고한다.`);
       return 0;
     }
