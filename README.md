@@ -79,6 +79,9 @@ The PM does small jobs alone and delegates when the work can be split.
 .hc/task.sh team set roles.dev2.ai agy         # claude, codex or agy (Antigravity)
 .hc/task.sh team set roles.dev2.effort high    # reasoning effort
 .hc/task.sh team set roles.qa.on false         # turn a role off
+.hc/task.sh team set roles.dev3.prompt dev     # add a role: dev, qa, art or a file name in .hc/prompts/
+.hc/task.sh team set roles.dev3.label Frontend # rename a role
+.hc/task.sh team set workers 3                 # tasks at once (0 to 8)
 ```
 
 On Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1 team`. Commit the change, then restart that agent's terminal. An AI that no role uses does not need to be installed.

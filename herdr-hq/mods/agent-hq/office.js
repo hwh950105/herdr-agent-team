@@ -24,23 +24,25 @@ const FLIGHT_MS = 1400;
 const FIG_H = 56;
 const DESK_Y = 100; // 작업석 안에서 책상 상판 위치(위 44px은 말풍선)
 const STATION_H = 200;
-const DESKS = ["pm", "art", "dev1", "dev2", "qa"];
+const ISLAND = ["dev1", "dev2", "qa"]; // 추가한 역할(role.desk)은 그 뒤에 앉는다
+const SEAT_W = 148, ISLAND_ROW = STATION_H + 8;
+const islandCols = (w) => Math.max(3, Math.floor((w - 16) / SEAT_W));
 
-/** 벽 세 칸과 구역 다섯 개의 자리. 좁으면 벽은 두 줄, 서버실·라운지는 맨 아래로 간다. */
-function layoutOf(W, H) {
+/** 벽 세 칸과 구역 다섯 개의 자리. 좁으면 벽은 두 줄, 서버실·라운지는 맨 아래로 간다. seats는 개발 아일랜드의 자리 수. */
+function layoutOf(W, H, seats) {
   const pad = 16, gap = 14, inner = W - pad * 2, y = 14, h = 172;
   if (W < 700) {
-    const half = Math.floor((inner - gap) / 2), wallH = 396, y1 = wallH + 16, y2 = y1 + 246, y3 = y2 + 256;
+    const half = Math.floor((inner - gap) / 2), wallH = 396, y1 = wallH + 16, y2 = y1 + 246, devH = 34 + ISLAND_ROW * Math.ceil(seats / islandCols(inner)), y3 = y2 + devH + 14;
     return {
       wallH, canvasH: Math.max(H, y3 + 314),
       board: { x: pad, y, w: inner, h }, window: { x: pad, y: y + h + 10, w: half - 20, h }, git: { x: pad + half - 20 + gap, y: y + h + 10, w: inner - half + 20 - gap, h },
-      pm: { x: pad, y: y1, w: half, h: 232 }, art: { x: pad + half + gap, y: y1, w: half, h: 232 }, dev: { x: pad, y: y2, w: inner, h: 242 },
+      pm: { x: pad, y: y1, w: half, h: 232 }, art: { x: pad + half + gap, y: y1, w: half, h: 232 }, dev: { x: pad, y: y2, w: inner, h: devH },
       server: { x: pad, y: y3, w: half, h: 298 }, lounge: { x: pad + half + gap, y: y3, w: half, h: 298 },
     };
   }
   const wallH = 213, y1 = wallH + 17, side = Math.round(inner * 0.305), left = inner - side - gap;
-  const pmW = Math.round((left - gap) * 0.478), rest = Math.max(536, H - y1 - 16);
-  const h1 = Math.round((rest - gap) * 0.43), h2 = rest - gap - h1, y2 = y1 + h1 + gap;
+  const pmW = Math.round((left - gap) * 0.478), base = Math.max(536, H - y1 - 16), rows = Math.ceil(seats / islandCols(left));
+  const h1 = Math.round((base - gap) * 0.43), h2 = Math.max(base - gap - h1, rows > 1 ? 34 + ISLAND_ROW * rows : 0), rest = h1 + gap + h2, y2 = y1 + h1 + gap;
   const winW = Math.round(inner * 0.27), boardW = Math.round(inner * 0.43);
   return {
     wallH, canvasH: Math.max(H, y1 + rest + 16),
@@ -475,14 +477,15 @@ export function officeView(
     return renderCompactList(model, { selected, theme, onSelect, onOpen });
   }
 
-  const L = layoutOf(W, H);
+  const island = [...ISLAND, ...new Set(members.filter((m) => m.role?.desk).map((m) => m.role.key))], desks = ["pm", "art", ...island];
+  const L = layoutOf(W, H, island.length);
   const { canvasH, server: srv, lounge } = L;
 
   const serving = [], sitting = [], atDesk = new Set(), owner = new Map();
   for (const m of members) {
     const zoneName = targetZoneFor(m);
     if (zoneName === "server") { serving.push(m); continue; }
-    const key = DESKS.includes(m.role?.key) ? m.role.key : null;
+    const key = desks.includes(m.role?.key) ? m.role.key : null;
     if (key && !owner.has(key)) owner.set(key, m);
     if (zoneName === "desk" && key && owner.get(key) === m) atDesk.add(key);
     else sitting.push(m); // 쉬는 팀원, 그리고 같은 역할이 둘 이상이라 책상이 없는 팀원
@@ -511,10 +514,10 @@ export function officeView(
 
   const ctx = { model, selected, animate, onSelect, onOpen };
   const positions = new Map(), people = [];
-  const third = (L.dev.w - 16) / 3, below = (b) => ({ x: b.x + 4, y: b.y + 24, w: b.w - 8, h: b.h - 30 });
+  const cols = Math.min(island.length, islandCols(L.dev.w)), colW = (L.dev.w - 16) / cols, rowH = (L.dev.h - 34) / Math.ceil(island.length / cols), below = (b) => ({ x: b.x + 4, y: b.y + 24, w: b.w - 8, h: b.h - 30 });
   const cells = { pm: below(L.pm), art: shelfRoom ? { ...below(L.art), x: L.art.x + 106, w: L.art.w - 110 } : below(L.art) };
-  ["dev1", "dev2", "qa"].forEach((key, i) => { cells[key] = { x: L.dev.x + 8 + third * i, y: L.dev.y + 26, w: third, h: L.dev.h - 34 }; });
-  DESKS.forEach((key, idx) => {
+  island.forEach((key, i) => { cells[key] = { x: L.dev.x + 8 + colW * (i % cols), y: L.dev.y + 26 + rowH * Math.floor(i / cols), w: colW, h: rowH }; });
+  desks.forEach((key, idx) => {
     const m = owner.get(key);
     if (!m) return;
     const { el, at } = drawStation(cells[key], key, m, { ...ctx, idx, present: atDesk.has(key) && m.state !== "OFFLINE" });
@@ -522,11 +525,11 @@ export function officeView(
     positions.set(m.id, at);
   });
 
-  const cols = bar.w < 190 ? 1 : sitting.length > 4 || bar.w >= 380 ? 3 : 2, rows = Math.ceil(Math.max(cols, sitting.length) / cols);
+  const seatCols = bar.w < 190 ? 1 : sitting.length > 4 || bar.w >= 380 ? 3 : 2, rows = Math.ceil(Math.max(seatCols, sitting.length) / seatCols);
   const spare = rugH - rows * 96, seatH = spare >= 0 ? 96 : rugH / rows; // shortcut: 8명 이상 쉬면 소파가 겹친다, 그런 팀이 생기면 라운지를 스크롤로 바꾼다
   if (spare >= 64) layers.push(...coffeeTable(bar.x + Math.round(bar.w / 2), rugY + rugH - 46), ...plant(bar.x + bar.w - 36, rugY + rugH - 46));
-  for (let i = 0; i < rows * cols; i++) {
-    const cell = { x: bar.x + (i % cols) * (bar.w / cols), y: rugY + 4 + Math.floor(i / cols) * seatH, w: bar.w / cols };
+  for (let i = 0; i < rows * seatCols; i++) {
+    const cell = { x: bar.x + (i % seatCols) * (bar.w / seatCols), y: rugY + 4 + Math.floor(i / seatCols) * seatH, w: bar.w / seatCols };
     const { el, at } = drawSofaSeat(cell, sitting[i] ?? null, { ...ctx, idx: i });
     people.push(el);
     if (at) positions.set(sitting[i].id, at);

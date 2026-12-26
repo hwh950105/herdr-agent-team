@@ -94,13 +94,13 @@ if (changed.length) {
 if (onlyCheck) process.exit(0);
 const { tr } = await import('./messages.mjs');
 const { ROOT, WIN, die, findDialog, hc, requireHerdr, run, statusOf, system32, terminal, warn, which } = await import('./hc.mjs');
-const { AIS, DEFAULT_TEAM, ROLES, loadTeam, roleOf, stateDir } = await import('./team.mjs');
+const { AIS, DEFAULT_TEAM, ROLE_LABEL, ROLES, loadTeam, memberRole, rolesOf, stateDir } = await import('./team.mjs');
 const { openTaskOf } = await import('./scope.mjs');
 delete process.env.HC_SCOPE_ROOT;   // 띄우는 터미널에 물려주지 않는다
 
 const PREFIX = prefixOf(ROOT);
 const APPS = { codex: 'codex', agy: 'antigravity', claude: 'claude-code' };
-const claudeSettings = (role) => join(ROOT, '.hc', `claude-${role === 'qa' ? 'qa' : 'dev'}-settings.json`);
+const claudeSettings = (slot) => join(ROOT, '.hc', `claude-${slot.prompt === 'qa' ? 'qa' : 'dev'}-settings.json`);
 let modes, ME;
 
 function parseArgs(args) {
@@ -134,13 +134,14 @@ function readModes() {
   return modes;
 }
 
-/** 띄울 자리 { role, on, ai, model, effort } */
+/** 띄울 자리 { role, label, prompt, on, ai, model, effort } */
 function slotsOf({ pm, art, qa, apply }) {
   const { roles } = loadTeam(ROOT) ?? DEFAULT_TEAM;
   const slot = (role) => ({ role, ...roles[role] });
   if (pm) return [slot('pm')];
-  if (apply) return ['dev1', 'dev2', 'qa', 'art'].map(slot);   // 끈 역할도 떠 있으면 닫아야 한다
-  return ['dev1', 'dev2', 'qa', 'art'].map(slot)
+  const members = Object.keys(roles).filter((role) => role !== 'pm').map(slot);
+  if (apply) return members;   // 끈 역할도 떠 있으면 닫아야 한다
+  return members
     .map((s) => s.role !== 'art' || !art ? s : { ...s, on: true, ...(art === 'default' || art === s.ai ? {} : { ai: art, model: null, effort: null }) })
     .filter((s) => s.on && (s.role !== 'qa' || qa));   // 꺼 둔 역할은 띄우지도 검사하지도 않는다. 떠 있는 터미널은 그대로 둔다.
 }
@@ -166,7 +167,7 @@ function agySettings() {
 const effortArgs = (ai, effort) => ai === 'codex' ? ['-c', `model_reasoning_effort="${effort}"`] : ['--effort', effort];
 
 /** 에이전트 실행 명령. 권한은 기본이 샌드박스이고, 사용자가 승인한 프로젝트에서만 우회한다. PM Codex는 샌드박스가 막는 일(커밋 등)을 사용자에게 묻는다. */
-function commandOf({ role, ai, model, effort }) {
+function commandOf({ role, label, prompt, ai, model, effort }) {
   const program = which(ai);   // 터미널 안에서 PATH를 다시 찾지 않게 찾은 경로를 그대로 넘긴다
   const pick = [...(model ? ['--model', model] : []), ...(effort ? effortArgs(ai, effort) : [])];
   if (ai === 'claude') {
@@ -174,8 +175,8 @@ function commandOf({ role, ai, model, effort }) {
     // local(.claude/settings.local.json)은 PM도 읽지 않는다: 커밋되지 않고 다른 에이전트가 고칠 수 있어, 거기에 적힌 허용이 이 세션의 권한을 넓힌다.
     const own = [program, '--setting-sources', 'user,project'];
     if (role === 'pm') return [...own, ...pick];
-    return [...own, '--settings', claudeSettings(role), '--append-system-prompt',
-      tr`너는 이 프로젝트 에이전트 팀의 ${tr(ROLES[role].label)}(${role})이다. PM이 아니다. CLAUDE.md 가 불러온 .hc/prompts/pm.md 는 PM용이므로 따르지 말고 .hc/prompts/${ROLES[role].prompt}.md 를 읽고 따른다. [hc-task] 지시가 없으면 스스로 작업을 시작하지 않는다.`, ...pick];
+    return [...own, '--settings', claudeSettings({ prompt }), '--append-system-prompt',
+      tr`너는 이 프로젝트 에이전트 팀의 ${tr(label)}(${role})이다. PM이 아니다. CLAUDE.md 가 불러온 .hc/prompts/pm.md 는 PM용이므로 따르지 말고 .hc/prompts/${prompt}.md 를 읽고 따른다. [hc-task] 지시가 없으면 스스로 작업을 시작하지 않는다.`, ...pick];
   }
   if (ai === 'agy') return [program, '--settings', agySettings(), ...(modes.agy === 'bypass' ? ['--dangerously-skip-permissions'] : []), ...pick];
   const args = modes.codex === 'bypass' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['-s', 'workspace-write', '-a', role === 'pm' ? 'on-request' : 'never', '-c', 'sandbox_workspace_write.network_access=true'];
@@ -213,7 +214,7 @@ function launchProblem(data, slot) {
     if (args.includes('--dangerously-skip-permissions') !== (modes.agy === 'bypass')) return tr`승인된 권한 모드(${modes.agy})와 실행 인자의 우회 여부가 다름`;
     if (!samePath(valueOf('--settings'), agySettings())) return tr`지금 쓰는 허용 목록(--settings)과 다른 파일로 떠 있음`;
   } else {
-    if (!samePath(valueOf('--settings'), claudeSettings(slot.role)) || !args.includes('--append-system-prompt')) return tr`이 역할의 권한 파일(--settings)·역할 안내(--append-system-prompt)로 떠 있지 않음`;
+    if (!samePath(valueOf('--settings'), claudeSettings(slot)) || !args.includes('--append-system-prompt')) return tr`이 역할의 권한 파일(--settings)·역할 안내(--append-system-prompt)로 떠 있지 않음`;
     if (valueOf('--setting-sources') !== 'user,project') return tr`개인 설정(settings.local.json)을 읽는 옛 방식으로 떠 있음`;
     if (args.includes('--dangerously-skip-permissions') || args.includes('--permission-mode')) return tr`권한 우회·모드 변경 인자로 떠 있음`;
   }
@@ -299,15 +300,17 @@ await run(async () => {
   const options = parseArgs(argv);
   ME = requireHerdr();
   if (!process.env.HC_TERMINAL_SOCKET) die(tr`HC_TERMINAL_SOCKET 없음: Herdr 앱 실행 환경을 확인하세요`);
-  const caller = roleOf(terminal(ME)?.name);
+  const caller = memberRole(terminal(ME), rolesOf(ROOT));
   if (caller && caller !== 'pm') die(tr`팀원(${caller}) 터미널에서는 팀을 띄우거나 바꾸지 않습니다. PM에게 요청하세요.`);
   mkdirSync(join(ROOT, '.hc', 'reports'), { recursive: true });
   modes = readModes();
   const slots = slotsOf(options);
-  for (const { role, ai, on } of slots) {
+  for (const slot of slots) {
+    const { role, ai, on } = slot;
     if (options.apply && !on) continue;
-    if (!which(ai)) die(tr`필요한 명령 없음: ${ai} (${tr(ROLES[role].label)}. 다른 AI를 쓰려면 task team set roles.${role}.ai <claude|codex|agy>)`);
-    if (ai === 'claude' && role !== 'pm' && !existsSync(claudeSettings(role))) die(tr`권한 파일 없음: ${claudeSettings(role)}`);
+    if (!which(ai)) die(tr`필요한 명령 없음: ${ai} (${tr(slot.label)}. 다른 AI를 쓰려면 task team set roles.${role}.ai <claude|codex|agy>)`);
+    if (ai === 'claude' && role !== 'pm' && !existsSync(claudeSettings(slot))) die(tr`권한 파일 없음: ${claudeSettings(slot)}`);
+    if (!Object.hasOwn(ROLES, role) && !existsSync(join(ROOT, '.hc', 'prompts', `${slot.prompt}.md`))) die(tr`${tr(slot.label)} 의 프롬프트 파일이 없습니다: .hc/prompts/${slot.prompt}.md`);
   }
   if (options.pm) return startPm(slots[0]);
   if (!WIN && !which('ego-browser')) warn(tr`ego-browser 없음. 브라우저 QA 전에 설치하세요.`);
@@ -328,13 +331,17 @@ await run(async () => {
   const started = [], lost = [];
   const start = (slot) => {
     const name = freeName(`${PREFIX}-${slot.role}`);
-    const r = hc('run', '--bg', '--name', name, '--cwd', ROOT, ...(where ? ['--label', `where=${where}`] : []), '--', ...commandOf(slot));
+    const r = hc('run', '--bg', '--name', name, '--cwd', ROOT, '--label', `${ROLE_LABEL}=${slot.role}`, ...(where ? ['--label', `where=${where}`] : []), '--', ...commandOf(slot));
     if (r.ok) started.push({ name, slot });
     return r;
   };
   let closed = 0, kept = 0;
   if (options.apply) {
-    const found = slots.map((slot) => ({ slot, label: tr(ROLES[slot.role].label), list: mine(`${PREFIX}-${slot.role}`) }));
+    // 설정에서 뺀 역할의 터미널은 띄울 때 붙인 라벨로 찾아 '사용 끔'처럼 닫는다.
+    const known = new Set(slots.map((slot) => slot.role));
+    const gone = terminals.filter((t) => t.parent === ME && t.name?.startsWith(`${PREFIX}-`)).map((t) => terminal(t.address)?.labels?.[ROLE_LABEL]).filter((role) => role && !known.has(role));
+    slots.push(...[...new Set(gone)].map((role) => ({ role, label: role, on: false })));
+    const found = slots.map((slot) => ({ slot, label: tr(slot.label), list: mine(`${PREFIX}-${slot.role}`) }));
     for (const { label, list } of found) if (list.length > 1) die(tr`${label} 터미널이 여러 개입니다 (${list.map((t) => t.address).join(' ')}). 하나만 남기고 다시 실행하세요.`);
     // 한 명씩 닫고 바로 띄운다. 하나가 실패해도 나머지는 계속한다.
     for (const { slot, label, list } of found) {

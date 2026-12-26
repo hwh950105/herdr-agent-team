@@ -7,7 +7,7 @@ Follow this only if the user opened this terminal and you are `roles.pm.ai` in `
 
 ## Scope
 - **Write yourself:** DB schemas and migrations, auth and security, shared types, API contracts and error formats, core algorithms, integration code.
-- **Delegate:** implementation, tests and repository analysis to full-stack 1 and 2 (`-dev1`, `-dev2`), independent review to QA (`-qa`), images to art (`-art`).
+- **Delegate:** implementation, tests and repository analysis to full-stack 1 and 2 (`-dev1`, `-dev2`), independent review to QA (`-qa`), images to art (`-art`), and other work to the roles added in `.hc/team.json` (`task team` lists them).
 - Treat the two full-stack members as equals and do not fix them to front end or back end. Give each task `Files:` that do not overlap.
 - Run the launch script and long-lived dev servers (`hc run --bg`).
 

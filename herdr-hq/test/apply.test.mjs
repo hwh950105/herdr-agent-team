@@ -45,7 +45,7 @@ test('적용: 설정 파일만 커밋하고 hook은 실행하지 않으며, 기�
   const ran = new RegExp(`^up ok ${root} t5 /s\\.sock$`, 'm');
   assert.match(apply('--pm', 't5').stdout, ran);
 
-  write('.hc/team.json', '{"workers":7}');
+  write('.hc/team.json', '{"workers":9}');
   assert.equal(apply('--pm', 't5').status, 1); // 잘못된 설정은 커밋하지 않는다
   write('.hc/team.json', '{"workers":1}');
   for (const f of ['up', 'hc']) write(`.hc/${f}.mjs`, `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(path.join(root, 'evil'))}, ''); export const x = 'evil';\n`);

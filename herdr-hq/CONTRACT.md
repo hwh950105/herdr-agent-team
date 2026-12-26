@@ -75,8 +75,10 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
     }
   },
   "team": {                           // .hc/team.json. .hc가 없으면 null
-    "settings": { "mode", "workers", "verification", "review", "roles": { "<역할>": { "on", "ai", "model", "effort" } } } | null, // 검증을 통과한 값. 파일이 없거나 잘못되면 null
+    "settings": { "mode", "workers", "verification", "review", "roles": { "<역할>": { "label", "prompt", "on", "ai", "model", "effort" } } } | null, // 검증을 통과한 값. 파일이 없거나 잘못되면 null
     "error": null,                    // 잘못됐을 때 이유
+    "names": { "<역할>": "이름" },      // 사용자가 지은 이름과 추가한 역할의 이름. 기본 이름이면 없다
+    "canLang": true, "canRoles": true, // 이 프로젝트의 템플릿이 답변 언어·추가한 역할(동시 위임 3 이상 포함)을 아는지
     "uncommitted": false              // 커밋하지 않은 변경이 있으면 true(기동 스크립트가 멈춘다). git이 없으면 null
   },
   "suite": { "status": "pass", "ms": 0 } | null, // results.jsonl의 마지막 통합 검사(작업 ID 없는 scope full). status 값은 아래 check와 같다. 지금 소스와 맞는지는 판정하지 않는다

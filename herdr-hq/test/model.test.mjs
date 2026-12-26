@@ -359,3 +359,14 @@ test('검사 배지는 통과 뒤에 새 커밋이 없을 때만 초록이다', 
     ['green', 'yellow', 'red', 'red', 'yellow', 'yellow', 'yellow']);
   assert.equal(suiteLight({ suite: { status: 'pass', ms: 5 }, git: null })[0], 'green');
 });
+
+test('추가한 역할은 자기 자리를 얻고, 지은 이름이 화면에 쓰인다', () => {
+  const settings = { roles: { dev1: { on: true, ai: 'codex' }, dev3: { prompt: 'dev', on: true, ai: 'claude' }, qa2: { prompt: 'qa', on: true, ai: 'agy' }, off: { prompt: 'dev', on: false, ai: 'agy' } } };
+  const { members } = model({ terminals: [terminal('a', { name: 'repo-dev3-t52' }), terminal('b', { name: 'repo-qa2', status: 'working' })],
+    feed: { ok: true, tasks: [], events: [], team: { settings, names: { dev1: 'API', dev3: '프론트', qa2: 'qa2', off: 'off' } } } });
+  const of = (key) => members.find((m) => m.role.key === key);
+  assert.deepEqual([of('dev3').address, of('dev3').name, of('dev3').role.prompt, of('dev3').role.desk], ['a', '프론트', '.hc/prompts/dev.md', true]);
+  assert.equal(of('qa2').state, 'TESTING');
+  assert.equal(of('dev1').name, 'API');
+  assert.equal(of('off'), undefined);
+});

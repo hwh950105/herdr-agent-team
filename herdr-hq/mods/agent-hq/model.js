@@ -78,8 +78,21 @@ function memberState(terminal, role, task, waiting, communicating, now) {
   return 'IDLE';
 }
 
-export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, since = new Map() }) {
+const EXTRA_COLORS = ['#14B8A6', '#F97316', '#84CC16', '#6366F1', '#EAB308', '#F472B6', '#0EA5E9', '#D946EF'];
+/** roles.json의 역할에 프로젝트가 지은 이름과 추가한 역할(.hc/team.json)을 얹는다. */
+export function withTeamRoles(roles, team) {
+  const names = team?.names ?? {}, known = new Set(roles.roles.map((r) => r.key));
+  const renamed = roles.roles.map((r) => (Object.hasOwn(names, r.key) ? { ...r, name: names[r.key], label: names[r.key] } : r));
+  const extra = Object.entries(team?.settings?.roles ?? {}).filter(([key, set]) => !known.has(key) && set.prompt).map(([key, set], i) => ({
+    key, name: names[key] ?? key, label: names[key] ?? key, color: EXTRA_COLORS[i % EXTRA_COLORS.length], prompt: `.hc/prompts/${set.prompt}.md`,
+    zone: set.prompt === 'qa' ? 'qa' : key, seat: true, desk: true, match: { suffix: `-${key}` },
+  }));
+  return { ...roles, roles: [...renamed, ...extra] };
+}
+
+export function buildModel({ terminals, spaces, activeSpace, roles: baseRoles, feed, now, since = new Map() }) {
   const ok = feed?.ok !== false;
+  const roles = withTeamRoles(baseRoles, ok ? feed?.team : null);
   const error = ok ? null : feed.error;
   const tasks = (ok ? feed?.tasks : null) ?? [];
   const events = (ok ? feed?.events : null) ?? [];

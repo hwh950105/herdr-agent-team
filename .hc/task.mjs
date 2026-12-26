@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { recordsDir, roleOf } from './team.mjs';
+import { memberRole, recordsDir, roleOf, rolesOf } from './team.mjs';
 import { DETAILS, needsBrowser, tr } from './messages.mjs';
 import { ROOT, WIN, Stop, die, findDialog, hc, requireHerdr, run, sleep, statusOf, terminal } from './hc.mjs';
 
@@ -73,7 +73,7 @@ function refuseDialog(target) {
 
 /** 기동 스크립트가 띄운 내 팀원인지 본다. 사용자 개인 터미널이나 다른 프로젝트의 팀원에게 지시가 가는 것을 막는다. */
 function refuseStranger(data) {
-  const role = roleOf(data.name), cwd = data.foreground?.cwd ?? data.cwd;
+  const role = roleOf(data.name, rolesOf(ROOT)), cwd = data.foreground?.cwd ?? data.cwd;
   const inside = () => { try { const rel = relative(realpathSync.native(ROOT), realpathSync.native(cwd)); return !isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`); } catch { return false; } };
   const why = !role || role === 'pm' ? tr`팀원 이름이 아님` : data.parent !== ME ? tr`이 PM이 띄운 터미널이 아님` : !inside() ? tr`작업 폴더가 이 프로젝트가 아님: ${cwd ?? '-'}` : null;
   if (why) die(tr`${data.address} (${data.name ?? tr`이름 없음`}) 에는 작업을 보내지 않습니다(${why}). 기동 스크립트로 띄운 팀원에게만 보내세요`);
@@ -270,7 +270,7 @@ await run(async () => {
   const command = { send, wait, nudge }[cmd];
   if (!command) die(tr`사용법: ${CMD} send <대상> <작업ID> [지시문파일] [--fix-of <이전ID>] | wait <작업ID> [초] | nudge <작업ID> | test|check|verify|release|claim|status ... | prompts [list|validate|show <역할>] | team | doctor [--json]`);
   ME = requireHerdr();
-  const role = command === wait ? null : roleOf(terminal(ME)?.name);   // 금지 목록은 실행 표기를 다 막지 못하므로 여기서도 거부한다
+  const role = command === wait ? null : memberRole(terminal(ME), rolesOf(ROOT));   // 금지 목록은 실행 표기를 다 막지 못하므로 여기서도 거부한다
   if (role && role !== 'pm') die(tr`${cmd} 는 PM만 실행합니다(지금 터미널: ${role}). 필요하면 보고에 적어 PM에게 요청하세요.`);
   for (const dir of [TASKS, REPORTS]) mkdirSync(dir, { recursive: true });
   return command(args);

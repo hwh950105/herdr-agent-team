@@ -8,10 +8,11 @@ import { LANGS, tr } from "./i18n.js";
 
 const TEAM_CHOICES = [
   ["mode", "작업 방식", [["solo", "단독"], ["auto", "자동"], ["parallel", "병렬"]]],
-  ["workers", "동시 위임", [[0, "0"], [1, "1"], [2, "2"]]],
+  ["workers", "동시 위임", [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, String(n)])],
   ["verification", "검증 수준", [["adaptive", "작업별"], ["quick", "빠른"], ["full", "전체"]]],
   ["review", "독립 검토", [[false, "선택"], [true, "필수"]]],
 ];
+const NEW_ROLES = [["dev", "개발자"], ["qa", "QA"]]; // 추가할 수 있는 종류 = 역할 프롬프트
 const ROLE_NOTE = {
   pm: "사용자가 여는 터미널. Herdr 앱 터미널에서 node .hc/up.mjs pm으로 시작하면 이 설정으로 열립니다.",
   qa: "구현한 AI와 다른 AI를 고르면 더 독립적으로 검토합니다.",
@@ -49,8 +50,12 @@ export function settingsView(model, { theme, lang, catalog, limits, edit, onLang
   const saving = Boolean(edit?.saving) || applying; // 적용하는 동안에는 설정을 바꾸지 않는다
   const memberOf = (role) => model.members.find((m) => m.role?.key === role && m.address && m.state !== "OFFLINE");
   // 껐는데 떠 있거나, 다른 AI·모델로 떠 있는 팀원. PM은 사용자가 여는 창이라 버튼이 건드리지 않는다.
-  const stale = Object.keys(catalog.roles).filter((role) => role !== "pm" && memberOf(role)
+  const stale = Object.keys(settings.roles).filter((role) => role !== "pm" && memberOf(role)
     && (settings.roles[role].on ? restartReason(memberOf(role), settings.roles[role], catalog.ais) : role !== "art"));
+  // 추가한 역할의 기본값은 같은 프롬프트를 쓰는 기본 역할에서 온다.
+  const aisOf = (role) => (catalog.roles[role] ?? catalog.roles[settings.roles[role].prompt] ?? catalog.roles.dev1).ais;
+  const nextKey = (prompt) => { let n = prompt === "dev" ? 3 : 2; while (settings.roles[`${prompt}${n}`]) n++; return `${prompt}${n}`; };
+  const canRoles = Boolean(team.canRoles);
   const applied = edit?.applied?.dir === model.project?.dir ? edit?.applied : null;
 
   function button(id, text, { active = false, disabled = false, strong = false, onClick }) {
@@ -70,7 +75,7 @@ export function settingsView(model, { theme, lang, catalog, limits, edit, onLang
       .child(text);
   }
   const choices = (key, label, options, current) => row(label, options.map(([value, text]) =>
-    button(`set-${key}-${value}`, tr(text), { active: current === value, disabled: saving, onClick: (cx) => onSet(key, value ?? "default", cx) })));
+    button(`set-${key}-${value}`, tr(text), { active: current === value, disabled: saving || (key === "workers" && value > 2 && !canRoles), onClick: (cx) => onSet(key, value ?? "default", cx) })));
 
   // 선택 상자. options: [{ value, text, hint, ai }]. 열린 상자는 하나뿐이라 이름만 edit.menu에 둔다.
   function dropdown(id, label, options, current, onPick) {
@@ -101,11 +106,11 @@ export function settingsView(model, { theme, lang, catalog, limits, edit, onLang
         .children(options.map(item)));
   }
 
-  const COLS = [[tr`역할`, 112], ["AI", 158], [tr`모델`, null], [tr`생각 깊이`, 118], [tr`사용`, 58]];
+  const COLS = [[tr`역할`, 150], ["AI", 158], [tr`모델`, null], [tr`생각 깊이`, 118], [tr`사용`, 58]];
   const cell = (i, child) => (COLS[i][1] == null ? div().flex_1().min_w(120) : div().flex_none().w(COLS[i][1])).when(child != null, (el) => el.child(child));
 
   function roleRow(role) {
-    const def = { ...catalog.roles[role], label: tr(catalog.roles[role].label) }, set = settings.roles[role];
+    const set = settings.roles[role], def = { ais: aisOf(role), label: tr(set.label) }, extra = !catalog.roles[role];
     const member = model.members.find((m) => m.role?.key === role && m.address);
     const ai = catalog.ais[set.ai];
     const known = ai.models.some((m) => m.id === set.model);
@@ -119,25 +124,35 @@ export function settingsView(model, { theme, lang, catalog, limits, edit, onLang
     const running = member && member.state !== "OFFLINE";
     const why = running && !set.on && role !== "art" ? tr`사용을 껐지만 아직 실행 중` : restartReason(member, set, catalog.ais);
     const status = why ? [tr`${why}. ${role === "pm" ? tr`PM은 직접 닫고 다시 열어야` : tr`적용을 누르면`} 바뀝니다.${role !== "pm" && member?.model?.mismatch ? tr` 봇 안에서 직접 바꾼 모델이면 그 봇을 닫고 다시 띄우세요.` : ""}`, "#F59E0B"]
-      : running ? [tr`실행 중 · ${modelText(member.model)}`, muted] : [tr(ROLE_NOTE[role]), muted];
+      : running ? [tr`실행 중 · ${modelText(member.model)}`, muted] : [tr(ROLE_NOTE[role] ?? ""), muted];
     return v_flex().w_full().py(9).gap(5).border_t(1).border_color(tc(theme, "border", "#28304A"))
       .child(h_flex().w_full().gap(10).items_center()
         .child(cell(0, h_flex().gap(7).items_center()
           .child(div().w(7).h(7).rounded(4).flex_none().bg(running ? "#22C55E" : tc(theme, "border", "#28304A")))
-          .child(div().text_size(13).font_semibold().text_color(fg).truncate().child(def.label))))
+          .child(div().text_size(13).font_semibold().text_color(fg).truncate().child(def.label))
+          .when(canRoles, (el) => el.child(small(`role-rename-${role}`, "✎", tr`${def.label} 이름 바꾸기`, (cx) => onEditModel(`${role}.label`, def.label, cx))))
+          .when(extra, (el) => el.child(small(`role-remove-${role}`, "✕", tr`${def.label} 역할 빼기`, (cx) => onSet(`roles.${role}`, "remove", cx))))))
         .child(cell(1, dropdown(`roles.${role}.ai`, `${def.label} AI`, def.ais.map((id) => {
           const left = tightest(limits, id);
           return { value: id, text: catalog.ais[id].label, ai: id, hint: left == null ? null : tr`최소 ${left}% 남음`, hintColor: left != null && left <= 20 ? "#F59E0B" : null };
         }), set.ai, (v, cx) => onSet(`roles.${role}.ai`, v, cx))))
-        .child(cell(2, dropdown(`roles.${role}.model`, tr`${def.label} 모델`, models, set.model, (v, cx) => (v === "…" ? onEditModel(role, set.model, cx) : onSet(`roles.${role}.model`, v ?? "default", cx)))))
+        .child(cell(2, dropdown(`roles.${role}.model`, tr`${def.label} 모델`, models, set.model, (v, cx) => (v === "…" ? onEditModel(`${role}.model`, set.model, cx) : onSet(`roles.${role}.model`, v ?? "default", cx)))))
         .child(cell(3, dropdown(`roles.${role}.effort`, tr`${def.label} 생각 깊이`, [{ value: null, text: tr`기본값` }, ...efforts.map((e) => ({ value: e, text: e }))], set.effort, (v, cx) => onSet(`roles.${role}.effort`, v ?? "default", cx))))
         .child(cell(4, role === "pm" ? note(tr`항상`) : toggle(role, set.on))))
-      .when(edit?.editing === role, (el) => el.child(modelInput(role)))
+      .when(edit?.editing === `${role}.model` || edit?.editing === `${role}.label`, (el) => el.child(modelInput(role)))
       .when(Boolean(status[0]), (el) => el.child(div().pl(14).text_size(10).text_color(status[1]).child(status[0])));
   }
 
+  // 이름 옆의 작은 단추
+  function small(id, mark, label, onClick) {
+    return Button.new(id).flex_none().w(18).h(18).rounded(4).bg("#00000000").text_size(11).text_color(muted).accessibility_label(label)
+      .when(saving, (el) => el.opacity(0.5))
+      .when(!saving, (el) => el.hover((s) => s.bg(tc(theme, "hover", "#26304D"))).focus((s) => s.bg(tc(theme, "hover", "#26304D"))).on_click((_e, cx) => onClick(cx)))
+      .child(mark);
+  }
+
   function toggle(role, on) {
-    return Button.new(`set-roles.${role}.on`).w(36).h(20).rounded(10).flex_none().accessibility_label(`${tr(catalog.roles[role].label)} ${on ? tr`사용 중` : tr`꺼짐`}`)
+    return Button.new(`set-roles.${role}.on`).w(36).h(20).rounded(10).flex_none().accessibility_label(`${tr(settings.roles[role].label)} ${on ? tr`사용 중` : tr`꺼짐`}`)
       .bg(on ? accent : tc(theme, "raised", "#1D2338")).border(1).border_color(on ? accent : tc(theme, "border", "#28304A"))
       .when(saving, (el) => el.opacity(0.5))
       .focus((s) => s.border_color(fg))
@@ -146,7 +161,7 @@ export function settingsView(model, { theme, lang, catalog, limits, edit, onLang
   }
 
   function modelInput(role) {
-    return row(tr`모델 이름`, [
+    return row(edit.editing.endsWith(".label") ? tr`역할 이름` : tr`모델 이름`, [
       div().w(260).on_key_down((ev, cx) => { if (["escape", "esc"].includes(String(ev?.key ?? "").toLowerCase())) onCancelModel(cx); })
         .id(`model-input-${role}`)
         .child(Input.new(edit.input).w_full().h(26).px(6).py(2).rounded(4).bg("#1E293B").border(1).border_color("#38BDF8").text_size(11).text_color("#F8FAFC")),
@@ -174,7 +189,11 @@ export function settingsView(model, { theme, lang, catalog, limits, edit, onLang
     ...(team.settings ? [] : [note(tr`설정 파일이 없어 기본값을 보여 줍니다. 하나를 바꾸면 .hc/team.json 을 만듭니다.`)]),
     v_flex().w_full().px(12).rounded(8).bg(tc(theme, "surface", "#15192A")).border(1).border_color(tc(theme, "border", "#28304A"))
       .child(h_flex().w_full().h(30).gap(10).items_center().children(COLS.map(([name], i) => cell(i, note(name)))))
-      .children(Object.keys(catalog.roles).map(roleRow)),
+      .children(Object.keys(settings.roles).map(roleRow))
+      .child(h_flex().w_full().py(9).gap(6).items_center().flex_wrap().border_t(1).border_color(tc(theme, "border", "#28304A"))
+        .child(note(tr`역할 추가`))
+        .children(NEW_ROLES.map(([prompt, text]) => button(`role-add-${prompt}`, `+ ${tr(text)}`, { disabled: saving || !canRoles, onClick: (cx) => onSet(`roles.${nextKey(prompt)}.prompt`, prompt, cx) })))
+        .child(note(canRoles ? tr`새 봇은 PM이 .hc/up.sh(Windows .hc\\up.ps1)를 실행할 때 뜹니다. 함께 일할 수는 아래 동시 위임에서 정합니다.` : tr`이 프로젝트의 팀 템플릿이 옛 버전이라 역할을 추가하거나 이름을 바꿀 수 없습니다. init.mjs --update 로 갱신하세요.`))),
     sectionCard(tr`운영 방식`, [
       ...TEAM_CHOICES.map(([key, label, options]) => choices(key, tr(label), options, settings[key])),
       note(tr`다음 지시부터 적용됩니다. 병렬과 독립 검토는 지침이며 도구가 강제하지 않습니다.`),

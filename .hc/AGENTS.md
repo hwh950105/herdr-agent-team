@@ -19,7 +19,7 @@ Several AI agents (Claude Code, Codex, Antigravity) share one folder and split t
 `.hc/team.json` decides roles, not the kind of AI. The first match from the top is your role.
 
 1. An `[hc-task]` or a system prompt names your role.
-2. Your terminal name (`name` in `hc get "$HC_TERMINAL_ID"`) ends in `-dev1`, `-dev2`, `-qa` or `-art` (a suffix such as `-t52` may follow when names collide).
+2. Your terminal name (`name` in `hc get "$HC_TERMINAL_ID"`) ends in `-dev1`, `-dev2`, `-qa` or `-art` (a suffix such as `-t52` may follow when names collide), or in `-<role>` for a role the project added under `roles` in `team.json`.
 3. The user opened this terminal and you are `roles.pm.ai` in `team.json`: you are the **PM**. Any other AI has no role and just does what the user asks.
 
 Read your role's prompt before your first reply. Do not follow `pm.md`, which `CLAUDE.md` loads, unless you are the PM.
@@ -30,6 +30,7 @@ Read your role's prompt before your first reply. Do not follow `pm.md`, which `C
 | **Full-stack 1, 2** | `<prefix>-dev1`, `-dev2` | `.hc/prompts/dev.md` | Screens, APIs, tests, refactoring and repository analysis in the assigned files. Not fixed to front end or back end |
 | **QA** | `<prefix>-qa` | `.hc/prompts/qa.md` | Independent checks and code review with a verdict (pass, conditional, fail) |
 | **Art** | `<prefix>-art` | `.hc/prompts/art.md` | Image files. Started only when needed |
+| **Added roles** | `<prefix>-<role>` | `.hc/prompts/<roles.<role>.prompt>.md` | Whatever that prompt says. `label` in `team.json` is the display name |
 
 With `Mode: investigate`, `.hc/prompts/investigator.md` takes priority over the role prompt for that task. When a role other than QA gets `Mode: review` or `Mode: verify`, the task text and the required finish take priority over the role's own output rules, and the first line of `## Summary` is `Verdict: pass | conditional | fail`.
 

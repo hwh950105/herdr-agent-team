@@ -23,7 +23,8 @@ else if (cmd === 'run') {
   const kind = argv[0] === '/bin/sh' ? 'codex' : require('path').basename(argv[0]);
   let fg = argv;
   if (kind === 'codex') fg = require('child_process').execFileSync('sh', argv.slice(1), { encoding: 'utf8', env: { ...process.env, HC_TERMINAL_ID: address } }).trimEnd().split('\\n');
-  all.push({ address, name, parent: 't2', state: 'live', argv, foreground: { cwd: dir, name: kind, argv: fg }, status: { state: 'idle', app: { codex: 'codex', agy: 'antigravity', claude: 'claude-code' }[kind] } });
+  const labels = Object.fromEntries(a.slice(0, a.indexOf('--')).flatMap((x, i, l) => l[i - 1] === '--label' ? [x.split('=')] : []));
+  all.push({ address, name, labels, parent: 't2', state: 'live', argv, foreground: { cwd: dir, name: kind, argv: fg }, status: { state: 'idle', app: { codex: 'codex', agy: 'antigravity', claude: 'claude-code' }[kind] } });
   fs.writeFileSync(db, JSON.stringify(all));
 }
 `;
@@ -261,4 +262,27 @@ test('커밋된 내용과 다른 스크립트가 있으면 그것을 실행하�
   const r = f.up();
   assert.equal(r.status, 1); assert.match(r.stderr, /team\.mjs/);
   assert.ok(!fs.existsSync(path.join(f.root, 'ran')));
+});
+
+test('추가한 역할도 띄우고, 설정에서 빼면 적용할 때 그 터미널을 닫는다', { skip }, (t) => {
+  const f = fixture(t);
+  f.team({ dev3: { prompt: 'dev', ai: 'claude', label: '프론트' }, qa2: { prompt: 'qa', ai: 'claude' }, sec: { prompt: 'security', ai: 'claude' } });
+  fs.mkdirSync(path.join(f.root, '.hc/prompts'));
+  for (const name of ['dev', 'qa']) fs.writeFileSync(path.join(f.root, `.hc/prompts/${name}.md`), name);
+  const missing = f.up();
+  assert.equal(missing.status, 1); assert.match(missing.stderr, /security\.md/);
+  assert.equal(fs.existsSync(path.join(f.root, 'terminals.json')), false);
+  f.team({ dev3: { prompt: 'dev', ai: 'claude', label: '프론트' }, qa2: { prompt: 'qa', ai: 'claude' } });
+  const first = f.up();
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(names(f), ['dev1', 'dev2', 'dev3', 'qa', 'qa2']);
+  const after = (role, flag) => { const v = argvOf(f, role); return v[v.indexOf(flag) + 1]; };
+  assert.match(after('dev3', '--settings'), /claude-dev-settings\.json$/);
+  assert.match(after('dev3', '--append-system-prompt'), /프론트\(dev3\)이다[\s\S]*prompts\/dev\.md/);
+  assert.match(after('qa2', '--settings'), /claude-qa-settings\.json$/, 'QA 프롬프트를 쓰는 역할은 QA 권한으로 띄운다');
+  assert.equal(f.up().status, 0); assert.equal(f.terminals().length, 5);
+  f.team({ qa2: { prompt: 'qa', ai: 'claude' } });
+  const apply = f.up('--apply');
+  assert.equal(apply.status, 0, apply.stderr); assert.match(apply.stdout, /dev3: 사용을 꺼서 닫았습니다/);
+  assert.deepEqual(names(f), ['dev1', 'dev2', 'qa', 'qa2']);
 });

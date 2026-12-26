@@ -49,7 +49,9 @@ Badges separate confirmed evidence from a mere record that checks ran. Use `.hc/
 
 ## Adding or removing roles
 
-Edit only `mods/agent-hq/roles.json`. A child terminal named `<prefix>-qa`, for example, takes the QA seat through the role `{"suffix":"-qa"}`. A role with `seat:true` shows an empty seat when it has no terminal. There is no limit on roles; members without a matching role sit in the lounge as `fallback` (guest).
+Under team setup in Settings, add a role with `+ Developer` or `+ QA`, rename with ✎ and remove with ✕ (`.hc/team.json`). An added role gets a desk in the Dev · QA area. The PM starts the new bot with `.hc/up.sh`; Apply closes the bot of a removed role when it is idle.
+
+Colors, seats and default names for all projects are in `mods/agent-hq/roles.json`. A child terminal named `<prefix>-qa`, for example, takes the QA seat through the role `{"suffix":"-qa"}`. A role with `seat:true` shows an empty seat when it has no terminal. There is no limit on roles; members without a matching role sit in the lounge as `fallback` (guest).
 
 ## Install
 

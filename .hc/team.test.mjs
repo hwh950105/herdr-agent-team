@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_TEAM, loadTeam, roleOf } from './team.mjs';
-import { buildPromptHeader } from './prompts.mjs';
+import { DEFAULT_TEAM, loadTeam, memberRole, roleOf } from './team.mjs';
+import { buildPromptHeader, renderPrompt, validatePrompts } from './prompts.mjs';
 
 delete process.env.HC_TERMINAL_ID;   // 팀원 터미널에서 돌려도 '팀원은 거부' 검사에 걸리지 않게 한다
 
@@ -104,7 +104,7 @@ test('set으로 바꾼 값은 다음 지시에 바로 적용되고, 잘못된 �
   assert.equal(set('review', 'true').status, 0);
   assert.deepEqual(loadTeam(p.root), { lang: 'ko', mode: 'auto', workers: 1, verification: 'adaptive', review: true, roles: roles({ dev1: { model: 'm-1' } }) });
   const before = fs.readFileSync(file, 'utf8');
-  for (const bad of [['mode', 'team'], ['workers', '3'], ['workers', '"1"'], ['nope', '1'], ['roles', '{"dev1":{"model":"x y"}}'], ['roles.dev1.model', '--yolo'], ['roles.dev1.model', ''], ['roles.dev3.model', 'x'], ['roles.dev1.name', 'x'], ['roles.dev1.on', 'off'], ['roles.pm.on', 'false'], ['roles.art.ai', 'claude'], ['roles.dev2.effort', 'ultra'], ['roles.__proto__.on', 'true'], ['mode'], ['mode', 'solo', 'x']]) {
+  for (const bad of [['mode', 'team'], ['workers', '9'], ['workers', '"1"'], ['nope', '1'], ['roles', '{"dev1":{"model":"x y"}}'], ['roles.dev1.model', '--yolo'], ['roles.dev1.model', ''], ['roles.dev3.model', 'x'], ['roles.dev1.name', 'x'], ['roles.dev1.on', 'off'], ['roles.pm.on', 'false'], ['roles.art.ai', 'claude'], ['roles.dev2.effort', 'ultra'], ['roles.__proto__.on', 'true'], ['mode'], ['mode', 'solo', 'x']]) {
     assert.notEqual(set(...bad).status, 0, bad.join(' '));
     assert.equal(fs.readFileSync(file, 'utf8'), before);
   }
@@ -115,9 +115,9 @@ test('set으로 바꾼 값은 다음 지시에 바로 적용되고, 잘못된 �
   assert.equal(loadTeam(p.root).roles.dev1.model, null);
   // AI를 바꾸면 그 AI의 것이던 모델·생각 깊이는 지운다. 같은 AI로 다시 정하면 그대로 둔다.
   for (const [key, value] of [['model', 'm-2'], ['effort', 'ultra'], ['ai', 'codex']]) assert.equal(set(`roles.dev1.${key}`, value).status, 0);
-  assert.deepEqual(loadTeam(p.root).roles.dev1, { on: true, ai: 'codex', model: 'm-2', effort: 'ultra' });
+  assert.deepEqual(loadTeam(p.root).roles.dev1, { ...DEFAULT_TEAM.roles.dev1, ai: 'codex', model: 'm-2', effort: 'ultra' });
   assert.equal(set('roles.dev1.ai', 'agy').status, 0);
-  assert.deepEqual(loadTeam(p.root).roles.dev1, { on: true, ai: 'agy', model: null, effort: null });
+  assert.deepEqual(loadTeam(p.root).roles.dev1, { ...DEFAULT_TEAM.roles.dev1, ai: 'agy', model: null, effort: null });
   fs.writeFileSync(file, '{ 손으로 고치던 중');
   assert.notEqual(set('mode', 'solo').status, 0);
   assert.equal(fs.readFileSync(file, 'utf8'), '{ 손으로 고치던 중');
@@ -127,7 +127,7 @@ test('set으로 바꾼 값은 다음 지시에 바로 적용되고, 잘못된 �
 
 test('잘못된 설정은 추측하지 않고 거부한다', (t) => {
   const p = project(t);
-  for (const bad of [{ mode: 'team' }, { workers: '2' }, { workers: 3 }, { worker: 1 }, { review: 'yes' }, { roles: { gemini: {} } }, { roles: { dev1: { model: '--yolo' } } }, { roles: { dev1: { ai: 'gpt' } } }, { roles: { dev1: null } }, { roles: null }, { models: {} }, { agents: { agy: 'on' } }, []]) {
+  for (const bad of [{ mode: 'team' }, { workers: '2' }, { workers: 9 }, { worker: 1 }, { review: 'yes' }, { roles: { gemini: {} } }, { roles: { dev1: { model: '--yolo' } } }, { roles: { dev1: { ai: 'gpt' } } }, { roles: { dev1: null } }, { roles: null }, { models: {} }, { agents: { agy: 'on' } }, []]) {
     p.configure(bad);
     assert.throws(() => loadTeam(p.root), undefined, JSON.stringify(bad));
     assert.equal(p.start('A', 'src/a.js').code, 1);
@@ -149,6 +149,43 @@ test('꺼 둔 역할에는 지시를 보내지 않는다. 아트는 필요할 �
 
 test('터미널 이름에서 역할을 찾고, 비슷한 이름은 역할로 보지 않는다', () => {
   for (const [name, role] of [['repo-dev1', 'dev1'], ['repo-dev2-t52', 'dev2'], ['repo-qa-t8h-2', 'qa'], ['repo-art', 'art'], ['pm', 'pm'], ['repo-dev', null], ['repo-dev10', null], ['smart', null], ['repo-codex', null], [undefined, null]]) assert.equal(roleOf(name), role, name);
+});
+
+test('역할을 추가·이름 변경·제거하고, 셋째 팀원에게도 지시를 보낸다', (t) => {
+  const p = project(t), file = path.join(p.root, '.hc/team.json');
+  const set = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./team.mjs', import.meta.url)), 'set', ...args, '--root', p.root], { encoding: 'utf8' });
+  assert.equal(set('workers', '3').status, 0);
+  const before = fs.readFileSync(file, 'utf8');
+  assert.doesNotMatch(before, /label|prompt/, '역할을 바꾸지 않으면 옛 템플릿도 읽는 형식으로 남긴다');
+  assert.equal(set('roles.dev3.prompt', 'dev').status, 0);
+  assert.deepEqual(loadTeam(p.root).roles.dev3, { label: 'dev3', prompt: 'dev', on: true, ai: 'codex', model: null, effort: null });
+  assert.equal(set('roles.dev3.label', '프론트엔드').status, 0);
+  assert.equal(set('roles.dev1.label', 'API 담당').status, 0);
+  assert.equal(set('roles.sec.prompt', 'security').status, 0);
+  assert.equal(set('roles.draw.prompt', 'art').status, 0);
+  assert.equal(set('roles.draw.ai', 'claude').status, 1, '이미지를 못 만드는 AI');
+  p.write('.hc/prompts/dev.md', '# dev'); p.write('.hc/prompts/security.md', '# 보안 점검');
+  assert.match(buildPromptHeader(p.root, 't9 x-dev3-t52'), /프론트엔드\(dev3\)이다\. PM이 아니다[\s\S]*dev\.md/);
+  assert.match(renderPrompt(p.root, 'sec'), /보안 점검/);
+  assert.ok(validatePrompts(p.root).errors.some((e) => /security\.md/.test(e)), '추가한 프롬프트도 필수 항목을 검사한다');
+  for (const [id, name] of [['A', 'x-dev1'], ['B', 'x-dev2'], ['C', 'x-dev3']]) assert.equal(p.start(id, `src/${id.toLowerCase()}.js`, '', '--name', name).code, 0, name);
+  assert.equal(p.start('D', 'src/d.js', '', '--name', 'x-sec').code, 6);
+  assert.equal(set('roles.dev3.on', 'false').status, 0);
+  assert.match(p.start('C', 'src/c.js', '', '--name', 'x-dev3').err, /dev3 는 꺼 둔 역할/);
+  const now = fs.readFileSync(file, 'utf8');
+  for (const bad of [['roles.dev4.on', 'true'], ['roles.dev4.label', 'x'], ['roles.Dev4.prompt', 'dev'], ['roles.dev.prompt', 'dev'], ['roles.t5.prompt', 'dev'], ['roles.a-b.prompt', 'dev'], ['roles.abcdefghijklm.prompt', 'dev'], ['roles.__proto__.prompt', 'dev'],
+    ['roles.x.prompt', 'pm'], ['roles.x.prompt', '../dev'], ['roles.x.prompt', 'project'], ['roles.dev1.prompt', 'qa'], ['roles.dev1', 'remove'], ['roles.nope', 'remove'], ['roles.constructor', 'remove'],
+    ['roles.dev1.label', ''], ['roles.dev1.label', '`rm`'], ['roles.dev1.label', 'a\nb'], ['roles.dev1.label', '"x"'], ['roles.dev1.label', 'a & b'], ['roles.dev1.label', 'x'.repeat(21)]]) {
+    assert.equal(set(...bad).status, 1, bad.join(' '));
+    assert.equal(fs.readFileSync(file, 'utf8'), now);
+  }
+  for (const role of ['dev3', 'sec', 'draw']) assert.equal(set(`roles.${role}`, 'remove').status, 0);
+  assert.equal(set('roles.dev1.label', 'default').status, 0);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  // 설정에서 뺀 역할의 터미널: 이름만으로는 모르지만 라벨로 팀원임을 안다(PM 전용 명령을 막는다).
+  const old = { name: 'x-dev3', labels: { 'hc-role': 'dev3' } };
+  assert.equal(roleOf(old.name, loadTeam(p.root).roles), null);
+  assert.equal(memberRole(old, loadTeam(p.root).roles), 'dev3');
 });
 
 test('Claude 팀원의 금지 목록은 위험한 명령과 설정을 바꾸는 모든 호출 형태에 걸리고, 읽기와 test는 막지 않는다', () => {

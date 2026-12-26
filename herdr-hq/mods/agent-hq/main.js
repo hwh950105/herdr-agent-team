@@ -416,7 +416,7 @@ export default class AgentHq extends View {
       if (this.team.dir !== dir) { cx.notify(); return; } // 저장하는 동안 다른 프로젝트로 옮겼으면 결과를 새 화면에 섞지 않는다
       this.team.error = error;
       if (!error) {
-        if (/\.(model|ai)$/.test(key)) this.closeModelEditor();
+        if (/\.(model|ai|label)$/.test(key) || value === "remove") this.closeModelEditor();
         run("agent-hq.refresh");
       }
       cx.notify();
@@ -474,18 +474,19 @@ export default class AgentHq extends View {
     });
   }
 
-  openModelEditor(role, current, dir, cx) {
+  // key: "<역할>.model" 또는 "<역할>.label"
+  openModelEditor(key, current, dir, cx) {
     this.closeModelEditor();
-    const input = InputState.new({ placeholder: tr`모델 ID (비우면 CLI 기본값)`, value: current ?? "" });
+    const input = InputState.new({ placeholder: key.endsWith(".label") ? tr`역할 이름 (비우면 기본 이름)` : tr`모델 ID (비우면 CLI 기본값)`, value: current ?? "" });
     input.on("submit", (_ev, subCx) => this.saveModel(dir, subCx));
-    Object.assign(this.team, { editing: role, input, error: null, dir });
+    Object.assign(this.team, { editing: key, input, error: null, dir });
     input.focus();
     cx.notify();
   }
 
   saveModel(dir, cx) {
     const { editing, input } = this.team;
-    if (editing && input) this.setTeam(`roles.${editing}.model`, String(input.value() ?? "").trim() || "default", dir, cx);
+    if (editing && input) this.setTeam(`roles.${editing}`, String(input.value() ?? "").trim() || "default", dir, cx);
   }
 
   closeModelEditor() {
@@ -614,7 +615,7 @@ export default class AgentHq extends View {
           onApply: (clickCx) => this.applyTeam(projectDir, model.members.find((m) => m.lead)?.address ?? null, clickCx),
           onRefreshLimits: () => run("agent-hq.limits"),
           onSet: (key, value, clickCx) => this.setTeam(key, value, projectDir, clickCx),
-          onEditModel: (role, current, clickCx) => this.openModelEditor(role, current, projectDir, clickCx),
+          onEditModel: (key, current, clickCx) => this.openModelEditor(key, current, projectDir, clickCx),
           onSaveModel: (clickCx) => this.saveModel(projectDir, clickCx),
           onCancelModel: (clickCx) => { this.closeModelEditor(); clickCx.notify(); },
           onRetry: (clickCx) => this.loadCatalog(clickCx),

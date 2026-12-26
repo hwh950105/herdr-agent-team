@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { planOf } from './harness.mjs';
 import { which } from './hc.mjs';
 import { tr } from './messages.mjs';
-import { AIS, DEFAULT_TEAM, ROLES, describeTeam, loadTeam, recordsDir } from './team.mjs';
+import { AIS, describeTeam, loadTeam, recordsDir, rolesOf } from './team.mjs';
 import { DEFAULT_ROOT, isProjectContextCustomized, validatePrompts } from './prompts.mjs';
 
 const STALE_MS = 30 * 60 * 1000; // 30분 이상 미결이면 장기 작업 경고
@@ -29,10 +29,9 @@ function checkTools(root) {
       detail: found ? tr`설치됨` : required ? tr`필수 명령 없음` : cmd === 'hc' ? tr`Herdr 앱이 없습니다. https://herdr.dev 에서 설치하세요` : tr`미설치(브라우저 검증을 할 때만 필요)`,
     });
   }
-  let roles = DEFAULT_TEAM.roles;
-  try { roles = loadTeam(root)?.roles ?? roles; } catch { /* 설정 오류는 checkConfigs 가 알린다 */ }
+  const roles = rolesOf(root);   // 설정 오류는 checkConfigs 가 알린다
   for (const ai of Object.keys(AIS)) {
-    const users = Object.keys(roles).filter((r) => roles[r].on && roles[r].ai === ai).map((r) => tr(ROLES[r].label));
+    const users = Object.keys(roles).filter((r) => roles[r].on && roles[r].ai === ai).map((r) => tr(roles[r].label));
     if (!users.length) continue;
     const ok = Boolean(which(ai));
     checks.push({ name: ai, ok, level: ok ? 'ok' : 'warn', start: true, detail: ok ? tr`설치됨` : tr`${users.join('·')} 이(가) 쓰는 ${AIS[ai].label} CLI가 없어 기동이 멈춥니다. 설치하거나 다른 AI로 바꾸세요(team set roles.<역할>.ai <AI>)` });

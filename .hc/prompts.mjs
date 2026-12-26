@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 역할 프롬프트(.hc/prompts/<역할>.md) 찾기·검사. 의존성 없음(Node 18+). 역할 목록은 team.mjs 의 ROLES.
+// 역할 프롬프트(.hc/prompts/<역할>.md) 찾기·검사. 의존성 없음(Node 18+). 역할 목록은 team.mjs(기본 역할과 .hc/team.json 에 추가한 역할).
 //   node .hc/prompts.mjs [list]                   파일과 크기
 //   node .hc/prompts.mjs validate                 필수 항목·크기 검사
 //   node .hc/prompts.mjs header <터미널 이름>      지시문 앞에 붙일 줄. 팀 터미널이 아니면 빈 출력
@@ -9,12 +9,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tr, useLang } from './messages.mjs';
-import { ROLES, roleOf } from './team.mjs';
+import { roleOf, rolesOf } from './team.mjs';
 
 export const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SECTIONS = [['Role', '역할 정의'], ['Scope', '담당 범위'], ['Limits', '금지 경계'], ['Quality bar', '작업 및 품질 기준'], ['Reporting', '보고 및 소통 규칙']];   // 한국어 제목: 프로젝트가 직접 고쳐 둔 옛 프롬프트
 const MAX_BYTES = 12000;   // 지시마다 읽으므로 짧게 유지한다
-const PROMPTS = [...new Set(Object.values(ROLES).map((r) => r.prompt)), 'investigator'];
+const promptsOf = (root) => [...new Set(Object.values(rolesOf(root)).map((r) => r.prompt)), 'investigator'];
 
 const fileOf = (root, name) => join(root, '.hc', 'prompts', `${name}.md`);
 const read = (file) => existsSync(file) ? readFileSync(file, 'utf8').replace(/^\uFEFF/, '') : null;
@@ -27,7 +27,7 @@ export function isProjectContextCustomized(text) {
 const projectFile = (root) => { const file = fileOf(root, 'project'); return isProjectContextCustomized(read(file)) ? file : null; };
 
 export function listPrompts(root = DEFAULT_ROOT) {
-  return PROMPTS.map((name) => { const text = read(fileOf(root, name)); return { name, file: `.hc/prompts/${name}.md`, bytes: text === null ? null : Buffer.byteLength(text) }; });
+  return promptsOf(root).map((name) => { const text = read(fileOf(root, name)); return { name, file: `.hc/prompts/${name}.md`, bytes: text === null ? null : Buffer.byteLength(text) }; });
 }
 
 export function validatePrompts(root = DEFAULT_ROOT) {
@@ -39,29 +39,29 @@ export function validatePrompts(root = DEFAULT_ROOT) {
     const missing = SECTIONS.filter((names) => !names.some((n) => headings.includes(n))).map(([name]) => name);
     if (missing.length) errors.push(tr`${file} 에 필수 항목이 없습니다: ${missing.join(', ')}`);
   }
-  return { ok: errors.length === 0, errors, warnings, checked: PROMPTS.length };
+  return { ok: errors.length === 0, errors, warnings, checked: promptsOf(root).length };
 }
 
 export function buildPromptHeader(root, target) {
-  const role = String(target).split(/\s+/).map(roleOf).find(Boolean);
+  const roles = rolesOf(root), role = String(target).split(/\s+/).map((name) => roleOf(name, roles)).find(Boolean);
   if (!role) return '';
   useLang(root);
   const project = projectFile(root);
   // 판: 내용이 바뀌면 달라진다. 지시마다 같은 파일을 다시 읽지 않게 하되, 고친 내용은 놓치지 않게 한다.
   const edition = (file) => tr`${file} (판 ${createHash('sha1').update(read(file) ?? '').digest('hex').slice(0, 7)})`;
   return [
-    tr`[역할] 너는 이 팀의 ${tr(ROLES[role].label)}(${role})이다.${role === 'pm' ? '' : tr` PM이 아니다.`}`,
+    tr`[역할] 너는 이 팀의 ${tr(roles[role].label)}(${role})이다.${role === 'pm' ? '' : tr` PM이 아니다.`}`,
     tr`[공동 규칙] 이 세션에서 아직 읽지 않았으면 먼저 ${join(root, '.hc', 'AGENTS.md')} 를 끝까지 읽고 따른다.`,
     ...(project ? [tr`[프로젝트 규칙] 시작 전에 ${edition(project)} 를 확인한다.`] : []),
-    tr`[역할 지침] 시작 전에 ${edition(fileOf(root, ROLES[role].prompt))} 를 읽고 따른다(이 지시·.hc/AGENTS.md 와 다르면 그쪽이 우선).`,
+    tr`[역할 지침] 시작 전에 ${edition(fileOf(root, roles[role].prompt))} 를 읽고 따른다(이 지시·.hc/AGENTS.md 와 다르면 그쪽이 우선).`,
     tr`[언어] 규칙 문서는 영어지만 답변, 보고 파일, 보고 메시지는 한국어로 쓴다. 표시는 이 지시문의 표기(담당 파일:, 판정:, ## 요약 등)를 따른다.`,
     tr`위 파일은 이 세션에서 같은 판을 이미 읽었고 내용이 대화에 남아 있으면 다시 읽지 않는다.`,
   ].join('\n');
 }
 
 export function renderPrompt(root, target) {
-  const role = roleOf(target), name = role ? ROLES[role].prompt : target;
-  if (!PROMPTS.includes(name)) throw new Error(tr`모르는 역할입니다: ${target} (사용 가능: ${[...Object.keys(ROLES), 'investigator'].join(', ')})`);
+  const roles = rolesOf(root), role = roleOf(target, roles), name = role ? roles[role].prompt : target;
+  if (!promptsOf(root).includes(name)) throw new Error(tr`모르는 역할입니다: ${target} (사용 가능: ${[...Object.keys(roles), 'investigator'].join(', ')})`);
   const text = read(fileOf(root, name));
   if (text === null) throw new Error(tr`프롬프트 파일이 없습니다: .hc/prompts/${name}.md`);
   const project = projectFile(root);

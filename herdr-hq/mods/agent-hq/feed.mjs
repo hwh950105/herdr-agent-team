@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { gitEnv } from './git-env.mjs';
 import { APPS, readSession } from './session.mjs';
 import { SUMMARY, field, needsBrowser, verdictIn } from './messages.mjs';
-import { loadTeam, recordsDir } from './team.mjs';
+import { ROLES, loadTeam, recordsDir } from './team.mjs';
 
 const SAFE_CWD = dirname(process.execPath); // Windows는 작업 폴더의 git.exe를 먼저 실행하므로 프로젝트 폴더에서 부르지 않는다
 
@@ -94,9 +94,11 @@ function readTeam(project) {
       cwd: SAFE_CWD, env: gitEnv(project), encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     }) !== '';
   } catch { /* 저장소가 아님 */ }
-  let canLang = false;   // 옛 템플릿의 team.mjs는 lang 항목을 거부한다
-  try { canLang = /^\s*lang:/m.test(readFileSync(join(project, '.hc', 'team.mjs'), 'utf8')); } catch { /* 템플릿 없음 */ }
-  return { settings, error, uncommitted, canLang };
+  let source = '';   // 옛 템플릿의 team.mjs는 lang 항목과 추가한 역할·이름·3명 이상을 거부한다
+  try { source = readFileSync(join(project, '.hc', 'team.mjs'), 'utf8'); } catch { /* 템플릿 없음 */ }
+  // 사용자가 지은 이름과 추가한 역할의 이름. 기본 이름은 화면의 roles.json 것을 쓴다.
+  const names = Object.fromEntries(Object.entries(settings?.roles ?? {}).filter(([role, set]) => set.label !== ROLES[role]?.label).map(([role, set]) => [role, set.label]));
+  return { settings, error, uncommitted, names, canLang: /^\s*lang:/m.test(source), canRoles: /^const ROLE_KEY =/m.test(source) };
 }
 
 function readTask(hc, id, checks) {

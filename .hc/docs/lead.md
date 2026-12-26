@@ -20,15 +20,23 @@ How to start the team, send work and check it, on top of `.hc/AGENTS.md` and `.h
 |---|---|---|
 | `lang` | **ko** · en | Language of agent replies, reports, task text and script output |
 | `mode` | **auto** · parallel · solo | solo refuses `send` with 6 (`claim` still works). auto: do it or delegate depending on size. parallel: split independent ranges and send them together (auto and parallel differ only as guidance) |
-| `workers` | 0 · 1 · **2** | `send` is refused with 6 when this many tasks have no report yet. Your own work (`claim`) and reported tasks do not count |
+| `workers` | 0 to 8, default **2** | `send` is refused with 6 when this many tasks have no report yet. Your own work (`claim`) and reported tasks do not count |
 | `verification` | **adaptive** · quick · full | full: `verify` needs the full checks. adaptive: quick per task, full for the project. `Check level:` in a task takes priority |
 | `review` | **false** · true | true: get an independent review before integrating (guidance, not enforced) |
 | `roles.<role>.on` | true · false | When off, `up` does not start it and `send` refuses it with 6. The PM cannot be turned off. Only art is off by default; start it when needed with `up --art` |
 | `roles.<role>.ai` | claude · codex · agy | The AI for the role. Defaults: PM claude, dev1 codex, dev2 claude, QA claude, art codex. Changing it resets `model` and `effort` |
 | `roles.<role>.model` | model ID, **null** = CLI default | Passed as `--model`. See `agy models` or `/model` in each CLI for the list |
 | `roles.<role>.effort` | low … max, **null** = CLI default | Reasoning effort. Codex also has ultra |
+| `roles.<role>.label` | up to 20 characters, `default` resets | Display name in tasks, messages and the office. The terminal name does not change |
+| `roles.<new role>.prompt` | dev · qa · art · a file name in `.hc/prompts/` | Adds a role (see below). Built-in roles keep their prompt |
 
 Examples: `task team set roles.dev2.ai codex`, `task team set roles.qa.model default`.
+
+**Adding a role:** `task team set roles.dev3.prompt dev` adds a third full-stack member, and `task team set roles.dev3.label Frontend` names it. The key is up to 12 lowercase letters and digits (not `dev`, `server`, `guest`) and becomes the end of the terminal name.
+- For your own instructions, write `.hc/prompts/security.md` with the five required sections (`task prompts validate`) and use `prompt security`. Commit the file before `up`.
+- Permissions follow the prompt: `qa` starts Claude with `claude-qa-settings.json`, anything else with `claude-dev-settings.json`. `art` allows codex and agy only.
+- Raise `workers` to let more than two tasks run at once. More members use more of the AI limits.
+- `task team set roles.dev3 remove` takes an added role out. `up --apply` closes its terminal if it is idle. Built-in roles are turned off with `on false`, not removed.
 AI, model and effort apply when a terminal is started. If an open terminal differs from the settings, `up` stops. After committing the settings, `up --apply` closes and restarts only the members that changed (their conversations are lost). Members that are working or have not reported are left alone, and you are told. The Apply button in Agent HQ also commits the settings. A model changed by hand inside a session is not detected.
 
 ### Saving context
@@ -43,7 +51,7 @@ AI, model and effort apply when a terminal is started. If an open terminal diffe
 
 **Team:** the PM runs `up` once before delegating.
 
-- Terminals are named `<prefix>-dev1`, `-dev2`, `-qa`, `-art`. The prefix is the folder name, normalized to at most 18 characters (`up --prefix`).
+- Terminals are named `<prefix>-dev1`, `-dev2`, `-qa`, `-art`, and `<prefix>-<role>` for added roles. The prefix is the folder name, normalized to at most 18 characters (`up --prefix`).
 - Open terminals are reused after checking folder, AI, state and launch arguments. If anything is wrong, nothing new is started and it exits with 1. If the arguments differ, it is a terminal you started, so `hc kill` it when it has no work and run `up` again.
 - It stops if permission, rule or script files differ from the committed version: settings, scripts and prompts in `.hc/`; `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and personal variants such as `CLAUDE.local.md`; `.mcp.json`; `.codex/`; and whatever AIs read as instructions or settings in `.claude/`, `.agents/` and `.gemini/`. This keeps a file edited by a sandboxed agent from taking effect outside the sandbox at the next start. Check with `git status --ignored` and `git diff`, and commit if it is right. Keep personal instructions you will not commit outside the project, such as `~/.claude/CLAUDE.md`. Without a git repository or a first commit, this is not checked.
 - The first run normally exits with 1 because of a folder-trust dialog or Codex's `Update Model Permissions`. It is detected from the screen text even if the state is `idle`. Run it again after the user answers.

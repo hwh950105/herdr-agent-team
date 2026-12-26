@@ -385,12 +385,12 @@ console.log(result.refused.length ? tr`일부 항목을 배치하지 않았습�
 if (fresh && lang === 'en') (await import(pathToFileURL(join(SRC, '.hc', 'team.mjs')))).setTeam(DST, 'lang', 'en');
 let committed = false;
 if (asking && writes.length && !result.refused.length) {
-  const { AIS, ROLES, loadTeam, setTeam } = await import(pathToFileURL(join(SRC, '.hc', 'team.mjs')));
+  const { AIS, loadTeam, setTeam } = await import(pathToFileURL(join(SRC, '.hc', 'team.mjs')));
   const { which } = await import(pathToFileURL(join(SRC, '.hc', 'hc.mjs')));
   const have = Object.keys(AIS).filter((ai) => which(ai));
   const lacking = fresh ? Object.entries(loadTeam(DST).roles).filter(([, r]) => r.on && !have.includes(r.ai)) : [];
   if (lacking.length && have.length) {
-    const names = lacking.map(([role, r]) => `${tr(ROLES[role].label)}(${AIS[r.ai].label})`).join(', ');
+    const names = lacking.map(([, r]) => `${tr(r.label)}(${AIS[r.ai].label})`).join(', ');
     if (await agree(tr`설치되지 않은 AI를 쓰는 역할이 있습니다: ${names}. ${AIS[have[0]].label}(으)로 바꿀까요?`)) {
       for (const [role] of lacking) setTeam(DST, `roles.${role}.ai`, have[0]);
     }

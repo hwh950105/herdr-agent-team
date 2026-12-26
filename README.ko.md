@@ -79,6 +79,9 @@ PM에게 평소 말투로 말하면 됩니다.
 .hc/task.sh team set roles.dev2.ai agy         # AI 바꾸기: claude, codex, agy(Antigravity)
 .hc/task.sh team set roles.dev2.effort high    # 생각 깊이
 .hc/task.sh team set roles.qa.on false         # 역할 끄기
+.hc/task.sh team set roles.dev3.prompt dev     # 역할 추가: dev, qa, art 또는 .hc/prompts/ 의 파일 이름
+.hc/task.sh team set roles.dev3.label 프론트엔드  # 이름 바꾸기
+.hc/task.sh team set workers 3                 # 동시에 맡길 수(0~8)
 ```
 
 Windows에서는 `powershell -NoProfile -ExecutionPolicy Bypass -File .hc\task.ps1 team`으로 씁니다. 바꾼 뒤 커밋하고 그 에이전트의 터미널을 다시 띄우면 적용됩니다. 어느 역할에도 쓰지 않는 AI는 설치하지 않아도 됩니다.

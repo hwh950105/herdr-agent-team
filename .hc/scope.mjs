@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { terminal, which } from './hc.mjs';
 import { field, tr, valueOf, verdictIn } from './messages.mjs';
 import { Refuse, configText, judge, planOf, runChecks } from './harness.mjs';
-import { LEVELS, loadTeam, recordsDir, roleOf, stateDir } from './team.mjs';
+import { LEVELS, loadTeam, memberRole, recordsDir, roleOf, rolesOf, stateDir } from './team.mjs';
 
 const SAFE_CWD = path.dirname(process.execPath);   // Windows는 PATH보다 작업 폴더의 실행 파일을 먼저 찾으므로 프로젝트 폴더에서 git을 부르지 않는다
 
@@ -318,7 +318,7 @@ function checkTeam(id, name) {
   const team = loadTeam(ROOT);
   if (!team) return;
   if (team.mode === 'solo') throw new Refuse(tr`단독 방식(.hc/team.json 의 mode=solo)이라 위임하지 않습니다. 직접 작업은 claim 으로 예약하세요.`);
-  const role = roleOf(name);
+  const role = roleOf(name, team.roles);
   if (role && !team.roles[role].on && role !== 'art') throw new Refuse(tr`${role} 는 꺼 둔 역할입니다(.hc/team.json 의 roles). 켜져 있는 다른 담당에게 보내거나 직접 claim 으로 예약하고 하세요.`);
   const busy = allRecords().filter((r) => r.kind === 'task' && r.id !== id && ['working', 'pending'].includes(stateOf(r)));
   if (busy.length >= team.workers) {
@@ -545,7 +545,7 @@ function main(argv) {
   }
   // 작업 기록은 PM만 바꾼다. shortcut: 팀원이 HC_TERMINAL_ID 를 지우고 부르면 알아채지 못한다. 실수와 우회 표기를 막는 용도이고, 확실히 막으려면 OS 샌드박스가 필요하다.
   if (['start', 'claim', 'sent', 'verify', 'release'].includes(cmd) && process.env.HC_TERMINAL_ID && which('hc')) {
-    const role = roleOf(terminal(process.env.HC_TERMINAL_ID)?.name);
+    const role = memberRole(terminal(process.env.HC_TERMINAL_ID), rolesOf(ROOT));
     if (role && role !== 'pm') throw new Refuse(tr`${cmd} 는 PM만 실행합니다(지금 터미널: ${role}). 필요하면 보고에 적어 PM에게 요청하세요.`, 1);
   }
   const need = (n, u) => { if (a.length < n) throw new Refuse(tr`사용법: scope.mjs ${u}`, 1); };
