@@ -424,6 +424,7 @@ function cmdCheck(id, { quiet, classified } = {}) {
   else if (unowned) { lines.push(tr`범위 밖 변경 ${unowned}건: 통합을 멈추고 누가 바꿨는지 확인하세요(공유 폴더라 변경자는 도구로 알 수 없음).`); code = 7; }
   else lines.push(tr`범위 밖 변경 없음.`);
   const text = lines.join('\n');
+  fs.mkdirSync(TASKS, { recursive: true });   // 첫 send 전에는 없다
   fs.writeFileSync(f(id, 'check.txt'), text + '\n');
   if (!quiet) out(text);
   return code;

@@ -741,3 +741,13 @@ test('verify 는 확인한 내용이 비어 있으면 거부한다', () => {
     assert.equal(t.run('verify', 'A', '확인').code, 0);
   } finally { t.cleanup(); }
 });
+
+test('막 설치해 .hc/tasks 가 없는 프로젝트에서도 claim → check 가 된다', (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-scope-fresh-')), root = path.join(base, 'app');
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, '.hc'), { recursive: true }); fs.writeFileSync(path.join(root, 'a.txt'), '1');
+  const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./scope.mjs', import.meta.url)), ...args], { encoding: 'utf8', env: { ...process.env, HC_TERMINAL_ID: '', HC_SCOPE_ROOT: root, HC_SCOPE_STATE: path.join(base, 'state') } });
+  assert.equal(run('claim', 'c1', 'a.txt').status, 0);
+  const r = run('check', 'c1');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
