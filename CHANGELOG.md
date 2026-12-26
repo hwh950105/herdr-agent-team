@@ -1,0 +1,29 @@
+# Changelog
+
+**English** | [한국어](CHANGELOG.ko.md)
+
+## v0.1.0 (2026-12-26)
+
+First public release. It is an early version: commands and settings may still change.
+
+### What is in it
+
+- **Team by role.** A PM, two full-stack engineers, QA and an optional artist. Pick Claude Code, Codex or Antigravity for each role, with model and effort. Add, rename or remove roles, and hand out up to 8 tasks at once.
+- **Work that does not collide.** Each task reserves its files. Overlapping tasks are refused and changes outside the reserved files are reported.
+- **Evidence before "done".** Code tasks close only after the checks in `.hc/harness.json` pass. After three failed fix requests the task stops.
+- **Narrow default permissions.** Codex and Antigravity run sandboxed. Claude members cannot push, delete or change permission files. This is not a complete security boundary.
+- **One-command setup.** `init.mjs` installs into a new or existing project, asks before changing anything, commits only the team files and can start the PM. `--update` replaces only files you have not edited.
+- **Agent HQ.** An optional control room for the Herdr app: a pixel office, tasks and messages, Git history with diffs, usage limits and team settings.
+- **English and Korean** for agent replies, command output and the control room.
+
+### Known limits
+
+- Not tried: a Codex or Antigravity PM on Windows, image work next to development, and a full install on a clean computer.
+- On Windows the start-up tests are skipped in the automatic checks, and the latest Agent HQ screens have not been looked at there.
+- The PM follows a written procedure. It is not a scheduler that runs on its own.
+
+What was tested, and how: [reference](docs/reference.md#what-has-been-tested).
+
+### Install or update
+
+Install: [README](README.md#install). To update a project, run `git pull` in the template folder, then `node ~/herdr-agent-team/init.mjs <project> --update`. If you use Agent HQ, run its install script again.

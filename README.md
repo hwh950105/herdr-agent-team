@@ -6,11 +6,11 @@
 
 **Run Claude Code, Codex and Antigravity as one development team inside [Herdr](https://herdr.dev).** You talk to a PM. The PM splits the work, hands it to engineers in neighbouring terminals, and has a QA agent review the result.
 
-![Agent HQ pixel office with sample data: PM office, Git room, server room and dev room](docs/images/agent-hq.png)
+![30-second demo with sample data: the PM hands out two tasks, one developer waits for approval, both report back, and QA passes the result](docs/images/demo.gif)
 
-*Agent HQ, the optional control room for the Herdr app. Characters move with the real state of each agent. Sample data shown.*
+*Agent HQ, the optional control room for the Herdr app. Characters move with the real state of each agent. 30-second demo with sample data.*
 
-> **Work in progress.** Not a stable release. Check the permission settings before using it on a real project.
+> **Early version ([v0.1.0](CHANGELOG.md)).** Commands and settings may still change. Check the permission settings before using it on a real project.
 
 ## What you get
 
@@ -101,7 +101,7 @@ It shows who is working, waiting for approval or done, plus tasks, messages, Git
 
 - [Setup](docs/setup.md): full install steps, first-run dialogs, updating, language
 - [Reference](docs/reference.md): files, macOS and Windows differences, permissions, what has been tested
-- [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+- [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## License
 
