@@ -73,10 +73,18 @@ On Herdr.app you can use the community layout **bercail** (by simoncrypta): copy
 
 ## What has been tested
 
-- **Automated:** GitHub Actions runs the full check on macOS and Windows. `hc` and the AI CLIs are faked, so this does not prove the real app connection. On Windows the launcher and task-dispatch tests are skipped, because their fake `hc` is a bash script.
+- **Automated:** GitHub Actions runs the full check on macOS and Windows. `hc` and the AI CLIs are faked, so this does not prove the real app connection. On Windows the launcher tests are skipped, because their fake `hc` is a bash script.
 - **Real use on macOS (2026-12):** Claude, Codex and Antigravity members exchanged tasks and reports, and Agent HQ was in daily use.
 - **Real use on Windows (2026-12):** the maintainer tried the current role structure and reported no problems. There is no step-by-step record, and later Agent HQ screens were not checked there.
-- **Not checked yet:** a Codex or Antigravity PM, image work running next to development, and a full install on a clean computer.
+- **AI combinations (macOS, 2026-12-26):** two small English projects ran the whole flow, from the PM starting the team to an implementation task, an independent review, the full project checks and a commit. Every task and report file was in English.
+
+  | PM | Full-stack | QA | Result | People had to |
+  |---|---|---|---|---|
+  | Codex | Claude | Antigravity | passed | answer one folder-trust dialog per AI, and approve 3 git commands of the PM (branch, 2 commits) |
+  | Antigravity | Codex | Claude | passed | answer one folder-trust dialog per AI |
+
+  Each combination was run once, on one small task. An Antigravity PM runs most `.hc/` commands twice (refused in the sandbox, then outside it), so it is slower.
+- **Not checked yet:** a Codex or Antigravity PM on Windows, image work running next to development, and a full install on a clean computer.
 
 The records below are from the earlier structure (2026-11), where each role was tied to one AI.
 

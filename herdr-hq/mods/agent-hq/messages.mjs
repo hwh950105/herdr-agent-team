@@ -257,6 +257,7 @@ export const EN = {
   '다시 보냄: {0} id={1}. 기다리기: {2} wait {3}': 'Sent again: {0} id={1}. Wait with: {2} wait {3}',
   'agy 로그: {0} 기록을 찾지 못했습니다 ({1})': 'agy log: no record of {0} ({1})',
   'agy 로그(추정): 명령 {0}회, 샌드박스 안 {1}회, 사람 승인 창 {2}회, 승인 창 없이 샌드박스 밖 실행 {3}회 — {4}': 'agy log (estimate): {0} commands, {1} inside the sandbox, {2} with a human approval dialog, {3} outside the sandbox without a dialog — {4}',
+  'agy 로그: 명령 기록이 없어 샌드박스 밖 실행을 세지 못했습니다(agy 1.6.4는 이 기록을 남기지 않음). 필요하면 그 터미널 화면에서 확인하세요 — {0}': 'agy log: no command records, so runs outside the sandbox could not be counted (agy 1.6.4 does not write them). Check that terminal\'s screen if needed — {0}',
   '  ↳ 승인 창 없이 샌드박스 밖에서 실행된 명령은 allow 규칙에 맞았거나 Auto 검토 에이전트가 승인한 것입니다. 필요하면 로그의 BypassSandbox 줄을 확인하세요.': '  ↳ Commands that ran outside the sandbox without a dialog matched an allow rule or were approved by the Auto review agent. See the BypassSandbox lines in the log if needed.',
   'agy 로그 요약 실패: {0}': 'Could not summarize the agy log: {0}',
   '사용법: {0} send <대상> <작업ID> [지시문파일] [--fix-of <이전ID>] | wait <작업ID> [초] | nudge <작업ID> | test|check|verify|release|claim|status ... | prompts [list|validate|show <역할>] | team | doctor [--json]': 'Usage: {0} send <target> <taskID> [task file] [--fix-of <previous ID>] | wait <taskID> [seconds] | nudge <taskID> | test|check|verify|release|claim|status ... | prompts [list|validate|show <role>] | team | doctor [--json]',

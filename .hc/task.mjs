@@ -256,6 +256,7 @@ function agyLogSummary(id, target) {
       if (line.includes('escapable binaries=') && command) command.sandbox = true;
       if (line.includes('Surfacing tool confirmation') && command) command.asked = true;
     }
+    if (!commands.length) { console.log(tr`agy 로그: 명령 기록이 없어 샌드박스 밖 실행을 세지 못했습니다(agy 1.6.4는 이 기록을 남기지 않음). 필요하면 그 터미널 화면에서 확인하세요 — ${log}`); return; }
     const asked = commands.filter((c) => c.asked).length, boxed = commands.filter((c) => !c.asked && c.sandbox).length, outside = commands.length - asked - boxed;
     console.log(tr`agy 로그(추정): 명령 ${commands.length}회, 샌드박스 안 ${boxed}회, 사람 승인 창 ${asked}회, 승인 창 없이 샌드박스 밖 실행 ${outside}회 — ${log}`);
     if (outside) console.log(tr`  ↳ 승인 창 없이 샌드박스 밖에서 실행된 명령은 allow 규칙에 맞았거나 Auto 검토 에이전트가 승인한 것입니다. 필요하면 로그의 BypassSandbox 줄을 확인하세요.`);
