@@ -6,11 +6,11 @@
 
 **[Herdr](https://herdr.dev) 안에서 Claude Code·Codex·Antigravity를 하나의 개발팀으로 씁니다.** 사용자는 PM과 대화합니다. PM이 일을 나눠 옆 터미널의 개발 담당에게 맡기고, QA가 결과를 검토합니다.
 
-![예시 데이터로 그린 Agent HQ 사무실: PM 사무실, Git 작업실, 서버실, 개발실](docs/images/agent-hq.png)
+![예시 데이터로 만든 30초 시연: PM이 두 작업을 맡기고, 한 명은 승인을 기다리고, 둘 다 보고한 뒤 QA가 통과시킨다](docs/images/demo.ko.gif)
 
-*Herdr 앱에서 골라 쓰는 관제실 Agent HQ입니다. 캐릭터는 에이전트의 실제 상태에 따라 움직입니다. 그림은 예시 데이터입니다.*
+*Herdr 앱에서 골라 쓰는 관제실 Agent HQ입니다. 캐릭터는 에이전트의 실제 상태에 따라 움직입니다. 예시 데이터로 만든 30초 시연입니다.*
 
-> **개발 진행 중입니다.** 안정화 릴리스가 아닙니다. 실제 프로젝트에 쓰기 전에 권한 설정을 확인하세요.
+> **초기 버전([v0.1.0](CHANGELOG.ko.md))입니다.** 명령과 설정이 바뀔 수 있습니다. 실제 프로젝트에 쓰기 전에 권한 설정을 확인하세요.
 
 ## 무엇을 해 주나
 
@@ -101,7 +101,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File herdr-hq\install.ps1 -Switch
 
 - [설치 안내](docs/setup.ko.md): 단계별 설치, 첫 실행 때 뜨는 창, 업데이트, 답변 언어
 - [참고 자료](docs/reference.ko.md): 파일 구성, macOS와 Windows의 차이, 권한, 시험한 범위
-- [참여 방법](CONTRIBUTING.md) · [보안 신고](SECURITY.md)
+- [변경 기록](CHANGELOG.ko.md) · [참여 방법](CONTRIBUTING.md) · [보안 신고](SECURITY.md)
 
 ## 라이선스
 
