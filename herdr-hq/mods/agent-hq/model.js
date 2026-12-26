@@ -85,7 +85,7 @@ export function withTeamRoles(roles, team) {
   const renamed = roles.roles.map((r) => (Object.hasOwn(names, r.key) ? { ...r, name: names[r.key], label: names[r.key] } : r));
   const extra = Object.entries(team?.settings?.roles ?? {}).filter(([key, set]) => !known.has(key) && set.prompt).map(([key, set], i) => ({
     key, name: names[key] ?? key, label: names[key] ?? key, color: EXTRA_COLORS[i % EXTRA_COLORS.length], prompt: `.hc/prompts/${set.prompt}.md`,
-    zone: set.prompt === 'qa' ? 'qa' : key, seat: true, desk: true, match: { suffix: `-${key}` },
+    zone: set.prompt === 'qa' ? 'qa' : key, seat: true, match: { suffix: `-${key}` },
   }));
   return { ...roles, roles: [...renamed, ...extra] };
 }
@@ -253,4 +253,19 @@ export function restartReason(member, set, ais) {
   const running = APP_AI[member.app];
   if (running && running !== set.ai) return tr`지금은 ${ais[running].label}로 실행 중`;
   return member.model?.mismatch ? tr`지금은 ${member.model.name} 모델로 실행 중` : null;
+}
+
+const DEV_COLUMNS = ['dev1', 'dev2', 'qa'];
+/** 개발실 책상 배열: 3열 2줄, 여섯 명을 넘으면 4열로 늘리고 모자라면 줄을 더한다. */
+export function devGrid(count) {
+  const cols = count > 6 ? 4 : 3;
+  return { cols, rows: Math.max(2, Math.ceil(count / cols)) };
+}
+/** 팀원마다 책상 번호. 풀스택 1·2·QA는 자기 열에 먼저 앉고, 나머지(아트·추가한 역할·게스트)는 남는 자리에 앉는다. */
+export function assignDevSeats(list, { cols, rows }) {
+  const free = Array.from({ length: cols * rows }, (_, k) => k), slots = new Map();
+  const take = (m, i) => { if (i >= 0) slots.set(m, free.splice(i, 1)[0]); };
+  for (const m of list) { const want = DEV_COLUMNS.indexOf(m.role?.zone); if (want >= 0) take(m, free.findIndex((k) => k % cols === want)); }
+  for (const m of list) if (!slots.has(m)) take(m, 0);
+  return list.map((m) => slots.get(m));
 }

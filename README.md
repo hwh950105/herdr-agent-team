@@ -6,7 +6,7 @@
 
 **Run Claude Code, Codex and Antigravity as one development team inside [Herdr](https://herdr.dev).** You talk to a PM. The PM splits the work, hands it to engineers in neighbouring terminals, and has a QA agent review the result.
 
-![Agent HQ pixel office with sample data: task board and Git on the wall, PM studio, dev and QA desks, server room, café lounge](docs/images/agent-hq.png)
+![Agent HQ pixel office with sample data: PM office, Git room, server room and dev room](docs/images/agent-hq.png)
 
 *Agent HQ, the optional control room for the Herdr app. Characters move with the real state of each agent. Sample data shown.*
 

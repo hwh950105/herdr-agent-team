@@ -1,16 +1,11 @@
-// Agent HQ 사무실 화면 "미드나잇 스튜디오": 위쪽 벽(야경·작업 현황·Git), 아래 다섯 구역. 그림 조각은 office-art.js, 여기는 배치와 상태.
+// Agent HQ 픽셀아트 사무실 화면 (gpui-kit 네이티브, 4px 격자): PM 사무실·Git 작업실·서버실, 아래는 개발실. 휴게 공간은 없고 쉴 때도 자기 자리에 있다.
 import { div } from "gpui-kit";
 import { Input, h_flex, v_flex } from "gpui-base";
-import { DUCK_CENTER, duckMood, duckWidth, speciesOf } from "./duck.js";
-import { suiteLight } from "./model.js";
-import {
-  bookshelf, box, chairBack, coffeeTable, espressoBar, floorLamp, nightWindow, plant, pulse, r, shell, sofa, swatches, text, workdesk, zone, zoneLabel,
-} from "./office-art.js";
+import { duckMood, duckWidth, speciesOf } from "./duck.js";
 import {
   checkBadge,
   clip,
   darkenHex,
-  formatAgo,
   linkColor,
   safeId,
   stateColor,
@@ -19,73 +14,405 @@ import {
   withAlpha,
 } from "./ui-common.js";
 import { tr } from "./i18n.js";
+import { assignDevSeats, devGrid } from "./model.js";
 
+const U = 4;
 const FLIGHT_MS = 1400;
-const FIG_H = 56;
-const DESK_Y = 100; // 작업석 안에서 책상 상판 위치(위 44px은 말풍선)
-const STATION_H = 200;
-const ISLAND = ["dev1", "dev2", "qa"]; // 추가한 역할(role.desk)은 그 뒤에 앉는다
-const SEAT_W = 148, ISLAND_ROW = STATION_H + 8;
-const islandCols = (w) => Math.max(3, Math.floor((w - 16) / SEAT_W));
+const snap = (v) => Math.round(v / U) * U;
+const r = (x, y, w, h, c) => div().absolute().left(x).top(y).w(w).h(h).bg(c);
 
-/** 벽 세 칸과 구역 다섯 개의 자리. 좁으면 벽은 두 줄, 서버실·라운지는 맨 아래로 간다. seats는 개발 아일랜드의 자리 수. */
-function layoutOf(W, H, seats) {
-  const pad = 16, gap = 14, inner = W - pad * 2, y = 14, h = 172;
-  if (W < 700) {
-    const half = Math.floor((inner - gap) / 2), wallH = 396, y1 = wallH + 16, y2 = y1 + 246, devH = 34 + ISLAND_ROW * Math.ceil(seats / islandCols(inner)), y3 = y2 + devH + 14;
+const ROOM_META = {
+  pm: {
+    title: "PM 전용 사무실",
+    accent: "#F59E0B",
+    floor: "#191E36",
+    wall: "#2B3556",
+    glass: true,
+  },
+  git: {
+    title: "Git 작업실",
+    accent: "#38BDF8",
+    floor: "#162133",
+    wall: "#263652",
+  },
+  server: {
+    title: "서버·인프라실",
+    accent: "#10B981",
+    floor: "#121A26",
+    wall: "#203044",
+  },
+  dev: {
+    title: "개발실",
+    accent: "#60A5FA",
+    floor: "#161D31",
+    wall: "#283456",
+  },
+};
+
+/** 방 네 개의 자리. devRows는 개발실 책상 줄 수(줄이 늘면 방이 길어지고 스크롤된다). */
+function buildRooms(W, H, twoCol, devRows) {
+  const pad = 12;
+  const gap = 8;
+  const innerW = Math.max(360, snap(W - pad * 2));
+  const devMin = 144 + devRows * 108;
+
+  if (twoCol) {
+    const colW = snap((innerW - gap) / 2);
+    const colW2 = innerW - colW - gap;
+    const topRowH = Math.max(176, snap(H * 0.24));
+    const devH = Math.max(devMin, snap(H * 0.5));
+    const botRowH = Math.max(176, snap(H * 0.24));
+    const y0 = pad;
+    const y1 = y0 + topRowH + gap;
+    const y2 = y1 + devH + gap;
+    const totalH = y2 + botRowH + pad;
     return {
-      wallH, canvasH: Math.max(H, y3 + 314),
-      board: { x: pad, y, w: inner, h }, window: { x: pad, y: y + h + 10, w: half - 20, h }, git: { x: pad + half - 20 + gap, y: y + h + 10, w: inner - half + 20 - gap, h },
-      pm: { x: pad, y: y1, w: half, h: 232 }, art: { x: pad + half + gap, y: y1, w: half, h: 232 }, dev: { x: pad, y: y2, w: inner, h: devH },
-      server: { x: pad, y: y3, w: half, h: 298 }, lounge: { x: pad + half + gap, y: y3, w: half, h: 298 },
+      canvasW: W,
+      canvasH: Math.max(H, totalH),
+      rooms: {
+        pm: { x: pad, y: y0, w: colW, h: topRowH },
+        git: { x: pad + colW + gap, y: y0, w: colW2, h: topRowH },
+        dev: { x: pad, y: y1, w: innerW, h: devH },
+        server: { x: pad, y: y2, w: innerW, h: botRowH },
+      },
     };
   }
-  const wallH = 213, y1 = wallH + 17, side = Math.round(inner * 0.305), left = inner - side - gap;
-  const pmW = Math.round((left - gap) * 0.478), base = Math.max(536, H - y1 - 16), rows = Math.ceil(seats / islandCols(left));
-  const h1 = Math.round((base - gap) * 0.43), h2 = Math.max(base - gap - h1, rows > 1 ? 34 + ISLAND_ROW * rows : 0), rest = h1 + gap + h2, y2 = y1 + h1 + gap;
-  const winW = Math.round(inner * 0.27), boardW = Math.round(inner * 0.43);
+
+  const innerH = Math.max(460, Math.floor((H - pad * 2) / U) * U); // 올림하면 2px 때문에 스크롤이 생긴다
+  const row0H = snap((innerH - gap * 2) * 0.33);
+  const devH = Math.max(devMin, innerH - gap - row0H);
+
+  const topW0 = snap((innerW - gap * 2) * 0.34);
+  const topW1 = snap((innerW - gap * 2) * 0.33);
+  const topW2 = innerW - gap * 2 - topW0 - topW1;
+
+  const y0 = pad;
+  const y1 = y0 + row0H + gap;
+
   return {
-    wallH, canvasH: Math.max(H, y1 + rest + 16),
-    window: { x: pad, y, w: winW, h }, board: { x: pad + winW + gap, y, w: boardW, h },
-    git: { x: pad + winW + boardW + gap * 2, y, w: inner - winW - boardW - gap * 2, h },
-    pm: { x: pad, y: y1, w: pmW, h: h1 }, art: { x: pad + pmW + gap, y: y1, w: left - gap - pmW, h: h1 }, dev: { x: pad, y: y2, w: left, h: h2 },
-    server: { x: pad + left + gap, y: y1, w: side, h: h1 }, lounge: { x: pad + left + gap, y: y2, w: side, h: h2 },
+    canvasW: W,
+    canvasH: Math.max(H, y1 + devH + pad),
+    rooms: {
+      pm: { x: pad, y: y0, w: topW0, h: row0H },
+      git: { x: pad + topW0 + gap, y: y0, w: topW1, h: row0H },
+      server: { x: pad + topW0 + gap + topW1 + gap, y: y0, w: topW2, h: row0H },
+      dev: { x: pad, y: y1, w: innerW, h: devH },
+    },
   };
 }
 
-const COLUMNS = [["pending", "대기", "#F59E0B"], ["working", "진행", "#3B82F6"], ["review", "검토", "#A855F7"], ["closed", "완료", "#22C55E"]];
-const SUITE_COLORS = { green: "#4ADE80", yellow: "#FBBF24", red: "#F87171", off: "#94A3B8" };
-/** 작업 현황 보드. 오른쪽 위는 마지막 통합 검사. */
-function drawBoard(b, model, animate) {
-  const { board } = model, [lit, label] = suiteLight(model), color = SUITE_COLORS[lit];
-  const active = board ? board.pending.length + board.working.length + board.review.length : 0;
-  const suiteW = Math.min(188, Math.round(b.w * 0.52)), colW = Math.floor((b.w - 16) / 4);
-  const ago = model.suite?.ms ? ` · ${formatAgo(model.now, model.suite.ms)}` : "";
-  const kids = [
-    box(0, 0, b.w - 4, 30, "#1C2438", 4), text(10, 7, 56, tr`작업 현황`, 12, "#F1F5F9"), text(68, 9, 60, tr`${active}건 활성`, 10, "#94A3B8"),
-    box(b.w - suiteW - 10, 5, suiteW, 20, withAlpha(color, "24"), 4, withAlpha(color, "73")),
-    pulse(box(b.w - suiteW - 2, 11, 8, 8, color, 4), animate && lit !== "off"), text(b.w - suiteW + 11, 8, suiteW - 24, label.replace("검사", "통합 검사") + ago, 10, color),
-  ];
-  COLUMNS.forEach(([key, title, c], i) => {
-    const list = board?.[key] ?? [], x = 6 + i * colW, w = colW - 4;
-    kids.push(box(x, 36, w, b.h - 46, "#121826", 4, "#222C42"), box(x + 6, 43, 6, 6, c, 3), text(x + 15, 39, w - 40, tr(title), 10, "#CBD5E1"), text(x + w - 24, 39, 20, String(list.length), 10, c, "center"));
-    list.slice(0, 2).forEach((task, j) => {
-      const m = model.members.find((q) => q.id === task.target), y = 56 + j * 45, waiting = key === "working" && m?.state === "BLOCKED";
-      const bad = waiting || (key === "review" && (task.report?.verdict === "불합격" || ["failed", "blocked"].includes(task.state)));
-      const tc = bad ? "#F87171" : key === "closed" ? c : m?.role?.color ?? c;
-      const tag = waiting ? tr`승인!` : bad ? tr(task.report?.verdict) || (task.state === "failed" ? tr`실패` : tr`막힘`) : key === "closed" ? task.check?.verified ? task.check.status : task.state === "released" ? tr`해제` : tr`확인` : m?.lead ? "PM" : (m?.role?.label ?? "-").split(" · ")[0];
-      kids.push(
-        box(x + 4, y, w - 8, 41, bad ? "#3A1D29" : "#1C2438", 4, bad ? "#EF4444A6" : "#28334D"), r(x + 4, y + 4, 3, 33, tc),
-        text(x + 11, y + 4, w - 18, task.goal || task.id, 9, "#E2E8F0"),
-        div().absolute().left(x + 11).top(y + 21).max_w(w - 20).px(5).py(1).rounded(3).bg("#0F172ABF").text_size(8).font_bold().text_color(tc).truncate().child(tag),
+function drawRoomBase(zone, box, animate) {
+  const meta = ROOM_META[zone];
+  const { x, y, w, h } = box;
+  const out = [];
+
+  // 외벽과 바닥 (큰 사각형 위주로 사각형 수 절약)
+  out.push(
+    r(x, y, w, h, meta.wall),
+    r(x + 4, y + 4, w - 8, h - 8, meta.floor),
+    r(x + 4, y + 4, w - 8, 24, withAlpha(meta.wall, "66")),
+  );
+
+  // PM 전용 사무실: 유리벽 (하단·우측 벽에 반투명 하늘색 유리 띠)
+  if (meta.glass) {
+    out.push(
+      r(x + 4, y + h - 4, w - 8, 4, "#60A5FA77"),
+      r(x + w - 4, y + 4, 4, h - 8, "#60A5FA77"),
+      r(x + 12, y + h - 4, Math.min(48, snap(w * 0.3)), 4, "#BAE6FDAA"),
+      // 카펫
+      r(x + 16, y + 36, Math.max(40, snap(w - 32)), Math.max(24, snap(h - 52)), "#231E3A"),
+    );
+  }
+
+  // 방별 픽셀 가구 소품 (4px 격자)
+  if (zone === "server") {
+    // 랙 3개는 drawServerRacks가 그린다(실행 중인 서버만 불이 켜진다).
+  } else if (zone === "dev") {
+    const compact = w < 480;
+    const wide = w >= 560;
+    // 바닥 타일 무늬 (은은한 격자선, 사각형 수 최소화)
+    const floorTop = y + 76;
+    const floorBot = snap(y + h - 54);
+    const floorH = Math.max(0, floorBot - floorTop);
+    if (floorH >= 48) {
+      const hStep = compact ? 48 : 40;
+      for (let ty = floorTop + hStep; ty < floorBot - 8; ty += hStep) {
+        out.push(r(x + 8, snap(ty), w - 16, 4, "#1C2640"));
+      }
+      const vStep = compact ? 64 : 56;
+      for (let tx = x + vStep; tx < x + w - 16; tx += vStep) {
+        out.push(r(snap(tx), floorTop, 4, floorH, "#1A233B"));
+      }
+    }
+    // 천장 조명 바 (위 벽과 좌석 영역 사이)
+    const lightCount = compact ? 2 : 3;
+    const lightW = compact ? 44 : 56;
+    for (let k = 0; k < lightCount; k++) {
+      const lx = snap(x + ((k + 0.5) * w) / lightCount - lightW / 2);
+      const ly = y + 72;
+      out.push(
+        r(lx - 4, ly + 4, lightW + 8, 8, "#60A5FA14"),
+        r(lx, ly, lightW, 4, "#334155"),
+        r(lx + 4, ly, lightW - 8, 4, "#BAE6FD88"),
       );
-    });
-    if (list.length > 2) kids.push(text(x + 6, b.h - 26, w - 12, tr`외 ${list.length - 2}개`, 9, "#64748B"));
-  });
-  return box(b.x, b.y, b.w, b.h, "#161D2C", 6, "#7C5C3E", 2).id("office-board").overflow_hidden().children(kids);
+    }
+    // 벽면 칸반 보드: 백엔드(초록)·프론트(파랑)·QA(보라) 줄
+    const bx = x + w - 100;
+    const by = y + 8;
+    out.push(
+      r(bx, by, 88, 14, "#0F172A"),
+      r(bx + 4, by + 4, 22, 6, "#22C55E"),
+      r(bx + 32, by + 4, 22, 6, "#3B82F6"),
+      r(bx + 60, by + 4, 22, 6, "#A855F7"),
+    );
+    // 개발실 인테리어: 위 벽(창문·포스터·화이트보드·빌드 상태등·시계, y+32..70), 아래 벽(서류장·프린터·공용 선반·정수기·화분, bottom-48..bottom).
+    const top = y + 32;
+    const bottom = snap(y + h - 8);
+    const winCount = w >= 480 ? 2 : 1;
+    for (let k = 0; k < winCount; k++) {
+      const wx = x + 16 + k * 72;
+      out.push(
+        r(wx, top, 60, 36, "#334155"),
+        r(wx + 4, top + 4, 52, 28, "#0C1A3A"),
+        r(wx + 28, top + 4, 4, 28, "#334155"),
+        r(wx + 12, top + 10, 4, 4, "#FDE68A"),
+        r(wx + 40, top + 18, 4, 4, "#E2E8F0"),
+      );
+    }
+    // 화이트보드(위 가운데): 할 일 줄과 포스트잇
+    const wbW = Math.min(144, Math.max(88, snap(w * 0.22)));
+    const wbX = snap(x + (w - wbW) / 2);
+    out.push(
+      r(wbX, top, wbW, 38, "#94A3B8"),
+      r(wbX + 4, top + 4, wbW - 8, 30, "#F1F5F9"),
+      r(wbX + 10, top + 8, snap(wbW * 0.38), 4, "#3B82F6"),
+      r(wbX + 10, top + 16, snap(wbW * 0.5), 4, "#64748B"),
+      r(wbX + 10, top + 24, snap(wbW * 0.28), 4, "#22C55E"),
+      r(wbX + wbW - 26, top + 6, 14, 12, "#FDE047"),
+      r(wbX + wbW - 20, top + 20, 12, 10, "#F9A8D4"),
+    );
+    // 벽 장식 포스터 (창문과 화이트보드 사이 여백이 충분할 때)
+    const winRight = x + 16 + winCount * 72;
+    if (wide && wbX - winRight >= 40) {
+      const postX = snap((winRight + wbX) / 2 - 14);
+      out.push(
+        r(postX, top + 2, 28, 32, "#1E293B"),
+        r(postX + 4, top + 6, 20, 24, "#0F172A"),
+        r(postX + 6, top + 8, 12, 4, "#22C55E"),
+        r(postX + 6, top + 14, 16, 4, "#3B82F6"),
+        r(postX + 6, top + 20, 10, 4, "#A855F7"),
+        r(postX + 18, top + 20, 4, 4, "#F59E0B"),
+      );
+    }
+    // 벽시계(우상단, 칸반 아래)
+    const ckX = x + w - 48;
+    const hand = r(ckX + 12, top + 6, 4, 10, "#0F172A");
+    out.push(
+      r(ckX + 2, top + 2, 24, 24, "#E2E8F0"),
+      r(ckX + 6, top + 6, 16, 16, "#F8FAFC"),
+      animate ? hand.loop("opacity", { from: 0.3, to: 1, period: 1000, easing: "linear" }) : hand,
+      r(ckX + 12, top + 12, 6, 4, "#0F172A"),
+    );
+    // 벽걸이 빌드·테스트 상태 모니터 (화이트보드와 시계 사이 여백이 충분할 때)
+    if (!compact && ckX - (wbX + wbW) >= 48) {
+      const bmX = snap((wbX + wbW + ckX) / 2 - 18);
+      const bmLed = r(bmX + 26, top + 10, 4, 4, "#22C55E");
+      out.push(
+        r(bmX, top + 2, 36, 30, "#0F172A"),
+        r(bmX + 4, top + 6, 28, 22, "#1E293B"),
+        r(bmX + 6, top + 10, 16, 4, "#38BDF8"),
+        animate ? bmLed.loop("opacity", { from: 0.25, to: 1, period: 1800, easing: "ease-in-out" }) : bmLed,
+        r(bmX + 6, top + 16, 12, 4, "#A855F7"),
+        r(bmX + 22, top + 16, 8, 4, "#22C55E"),
+        r(bmX + 6, top + 22, 20, 4, "#334155"),
+      );
+    }
+    // 아래 벽: 서류장(좌), 프린터, 공용 낮은 선반(중앙), 정수기, 화분(우) — 높이 48px 이내
+    const cabCount = compact ? 1 : 2;
+    for (let k = 0; k < cabCount; k++) {
+      const fx = x + 16 + k * 34;
+      out.push(
+        r(fx, bottom - 44, 30, 44, "#475569"),
+        r(fx + 4, bottom - 40, 22, 12, "#64748B"),
+        r(fx + 4, bottom - 24, 22, 12, "#64748B"),
+        r(fx + 11, bottom - 35, 8, 2, "#CBD5E1"),
+        r(fx + 11, bottom - 19, 8, 2, "#CBD5E1"),
+      );
+    }
+    const prX = x + 16 + cabCount * 34 + 10;
+    const wcX = x + w - 76;
+    if (prX + 52 < wcX - 8) {
+      const prLed = r(prX + 34, bottom - 24, 4, 4, "#22C55E");
+      out.push(
+        r(prX - 4, bottom - 14, 52, 14, "#334155"),
+        r(prX, bottom - 30, 44, 16, "#CBD5E1"),
+        r(prX + 6, bottom - 34, 32, 4, "#F8FAFC"),
+        r(prX + 6, bottom - 20, 22, 4, "#475569"),
+        animate ? prLed.loop("opacity", { from: 0.2, to: 1, period: 1400, easing: "ease-in-out" }) : prLed,
+      );
+    }
+    // 아래 벽 중앙 낮은 공용 선반 (책·장비 박스·미니 화분, 폭 여유가 있을 때만)
+    const shelfLeft = prX + 64;
+    const shelfRight = wcX - 16;
+    if (!compact && shelfRight - shelfLeft >= 84) {
+      const shW = Math.min(120, snap(shelfRight - shelfLeft));
+      const shX = snap((shelfLeft + shelfRight - shW) / 2);
+      out.push(
+        r(shX, bottom - 28, shW, 28, "#293548"),
+        r(shX + 4, bottom - 24, shW - 8, 10, "#0F172A"),
+        r(shX + 4, bottom - 10, shW - 8, 6, "#1E293B"),
+        // 팀 색 바인더·도서
+        r(shX + 8, bottom - 22, 6, 8, "#22C55E"),
+        r(shX + 16, bottom - 22, 6, 8, "#3B82F6"),
+        r(shX + 24, bottom - 22, 6, 8, "#A855F7"),
+        r(shX + 32, bottom - 20, 6, 6, "#F59E0B"),
+        // 장비 박스 + 위쪽 작은 화분
+        r(shX + shW - 36, bottom - 22, 24, 8, "#475569"),
+        r(shX + shW - 32, bottom - 20, 8, 4, "#94A3B8"),
+        r(shX + 12, bottom - 34, 12, 6, "#92400E"),
+        r(shX + 14, bottom - 40, 8, 6, "#22C55E"),
+      );
+    }
+    out.push(
+      r(wcX, bottom - 48, 18, 12, "#7DD3FC"),
+      r(wcX - 2, bottom - 36, 22, 36, "#E2E8F0"),
+      r(wcX + 4, bottom - 30, 4, 4, "#3B82F6"),
+      r(wcX + 10, bottom - 30, 4, 4, "#EF4444"),
+    );
+    const pX = x + w - 40;
+    out.push(
+      r(pX + 2, bottom - 12, 16, 12, "#92400E"),
+      r(pX, bottom - 14, 20, 4, "#B45309"),
+      r(pX + 6, bottom - 34, 8, 22, "#15803D"),
+      r(pX, bottom - 28, 8, 8, "#22C55E"),
+      r(pX + 12, bottom - 30, 8, 10, "#16A34A"),
+    );
+  }
+
+  // 한국어 방 표지판 (좌상단)
+  out.push(
+    h_flex()
+      .absolute()
+      .left(x + 8)
+      .top(y + 6)
+      .px(6)
+      .py(2)
+      .gap(6)
+      .items_center()
+      .bg("#0B1020CC")
+      .rounded(3)
+      .border(1)
+      .border_color(withAlpha(meta.accent, "66"))
+      .child(div().w(4).h(10).bg(meta.accent).rounded(2))
+      .child(
+        div()
+          .text_size(11)
+          .font_semibold()
+          .text_color("#E2E8F0")
+          .child(tr(meta.title)),
+      ),
+  );
+
+  return out;
 }
 
-// 벽 화면: 실제 저장소 정보(브랜치·원격 차이·변경 수·수정 중인 파일)
+function drawDesk(cx, cy, accentColor, isOffline) {
+  const dw = 68;
+  const dh = 24;
+  const dx = snap(cx - dw / 2);
+  const dy = snap(cy + 8);
+  const out = [
+    r(dx, dy, dw, dh, isOffline ? "#1E293B" : "#334155"),
+    r(dx + 4, dy + 4, dw - 8, dh - 8, isOffline ? "#162032" : "#475569"),
+    // 모니터 스탠드/화면
+    r(dx + 22, dy - 4, 24, 8, "#0F172A"),
+    r(dx + 26, dy - 2, 16, 4, isOffline ? "#334155" : withAlpha(accentColor, "CC")),
+  ];
+  return out;
+}
+
+// 개발실 전용 책상: 의자 + 듀얼 모니터 + 키보드·마우스 + 팀별 소품(머그·화분·포스트잇·노트)
+function drawDevDesk(st, accentColor, isOffline, compact) {
+  const maxW = Math.max(60, snap(st.cellW - 14));
+  const dw = Math.min(compact ? 72 : 108, maxW);
+  const dh = compact ? 24 : 28;
+  const dx = snap(st.cx - dw / 2);
+  const dy = snap(st.cy + 8);
+  const scrCol = isOffline ? "#263248" : withAlpha(accentColor, "D9");
+  const scrHi = isOffline ? "#334155" : "#F1F5F9CC";
+  const wideDesk = dw >= 92;
+  const out = [
+    // 의자 (책상 뒤, 팀 색 등받이 포인트)
+    r(snap(st.cx - 16), snap(st.cy - 6), 32, 14, "#1E293B"),
+    r(snap(st.cx - 12), snap(st.cy - 12), 24, 8, "#273449"),
+    r(snap(st.cx - 8), snap(st.cy - 12), 16, 4, withAlpha(accentColor, isOffline ? "33" : "88")),
+    // 책상 그림자·상판·하이라이트 테두리·데스크 매트
+    r(dx + 4, dy + dh, dw - 8, 4, "#080C18AA"),
+    r(dx, dy, dw, dh, isOffline ? "#1E293B" : "#3B4A66"),
+    r(dx + 4, dy + 4, dw - 8, dh - 8, isOffline ? "#162032" : "#526380"),
+    r(dx + 4, dy + 4, dw - 8, 2, isOffline ? "#1E293B" : "#6B7E9E"),
+    r(snap(st.cx - (wideDesk ? 22 : 18)), dy + 8, wideDesk ? 44 : 36, dh - 12, isOffline ? "#111827" : "#1E293B"),
+    // 키보드 + 마우스
+    r(snap(st.cx - (wideDesk ? 16 : 14)), dy + 12, wideDesk ? 26 : 22, 6, "#0F172A"),
+    r(snap(st.cx - (wideDesk ? 14 : 12)), dy + 14, wideDesk ? 22 : 18, 2, isOffline ? "#334155" : "#94A3B8"),
+    r(snap(st.cx + (wideDesk ? 14 : 12)), dy + 12, 4, 6, isOffline ? "#334155" : "#CBD5E1"),
+  ];
+  // 듀얼 모니터 (좌·우 2대 + 스탠드 목)
+  const m1W = wideDesk ? 30 : dw >= 76 ? 24 : 20;
+  const m2W = wideDesk ? 24 : dw >= 76 ? 20 : 16;
+  const mH = wideDesk ? 10 : 8;
+  const mGap = 4;
+  const mStart = snap(st.cx - (m1W + mGap + m2W) / 2);
+  const mTop = dy - (wideDesk ? 6 : 4);
+  out.push(
+    r(mStart + Math.floor(m1W / 2) - 2, dy + 2, 4, 4, "#1E293B"),
+    r(mStart + m1W + mGap + Math.floor(m2W / 2) - 2, dy + 2, 4, 4, "#1E293B"),
+    r(mStart, mTop, m1W, mH, "#0F172A"),
+    r(mStart + 2, mTop + 2, m1W - 4, mH - 4, scrCol),
+    r(mStart + 4, mTop + 2, Math.max(4, m1W - 12), 2, scrHi),
+    r(mStart + m1W + mGap, mTop, m2W, mH, "#0F172A"),
+    r(mStart + m1W + mGap + 2, mTop + 2, m2W - 4, mH - 4, scrCol),
+  );
+  // 팀마다 다른 책상 소품 (좁은 책상에서는 오른쪽 1개만)
+  const rightPropX = dx + dw - 14;
+  const leftPropX = dx + 6;
+  if (st.col === 0) {
+    // 백엔드: 커피 머그 + (여유 시) 터미널 노트
+    out.push(r(rightPropX, dy + 10, 6, 6, "#F8FAFC"), r(rightPropX + 2, dy + 12, 2, 2, "#92400E"));
+    if (dw >= 76) {
+      out.push(r(leftPropX, dy + 8, 10, 12, "#0F172A"), r(leftPropX + 2, dy + 10, 6, 2, "#22C55E"), r(leftPropX + 2, dy + 14, 4, 2, "#94A3B8"));
+    }
+  } else if (st.col === 1) {
+    // 프론트엔드: 미니 화분 + (여유 시) 컬러 포스트잇
+    out.push(r(rightPropX, dy + 12, 6, 6, "#B45309"), r(rightPropX, dy + 8, 6, 4, "#22C55E"));
+    if (dw >= 76) {
+      out.push(r(leftPropX, dy + 8, 6, 6, "#FDE047"), r(leftPropX + 4, dy + 12, 6, 6, "#F472B6"));
+    }
+  } else {
+    // QA: 체크리스트 노트 + (여유 시) 노란 머그
+    out.push(
+      r(rightPropX - 2, dy + 8, 8, 12, "#E2E8F0"),
+      r(rightPropX, dy + 10, 4, 2, "#A855F7"),
+      r(rightPropX, dy + 14, 4, 2, "#EF4444"),
+    );
+    if (dw >= 76) {
+      out.push(r(leftPropX, dy + 10, 6, 6, "#FBBF24"), r(leftPropX + 2, dy + 12, 2, 2, "#78350F"));
+    }
+  }
+  return out;
+}
+
+// 개발실 열마다 다른 색. 앞의 세 열은 풀스택 1·2·QA다(자리 배정은 model.js).
+const DEV_TEAMS = [{ color: "#22C55E" }, { color: "#3B82F6" }, { color: "#A855F7" }, { color: "#14B8A6" }];
+function devSeats(box, { cols, rows }) {
+  // 위 벽 소품(y+32..70)과 아래 벽 소품(y+h-56..y+h-8) 사이의 안전 영역에만 좌석을 배치한다.
+  const areaTop = box.y + 82, cellW = (box.w - 16) / cols, cellH = Math.max(140, box.h - 144) / rows;
+  return Array.from({ length: cols * rows }, (_, k) => {
+    const col = k % cols, row = Math.floor(k / cols);
+    return { col, row, cellW, cellH, cx: Math.round(box.x + 8 + cellW * (col + 0.5)), cy: Math.round(areaTop + cellH * (row + 0.52)) };
+  });
+}
+// Git 작업실: 실제 저장소 정보(model.git: 브랜치·원격 차이·변경 수·최근 커밋)를 칠판에. 사람 배치 없음.
 const GIT_CHANGES = [
   ["modified", "수정", "#F59E0B"],
   ["added", "추가", "#22C55E"],
@@ -98,16 +425,16 @@ function drawGitRoom(box, model) {
   const panel = v_flex()
     .id("office-git")
     .absolute()
-    .left(box.x)
-    .top(box.y)
-    .w(box.w)
-    .h(box.h)
-    .p(8)
+    .left(box.x + 8)
+    .top(box.y + 30)
+    .w(box.w - 16)
+    .h(box.h - 38)
+    .p(6)
     .gap(4)
-    .rounded(6)
-    .bg("#0E131F")
+    .rounded(4)
+    .bg("#0B1222")
     .border(2)
-    .border_color("#2B3954")
+    .border_color("#334155")
     .overflow_hidden();
   if (!git) return panel.child(div().text_size(10).text_color("#94A3B8").child(tr`Git 저장소가 아니거나 정보를 읽지 못했습니다.`));
   const ch = git.changes ?? {};
@@ -116,7 +443,7 @@ function drawGitRoom(box, model) {
     div().flex_none().px(5).py(1).rounded(3).bg(withAlpha(color, "26")).border(1).border_color(withAlpha(color, "88"))
       .text_size(9).font_semibold().text_color(color).child(`${tr(label)} ${ch[k]}`));
   // 지금 수정 중인 파일(git status --porcelain 줄: 앞 2글자 상태 + 경로). 칸이 모자라면 "외 N개".
-  const maxFiles = Math.max(1, Math.floor((box.h - 80) / 20));
+  const maxFiles = Math.max(1, Math.floor((box.h - 110) / 20));
   const files = Array.isArray(git.files) ? git.files : [];
   const total = GIT_CHANGES.reduce((n, [k]) => n + (ch[k] ?? 0), 0);
   const fileColor = (code) => (code === "??" ? "#94A3B8" : code.includes("U") ? "#F43F5E" : code.includes("D") ? "#EF4444" : code.includes("A") ? "#22C55E" : "#F59E0B");
@@ -140,35 +467,55 @@ function drawGitRoom(box, model) {
     .when(total > maxFiles, (el) => el.child(div().text_size(9).text_color("#64748B").child(tr`외 ${total - Math.min(maxFiles, files.length)}개`)));
 }
 
-// 랙 3개: 실행 중인 서버(roles.json의 server 역할)가 앞에서부터 한 칸씩 차지해 녹색으로 켜지고, 나머지는 장식이다.
-// 켜진 랙 클릭은 팀원과 같다(선택·더블 클릭 터미널). 4개 이상이면 마지막 랙에 +N. 랙 아래 바닥은 장식 봇이 다니는 길이다.
+// 인프라실 랙 3개: 실행 중인 서버(roles.json의 server 역할)가 앞에서부터 한 칸씩 차지해 녹색으로 켜지고,
+// 나머지 칸은 평소처럼 여러 색 불이 깜빡이는 장식 랙으로 보인다. 켜진 랙 클릭은 팀원과 같다(선택·더블 클릭 터미널). 4개 이상이면 마지막 랙에 +N.
 const RACK_SLOTS = 3;
-function drawServerRacks(b, servers, { animate, selected, onSelect, onOpen }) {
+const IDLE_LEDS = ["#22C55E", "#38BDF8", "#F59E0B", "#22C55E"];
+function drawServerRacks(box, servers, { animate, selected, onSelect, onOpen }) {
   const active = servers.filter((m) => m.state !== "ERROR" && m.state !== "OFFLINE");
-  const pitch = Math.floor((b.w - 24) / RACK_SLOTS), w = Math.min(72, pitch - 10), h = b.h - 34 - 66;
-  const units = Math.max(1, Math.floor((h - 22) / 16));
+  const rackW = 44, gap = 14, on = "#22C55E";
+  const rackH = Math.min(84, snap(box.h - 70));
+  const startX = snap(box.x + (box.w - (RACK_SLOTS * rackW + (RACK_SLOTS - 1) * gap)) / 2);
+  const ry = snap(box.y + box.h - rackH - 30);
+  const rows = Math.min(4, Math.floor((rackH - 16) / 16));
   const out = [];
   for (let i = 0; i < RACK_SLOTS; i++) {
-    const m = active[i] ?? null, isSelected = m != null && selected === m.id;
-    const extra = i === RACK_SLOTS - 1 && active.length > RACK_SLOTS ? ` +${active.length - RACK_SLOTS}` : "";
-    const name = m ? (m.name ?? m.id).replace(/^.*-(?=[^-]+$)/, "") + extra : tr`비어 있음`; // 프로젝트 접두사를 뗀 끝 이름
-    const kids = [text(2, 3, w - 6, name, 9, m ? "#4ADE80" : "#64748B", "center")];
-    for (let k = 0; k < units; k++) {
-      const led = box(10, 23 + k * 16, 4, 4, m ? (k % 3 ? "#4ADE80" : "#38BDF8") : k % 4 === 1 ? "#F59E0B" : "#38BDF8", 2);
-      kids.push(box(5, 19 + k * 16, w - 14, 12, "#0E1523", 2, "#23324B"), r(20, 24 + k * 16, w - 36, 2, "#1F2D45"),
-        animate ? led.loop("opacity", { from: 0.25, to: 1, period: 1400 + ((i * 370 + k * 530) % 1600) }) : led);
+    const m = active[i] ?? null;
+    const units = [];
+    for (let k = 0; k < rows; k++) {
+      // 빈 랙은 예전 장식 랙처럼 여러 색 불이 깜빡이고, 서버가 켜진 랙은 녹색으로만 깜빡인다.
+      const led = r(6, 12 + k * 16, 4, 4, m ? on : IDLE_LEDS[(i + k) % IDLE_LEDS.length]);
+      const period = m ? 600 + ((i * 170 + k * 230) % 600) : 520 + ((i * 190 + k * 270) % 700);
+      units.push(
+        r(4, 10 + k * 16, rackW - 8, 8, "#0F172A"),
+        animate ? led.loop("opacity", { from: m ? 0.25 : 0.2, to: 1, period, easing: "ease-in-out" }) : led,
+        r(14, 12 + k * 16, rackW - 22, 4, "#334155"),
+      );
     }
-    const el = box(Math.round(b.x + 12 + pitch * (i + 0.5) - w / 2), b.y + 34, w, h, "#182234", 4, isSelected ? "#F8FAFC" : m ? "#22C55E" : "#2C3E5A", m ? 2 : 1).id(`office-rack-${i}`).children(kids);
-    out.push(m ? clickable(el, m.id, onSelect, onOpen) : el);
+    const isSelected = m != null && selected === m.id;
+    const rack = div().relative().w(rackW).h(rackH).bg("#1E293B")
+      .border(isSelected ? 2 : 1).border_color(isSelected ? "#F8FAFC" : m ? on : "#0F172A").children(units);
+    let el = v_flex().id(`office-rack-${i}`).absolute().left(startX + i * (rackW + gap) - 8).top(ry).w(rackW + 16).items_center().gap(3).child(rack);
+    if (m) {
+      const extra = i === RACK_SLOTS - 1 && active.length > RACK_SLOTS ? ` +${active.length - RACK_SLOTS}` : "";
+      const name = (m.name ?? m.id).replace(/^.*-(?=[^-]+$)/, "") + extra; // 프로젝트 접두사를 뗀 끝 이름(dev 등)
+      el = el
+        .on_click((e, cxArg) => {
+          onSelect?.(m.id, cxArg);
+          if ((e?.click_count ?? 1) >= 2) onOpen?.(m.id, cxArg);
+        })
+        .child(div().px(4).py(1).max_w(rackW + 16).rounded(4).bg("#0B1020E6").border(1).border_color(on)
+          .text_size(9).font_semibold().text_color("#E2E8F0").truncate().child(name));
+    }
+    out.push(el);
   }
   return out;
 }
 
+/** 서버는 랙, PM은 자기 방, 나머지는 쉴 때도 개발실의 자기 책상. */
 function targetZoneFor(member) {
-  if (member.role?.zone === "server") return "server"; // 서버는 상태와 관계없이 서버실 랙으로
-  // PM을 뺀 팀원은 실제로 움직일 때(작업·테스트·소통)와 사람이 봐야 할 때(승인 필요·오류)만 자리에 있고, 나머지는 라운지에서 쉰다.
-  if (!member.lead && ["IDLE", "COMPLETED", "WAITING"].includes(member.state)) return "lounge";
-  return "desk";
+  if (member.role?.zone === "server") return "server";
+  return member.lead || member.role?.zone === "pm" ? "pm" : "dev";
 }
 
 // 소통 말풍선: 윗줄은 누가 누구에게, 아랫줄은 내용. 자기와 관련된 가장 최근 지시·보고를 쓴다.
@@ -343,78 +690,6 @@ function renderCompactList(model, { selected, theme, onSelect, onOpen }) {
     );
 }
 
-function clickable(el, id, onSelect, onOpen) {
-  return el.on_click((e, cx) => {
-    onSelect?.(id, cx); // 한 번 클릭: 선택(오른쪽 상세)
-    if ((e?.click_count ?? 1) >= 2) onOpen?.(id, cx); // 더블 클릭: 터미널 팝업
-  });
-}
-
-function bubbleOf(vis, idx, animate, w, big) {
-  if (!vis.bubble) return null;
-  const { color, head, dots, text: label } = vis.bubble;
-  return div().px(big ? 10 : 7).py(big ? 2 : 2).max_w(w).rounded(6).bg(big ? "#B91C1C" : "#111827").border(big ? 2 : 1).border_color(big ? "#FCA5A5" : color)
-    .text_size(big ? 16 : 10).font_semibold().text_color(big ? "#FFFFFF" : color)
-    .when(big, (el) => el.flex_none().whitespace_nowrap()) // 승인 필요: 바로 보이게 크게, 자르지 않는다
-    .when(!big && !dots, (el) => el.truncate())
-    .when(Boolean(head), (el) => el.child(div().text_size(9).text_color("#94A3B8").truncate().child(head)))
-    .child(dots ? typingDots(idx, animate) : label);
-}
-
-function figureOf(m, mood, animate, cx, bottom) {
-  const color = m.role?.color ?? "#94A3B8";
-  return div().absolute().left(Math.round(cx - duckWidth(FIG_H) * DUCK_CENTER)).top(bottom - FIG_H).child(duckMood(mood, FIG_H, {
-    species: m.role?.species ?? speciesOf(m.app ?? m.ai ?? "claude"),
-    colors: { body: color, shade: darkenHex(color, 0.72) },
-    still: !animate,
-  }));
-}
-
-const APP_NAMES = { "claude-code": "Claude", codex: "Codex", antigravity: "Antigravity" };
-
-/** 작업석 하나. present가 false면 빈 의자와 꺼진 모니터만 남는다(라운지에서 쉬는 중·자리 비움). */
-function drawStation(cell, key, m, { present, model, idx, selected, animate, onSelect, onOpen }) {
-  const w = Math.min(176, Math.floor(cell.w) - 8), cx = Math.round(w / 2), color = m.role?.color ?? "#94A3B8";
-  const x = Math.round(cell.x + (cell.w - w) / 2), y = Math.round(cell.y + Math.max(0, (cell.h - STATION_H) / 2));
-  const blocked = m.state === "BLOCKED", offline = m.state === "OFFLINE", isSelected = selected === m.id && (present || offline);
-  const vis = present ? memberVisual(m, model) : {};
-  const bubble = bubbleOf(vis, idx, animate, w, blocked), check = offline ? null : checkBadge(m.task);
-  const status = present ? stateLabel(m.state) : offline ? tr`자리 비움` : tr`휴식 중`, sc = present ? stateColor(m.state) : "#94A3B8";
-  const goal = present && ["working", "pending"].includes(m.task?.state) ? m.task.goal : "";
-  const sub = !present ? (offline ? "" : tr`라운지에서 휴식 중`) : [APP_NAMES[m.app] ?? m.program, goal].filter(Boolean).join(" · ");
-  const tagW = Math.min(w - 16, 124);
-  const kids = [];
-  if (blocked) kids.push(pulse(box(0, 40, w, STATION_H - 50, "#EF44441F", 10, "#EF4444", 2), animate, 1800, 0.45));
-  if (isSelected) kids.push(box(0, 40, w, STATION_H - 50, "#F8FAFC0F", 10, "#F8FAFCB3"));
-  if (present) kids.push(box(w - 60, DESK_Y - 40, 54, 52, blocked ? "#EF444429" : "#F5A6231C", 24), figureOf(m, vis.mood, animate, cx, DESK_Y + 2));
-  else kids.push(...chairBack(cx, DESK_Y - 32));
-  kids.push(
-    ...workdesk(4, DESK_Y, w - 8, blocked ? "#EF4444" : color, { on: present, tablet: key === "art" }),
-    box(cx - Math.round(tagW / 2), DESK_Y + 19, tagW, 20, "#131926", 4, withAlpha(color, "88")), box(cx - Math.round(tagW / 2) + 7, DESK_Y + 26, 6, 6, color, 3),
-    text(cx - Math.round(tagW / 2) + 18, DESK_Y + 21, tagW - 24, m.name || m.id, 10, "#F8FAFC"),
-    v_flex().absolute().left(4).top(DESK_Y + 51).w(w - 8).items_center().gap(2)
-      .child(div().px(12).py(1).rounded(4).bg(blocked ? "#EF4444" : withAlpha(sc, "24")).border(1).border_color(blocked ? "#FCA5A5" : withAlpha(sc, "77")).text_size(blocked ? 11 : 9).font_bold().text_color(blocked ? "#FFFFFF" : sc).child(status))
-      .when(Boolean(sub), (el) => el.child(div().max_w(w - 12).text_size(9).text_color("#94A3B8").truncate().child(sub)))
-      .when(Boolean(check), (el) => el.child(div().max_w(w - 12).text_size(9).text_color(check.color).truncate().child(check.text))),
-  );
-  if (bubble) kids.push(v_flex().absolute().left(0).top(0).w(w).h(DESK_Y - FIG_H - 2).items_center().justify_end().child(bubble));
-  const el = div().id(safeId(present || offline ? "office-member-" : "office-seat-", m.id)).absolute().left(x).top(y).w(w).h(STATION_H).children(kids);
-  return { el: clickable(el, m.id, onSelect, onOpen), at: { x: x + cx, y: y + DESK_Y - 18 } };
-}
-
-/** 라운지 소파 한 칸(높이 92 이상). */
-function drawSofaSeat(cell, m, { model, idx, selected, animate, onSelect, onOpen }) {
-  const w = Math.floor(cell.w), cx = Math.round(w / 2), x = Math.round(cell.x), y = Math.round(cell.y);
-  if (!m) return { el: div().absolute().left(x).top(y).w(w).h(92).children(sofa(cx, 16, idx)) };
-  const vis = memberVisual(m, model), color = m.role?.color ?? "#94A3B8", bubble = ["COMPLETED", "WAITING"].includes(m.state) ? null : bubbleOf(vis, idx, animate, w, false); // 이름표에 상태가 있으니 얼굴을 가리지 않는다
-  const kids = [...sofa(cx, 16, idx), figureOf(m, vis.mood ?? "content", animate, cx, 66),
-    v_flex().absolute().left(0).top(68).w(w).items_center().child(div().max_w(w - 4).px(7).py(1).rounded(4).bg("#131926").border(1).border_color(selected === m.id ? "#F8FAFC" : withAlpha(color, "88"))
-      .text_size(9).font_bold().text_color(selected === m.id ? "#F8FAFC" : color).truncate().child(`${m.name || m.id} · ${stateLabel(m.state)}`))];
-  if (bubble) kids.push(v_flex().absolute().left(0).top(0).w(w).items_center().child(bubble));
-  const el = div().id(safeId("office-member-", m.id)).absolute().left(x).top(y).w(w).h(92).children(kids);
-  return { el: clickable(el, m.id, onSelect, onOpen), at: { x: x + cx, y: y + 40 } };
-}
-
 export function officeView(
   model,
   {
@@ -427,7 +702,7 @@ export function officeView(
     theme,
     onSelect,
     onOpen,
-    totoName = tr`토토`,
+    totoName,
     totoEditing = false,
     totoInput = null,
     onEditToto,
@@ -477,64 +752,199 @@ export function officeView(
     return renderCompactList(model, { selected, theme, onSelect, onOpen });
   }
 
-  const island = [...ISLAND, ...new Set(members.filter((m) => m.role?.desk).map((m) => m.role.key))], desks = ["pm", "art", ...island];
-  const L = layoutOf(W, H, island.length);
-  const { canvasH, server: srv, lounge } = L;
+  const twoCol = W < 700;
+  const byZone = { pm: [], git: [], server: [], dev: [] };
+  for (const m of members) byZone[targetZoneFor(m)].push(m);
+  const grid = devGrid(byZone.dev.length);
+  const { canvasW, canvasH, rooms } = buildRooms(W, H, twoCol, grid.rows);
+  const layers = [];
 
-  const serving = [], sitting = [], atDesk = new Set(), owner = new Map();
-  for (const m of members) {
-    const zoneName = targetZoneFor(m);
-    if (zoneName === "server") { serving.push(m); continue; }
-    const key = desks.includes(m.role?.key) ? m.role.key : null;
-    if (key && !owner.has(key)) owner.set(key, m);
-    if (zoneName === "desk" && key && owner.get(key) === m) atDesk.add(key);
-    else sitting.push(m); // 쉬는 팀원, 그리고 같은 역할이 둘 이상이라 책상이 없는 팀원
+  // 전체 배경
+  layers.push(r(0, 0, canvasW, canvasH, "#0B0F1C"));
+
+  // 방 4개 그리기(PM·Git 작업실·서버·개발실)
+  for (const zone of Object.keys(ROOM_META)) {
+    layers.push(...drawRoomBase(zone, rooms[zone], animate));
   }
+  layers.push(drawGitRoom(rooms.git, model));
 
-  const running = serving.filter((m) => m.state !== "ERROR" && m.state !== "OFFLINE").length;
-  const hasArt = owner.has("art"), shelfRoom = L.art.w >= 268, bar = { x: lounge.x + 12, y: lounge.y + 28, w: lounge.w - 24 };
-  const rugY = bar.y + 72, rugH = lounge.y + lounge.h - rugY - 10, midY = Math.round(L.art.y + L.art.h / 2);
-  const layers = [
-    ...shell(W, canvasH, L.wallH), ...nightWindow(L.window.x, L.window.y, L.window.w, L.window.h, animate),
-    zone(L.pm, "#1E1A17", "#F59E0B"), box(L.pm.x + 8, L.pm.y + 26, L.pm.w - 16, L.pm.h - 34, "#2B221D", 6, "#F59E0B40"), zoneLabel(L.pm, tr`PM 스튜디오`, "#FCD34D"),
-    zone(L.art, "#1B191F", hasArt ? "#EC4899" : "#C89B6E"), zoneLabel(L.art, hasArt ? tr`아트 아틀리에` : tr`서재`, hasArt ? "#F9A8D4" : "#DFB88C"),
-    zone(L.dev, "#161D2C", "#60A5FA"), box(L.dev.x + 8, L.dev.y + 26, L.dev.w - 16, L.dev.h - 34, "#1A2233", 8, "#28344E"), zoneLabel(L.dev, tr`개발 · QA 아일랜드`, "#93C5FD"),
-    box(srv.x, srv.y, srv.w, srv.h, "#101724", 8, "#263B54", 2), zoneLabel(srv, tr`서버·인프라실`, "#67E8F9"),
-    text(srv.x + srv.w - 84, srv.y + 8, 74, running ? tr`가동 중 ${running}` : tr`켜진 서버 없음`, 9, running ? "#4ADE80" : "#64748B", "center"),
-    zone(lounge, "#1A2022", "#6EE7B7"), zoneLabel(lounge, tr`카페 라운지`, "#6EE7B7"),
-    ...espressoBar(bar.x, bar.y, bar.w, animate), box(bar.x, rugY, bar.w, rugH, "#222B2B", 10, "#354544"),
-  ];
-  if (L.pm.w >= 236) layers.push(...plant(L.pm.x + 16, L.pm.y + 36));
-  if (shelfRoom || !hasArt) layers.push(...bookshelf(L.art.x + 12, midY - 74), ...(hasArt ? swatches(L.art.x + 16, midY + 18) : plant(L.art.x + 44, midY + 24)));
-  if (!hasArt) { // 아트를 쓰지 않을 때: 책 읽는 자리
-    const cx = L.art.x + 104 + Math.round((L.art.w - 104) / 2);
-    if (L.art.w >= 210) layers.push(...sofa(cx, midY - 30, 1));
-    if (L.art.w >= 268) layers.push(...floorLamp(cx + 48, midY - 34, animate), ...coffeeTable(cx, midY + 42));
+  // 팀원 배치 및 좌표 기록 (링크 연결선용)
+  const positions = new Map();
+  const memberEls = [];
+
+  // 개발실 책상은 사람이 없어도 그린다(팀 색 듀얼 모니터, 빈자리는 어둡게).
+  const seats = devSeats(rooms.dev, grid);
+  const devSlot = assignDevSeats(byZone.dev, grid);
+  const occupied = new Set(devSlot);
+  const devBox = rooms.dev;
+  const devCompact = devBox.w < 480;
+  const devRugTop = devBox.y + 80;
+  const devRugH = Math.max(40, devBox.h - 142);
+  const cw = (devBox.w - 16) / grid.cols;
+  // 팀 열마다 은은한 카펫(매우 옅은 내부 면 + 팀 색 얇은 테두리만 살려 책상이 묻히지 않게)
+  for (let c = 0; c < grid.cols; c++) {
+    const col = DEV_TEAMS[c].color;
+    const rx = snap(devBox.x + 8 + cw * c + cw * (devCompact ? 0.14 : 0.17));
+    const rw = Math.max(40, snap(cw * (devCompact ? 0.72 : 0.66)));
+    layers.push(
+      r(rx, devRugTop, rw, devRugH, withAlpha(col, "0A")),
+      // 테두리 4면만 팀 색 포인트
+      r(rx, devRugTop, rw, 2, withAlpha(col, "44")),
+      r(rx, devRugTop + devRugH - 2, rw, 2, withAlpha(col, "38")),
+      r(rx, devRugTop + 2, 2, Math.max(8, devRugH - 4), withAlpha(col, "28")),
+      r(rx + rw - 2, devRugTop + 2, 2, Math.max(8, devRugH - 4), withAlpha(col, "28")),
+    );
   }
-
-  const ctx = { model, selected, animate, onSelect, onOpen };
-  const positions = new Map(), people = [];
-  const cols = Math.min(island.length, islandCols(L.dev.w)), colW = (L.dev.w - 16) / cols, rowH = (L.dev.h - 34) / Math.ceil(island.length / cols), below = (b) => ({ x: b.x + 4, y: b.y + 24, w: b.w - 8, h: b.h - 30 });
-  const cells = { pm: below(L.pm), art: shelfRoom ? { ...below(L.art), x: L.art.x + 106, w: L.art.w - 110 } : below(L.art) };
-  island.forEach((key, i) => { cells[key] = { x: L.dev.x + 8 + colW * (i % cols), y: L.dev.y + 26 + rowH * Math.floor(i / cols), w: colW, h: rowH }; });
-  desks.forEach((key, idx) => {
-    const m = owner.get(key);
-    if (!m) return;
-    const { el, at } = drawStation(cells[key], key, m, { ...ctx, idx, present: atDesk.has(key) && m.state !== "OFFLINE" });
-    people.push(el);
-    positions.set(m.id, at);
+  // 가운데 바닥 케이블 트레이 라인
+  const midY = snap(devRugTop + devRugH / 2);
+  layers.push(r(devBox.x + 16, midY, Math.max(40, devBox.w - 32), 4, "#0F172A88"));
+  // 팀 열 사이 칸막이 파티션 (+ 폭이 충분하면 중앙 교차점에 작은 공용 선반/화분)
+  const partW = devCompact ? 4 : 8;
+  for (let p = 1; p < grid.cols; p++) {
+    const px = snap(devBox.x + 8 + cw * p - partW / 2);
+    const py = devRugTop + 8;
+    const ph = Math.max(32, devRugH - 16);
+    layers.push(
+      r(px, py, partW, ph, "#1E293B"),
+      r(px, py, partW, 4, "#475569"),
+      r(px, py + ph - 4, partW, 4, "#475569"),
+    );
+    if (!devCompact) {
+      layers.push(
+        r(px + 2, py + 4, partW - 4, ph - 8, "#2D3A54"),
+        r(px + 2, snap(py + ph * 0.25), partW - 4, 8, withAlpha(DEV_TEAMS[p - 1].color, "88")),
+        r(px + 2, snap(py + ph * 0.72), partW - 4, 8, withAlpha(DEV_TEAMS[p].color, "88")),
+      );
+    }
+    if (devBox.w >= 540) {
+      // 파티션 중앙 작은 공용 선반 + 미니 화분
+      layers.push(
+        r(px - 4, midY - 6, 16, 14, "#334155"),
+        r(px - 2, midY - 4, 12, 10, "#1E293B"),
+        r(px, midY - 2, 8, 6, "#92400E"),
+        r(px, midY - 6, 8, 4, "#22C55E"),
+      );
+    }
+  }
+  seats.forEach((st, k) => {
+    layers.push(...drawDevDesk(st, DEV_TEAMS[st.col].color, !occupied.has(k), devCompact));
   });
 
-  const seatCols = bar.w < 190 ? 1 : sitting.length > 4 || bar.w >= 380 ? 3 : 2, rows = Math.ceil(Math.max(seatCols, sitting.length) / seatCols);
-  const spare = rugH - rows * 96, seatH = spare >= 0 ? 96 : rugH / rows; // shortcut: 8명 이상 쉬면 소파가 겹친다, 그런 팀이 생기면 라운지를 스크롤로 바꾼다
-  if (spare >= 64) layers.push(...coffeeTable(bar.x + Math.round(bar.w / 2), rugY + rugH - 46), ...plant(bar.x + bar.w - 36, rugY + rugH - 46));
-  for (let i = 0; i < rows * seatCols; i++) {
-    const cell = { x: bar.x + (i % seatCols) * (bar.w / seatCols), y: rugY + 4 + Math.floor(i / seatCols) * seatH, w: bar.w / seatCols };
-    const { el, at } = drawSofaSeat(cell, sitting[i] ?? null, { ...ctx, idx: i });
-    people.push(el);
-    if (at) positions.set(sitting[i].id, at);
+  for (const zone of Object.keys(ROOM_META)) {
+    const list = byZone[zone];
+    if (!list.length || zone === "server") continue; // 서버는 캐릭터가 아니라 랙으로 그린다(아래)
+    const box = rooms[zone];
+    const seatMode = zone === "dev";
+    const cols = seatMode ? grid.cols : list.length <= 3 ? list.length : Math.ceil(list.length / 2);
+    const rows = seatMode ? grid.rows : Math.ceil(list.length / cols);
+    const areaTop = box.y + (seatMode ? 82 : 38);
+    const areaH = seatMode ? Math.max(140, box.h - 144) : Math.max(68, box.h - 46);
+    const cellW = (box.w - 16) / cols;
+    const cellH = areaH / rows;
+    const charH = Math.max(30, Math.min(44, Math.floor(cellH * 0.44)));
+    const charW = duckWidth(charH);
+
+    list.forEach((m, idx) => {
+      const seat = seatMode ? seats[devSlot[idx]] : null;
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const cx = seat ? seat.cx : Math.round(box.x + 8 + cellW * (col + 0.5));
+      const cy = seat ? seat.cy : Math.round(areaTop + cellH * (row + 0.52));
+      positions.set(m.id, { x: cx, y: cy });
+
+      const roleColor = m.role?.color ?? "#94A3B8";
+      const isOffline = m.state === "OFFLINE";
+      const isSelected = selected === m.id;
+      const vis = memberVisual(m, model);
+
+      if (!seatMode) layers.push(...drawDesk(cx, cy, roleColor, isOffline));
+
+      const cardW = Math.max(76, Math.min(124, Math.floor(cellW - 6)));
+      const labelText = isOffline
+        ? tr`자리 비움`
+        : m.name || m.role?.agent || m.id;
+
+      const badge = div()
+        .px(5)
+        .py(2)
+        .max_w(cardW)
+        .rounded(4)
+        .bg(isSelected ? "#1E293B" : "#0B1020E6")
+        .border(isSelected ? 2 : 1)
+        .border_color(isSelected ? "#F8FAFC" : roleColor)
+        .text_size(10)
+        .font_semibold()
+        .text_color(isOffline ? "#94A3B8" : "#F1F5F9")
+        .truncate()
+        .child(labelText);
+      const check = isOffline ? null : checkBadge(m.task);
+      const checkEl = check && div().max_w(cardW).text_size(9).text_color(check.color).truncate().child(check.text);
+
+      const big = m.state === "BLOCKED"; // 승인 필요: 사람이 바로 보도록 더 크게
+      const bubbleEl = vis.bubble
+        ? div()
+            .px(big ? 12 : 6)
+            .py(big ? 5 : 2)
+            .when(!big, (el) => el.max_w(Math.max(cardW, 116)))
+            .rounded(big ? 6 : 4)
+            .bg(withAlpha(vis.bubble.color, big ? "40" : "26"))
+            .border(big ? 2 : 1)
+            .border_color(vis.bubble.color)
+            .text_size(big ? 16 : 10)
+            .font_semibold()
+            .text_color(vis.bubble.color)
+            .when(big, (el) => el.flex_none().whitespace_nowrap()) // 큰 글자는 자르지 않는다
+            .when(!big && !vis.bubble.dots, (el) => el.truncate())
+            .when(Boolean(vis.bubble.head), (el) => el.child(div().text_size(9).text_color("#E2E8F0").truncate().child(vis.bubble.head)))
+            .child(vis.bubble.dots ? typingDots(idx, animate) : vis.bubble.text)
+        : null;
+
+      const figureEl = !isOffline
+        ? duckMood(vis.mood, charH, {
+            species: m.role?.species ?? speciesOf(m.app ?? m.ai ?? "claude"),
+            colors: {
+              body: roleColor,
+              shade: darkenHex(roleColor, 0.72),
+            },
+            still: !animate,
+          })
+        : div().w(charW).h(Math.round(charH * 0.5));
+
+      const slotW = Math.max(cardW, charW + 8, big ? 140 : 0);
+      const slotH = charH + (bubbleEl ? (big ? 54 : vis.bubble.head ? 58 : 44) : 26) + (checkEl ? 14 : 0);
+      const maxLeft = Math.max(box.x + 4, box.x + box.w - slotW - 4);
+
+      const left = Math.min(maxLeft, Math.max(box.x + 4, Math.round(cx - slotW / 2)));
+      const memberEl =
+        v_flex()
+          .id(safeId("office-member-", m.id))
+          .absolute()
+          .left(left)
+          .top(Math.max(box.y + 24, Math.round(cy - slotH * 0.62)))
+          .w(slotW)
+          .items_center()
+          .gap(2)
+          .when(isOffline, (el) => el.opacity(0.55))
+          .when(isSelected, (el) =>
+            el
+              .rounded(6)
+              .bg("#F8FAFC14")
+              .border(1)
+              .border_color("#F8FAFC88"),
+          )
+          .on_click((e, cxArg) => {
+            onSelect?.(m.id, cxArg); // 한 번 클릭: 선택(오른쪽 상세)
+            if ((e?.click_count ?? 1) >= 2) onOpen?.(m.id, cxArg); // 더블 클릭: 터미널 팝업
+          })
+          .when(Boolean(bubbleEl), (el) => el.child(bubbleEl))
+          .child(figureEl)
+          .child(badge)
+          .when(Boolean(checkEl), (el) => el.child(checkEl));
+      memberEls.push(memberEl);
+    });
   }
 
+  // 지시·보고 서류(캐릭터 위 레이어)
   const docEls = [];
   for (const doc of deliveries) {
     const fromPt = positions.get(doc.from);
@@ -543,8 +953,9 @@ export function officeView(
     docEls.push(drawDelivery(doc, fromPt, toPt, linkColor(doc.type, resolveLinkStatus(doc, model)), { landed: !animate || landed.has(doc.key), animate }));
   }
 
-  // 서버실 장식 봇(기본 이름 "토토"): 클릭 시 이름을 수정할 수 있다.
-  const dummyH = 36;
+  // 인프라실 장식 봇(기본 이름 "토토"): 클릭 시 이름을 수정할 수 있다.
+  const srv = rooms.server;
+  const dummyH = Math.max(28, Math.min(40, Math.floor(srv.h * 0.3)));
   const dummyX0 = srv.x + 12;
   const dummyX1 = Math.max(dummyX0, srv.x + srv.w - 72); // 이름표 폭만큼 남긴다
   const displayTotoName = clip(totoName || tr`토토`, 16);
@@ -552,7 +963,7 @@ export function officeView(
     .id("office-dummy-toto")
     .absolute()
     .left(dummyX0)
-    .top(srv.y + srv.h - dummyH - 24)
+    .top(srv.y + Math.max(28, srv.h - dummyH - 34))
     .items_center()
     .gap(2)
     .on_click((_e, clickCx) => onEditToto?.(clickCx))
@@ -570,13 +981,13 @@ export function officeView(
         .text_color("#E2E8F0")
         .child(displayTotoName),
     );
-  // 랙 아래 바닥을 좌우로 순찰한다(네이티브 loop, 애니메이션 끄거나 이름 편집 중이면 멈춤).
+  // 랙 앞을 좌우로 순찰한다(네이티브 loop, 애니메이션 끄거나 이름 편집 중이면 멈춤).
   const dummyEl = !totoEditing && animate && dummyX1 > dummyX0
     ? dummyBase.loop("left", { from: dummyX0, to: dummyX1, period: 9000, easing: "ease-in-out" })
     : dummyBase;
 
   const edW = Math.min(224, Math.max(156, srv.w - 16));
-  const edX = Math.max(8, Math.min(W - edW - 8, srv.x + Math.round((srv.w - edW) / 2)));
+  const edX = Math.max(8, Math.min(canvasW - edW - 8, srv.x + Math.round((srv.w - edW) / 2)));
   const edY = Math.max(8, srv.y + 28);
   const totoEditorEl = totoEditing && totoInput
     ? v_flex()
@@ -650,15 +1061,13 @@ export function officeView(
 
   const canvas = div()
     .relative()
-    .w(W)
+    .w(canvasW)
     .h(canvasH)
     .overflow_hidden()
     .children(layers)
-    .child(drawBoard(L.board, model, animate))
-    .child(drawGitRoom(L.git, model))
-    .children(drawServerRacks(srv, serving, { animate, selected, onSelect, onOpen }))
+    .children(drawServerRacks(rooms.server, byZone.server, { animate, selected, onSelect, onOpen }))
     .child(dummyEl)
-    .children(people)
+    .children(memberEls)
     .children(docEls)
     .when(Boolean(totoEditorEl), (el) => el.child(totoEditorEl));
 
@@ -666,7 +1075,7 @@ export function officeView(
     return div()
       .id("office-scroll")
       .size_full()
-      .bg("#181412")
+      .bg("#0B0F1C")
       .overflow_y_scrollbar()
       .child(canvas);
   }
@@ -674,7 +1083,7 @@ export function officeView(
   return div()
     .id("office-root")
     .size_full()
-    .bg("#181412")
+    .bg("#0B0F1C")
     .overflow_hidden()
     .child(canvas);
 }

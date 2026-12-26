@@ -6,7 +6,7 @@
 
 **[Herdr](https://herdr.dev) 안에서 Claude Code·Codex·Antigravity를 하나의 개발팀으로 씁니다.** 사용자는 PM과 대화합니다. PM이 일을 나눠 옆 터미널의 개발 담당에게 맡기고, QA가 결과를 검토합니다.
 
-![예시 데이터로 그린 Agent HQ 사무실: 벽의 작업 현황과 Git, PM 스튜디오, 개발 · QA 자리, 서버실, 카페 라운지](docs/images/agent-hq.png)
+![예시 데이터로 그린 Agent HQ 사무실: PM 사무실, Git 작업실, 서버실, 개발실](docs/images/agent-hq.png)
 
 *Herdr 앱에서 골라 쓰는 관제실 Agent HQ입니다. 캐릭터는 에이전트의 실제 상태에 따라 움직입니다. 그림은 예시 데이터입니다.*
 

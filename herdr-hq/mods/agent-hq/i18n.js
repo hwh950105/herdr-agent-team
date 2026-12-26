@@ -33,8 +33,8 @@ export const EN = {
   "설정과 다른 모델입니다: 실제 {0}, 설정 {1}": "Model differs from settings: running {0}, set to {1}", "{0}({1})의 {2} 작업 보고를 확인해 주세요.": "Check the report from {0} ({1}) for {2}.", "{0}{1} 검토 결과가 불합격입니다.": "{0}{1} failed review.", "{0}({1})의 ": "{0} ({1}): ",
   "지금은 {0}로 실행 중": "Now running on {0}", "지금은 {0} 모델로 실행 중": "Now running model {0}",
   // 사무실
-  "작업 현황": "Tasks", "{0}건 활성": "{0} active", "외 {0}개": "+{0} more", "컬러 보드": "Color board", "Git 저장소가 아니거나 정보를 읽지 못했습니다.": "Not a Git repository, or it could not be read.", "원격 없음": "no remote", "변경 없음": "No changes", "비어 있음": "Empty",
-  "팀원 현황 (좁은 화면)": "Team (narrow view)", "라운지에서 휴식 중": "Resting in the lounge", "PM 스튜디오": "PM studio", "아트 아틀리에": "Art studio", "서재": "Library", "개발 · QA 아일랜드": "Dev · QA desks", "서버·인프라실": "Server room", "가동 중 {0}": "{0} running", "켜진 서버 없음": "No servers", "카페 라운지": "Café lounge",
+  "작업 현황": "Tasks", "외 {0}개": "+{0} more", "Git 저장소가 아니거나 정보를 읽지 못했습니다.": "Not a Git repository, or it could not be read.", "원격 없음": "no remote", "변경 없음": "No changes",
+  "팀원 현황 (좁은 화면)": "Team (narrow view)", "PM 전용 사무실": "PM office", "Git 작업실": "Git room", "서버·인프라실": "Server room", "개발실": "Dev room",
   "토토": "Toto", "봇 이름": "Bot name", "봇 이름 수정 (Enter 저장 · Esc 취소)": "Rename bot (Enter to save · Esc to cancel)", "취소": "Cancel", "저장": "Save",
   "데이터를 불러오지 못했습니다.": "Could not load data.", "Herdr Core가 실행되고 에이전트가 연결되면 사무실이 표시됩니다.": "The office appears when Herdr Core is running and an agent is connected.",
   "새 프로젝트라면 위의 개발 화면에서 터미널을 열고 node .hc/up.mjs pm 을 실행하세요. 이미 팀이 있으면 왼쪽에서 그 Workspace를 고르세요.": "New project? Open a terminal in Workspace above and run node .hc/up.mjs pm. If you already have a team, pick its space on the left.",

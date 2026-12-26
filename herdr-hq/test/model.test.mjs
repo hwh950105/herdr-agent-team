@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { agyModels, codexModels } from '../mods/agent-hq/catalog.mjs';
 import { agyLimits, claudeLimits, codexLimits } from '../mods/agent-hq/limits.mjs';
-import { boardOf, buildModel, deliveriesOf, restartReason, STATES, suiteLight, UNSUPPORTED } from '../mods/agent-hq/model.js';
+import { assignDevSeats, boardOf, buildModel, deliveriesOf, devGrid, restartReason, STATES, suiteLight, UNSUPPORTED } from '../mods/agent-hq/model.js';
 import { AIS } from '../mods/agent-hq/team.mjs';
 
 const roles = JSON.parse(readFileSync(new URL('../mods/agent-hq/roles.json', import.meta.url), 'utf8'));
@@ -365,8 +365,19 @@ test('추가한 역할은 자기 자리를 얻고, 지은 이름이 화면에 �
   const { members } = model({ terminals: [terminal('a', { name: 'repo-dev3-t52' }), terminal('b', { name: 'repo-qa2', status: 'working' })],
     feed: { ok: true, tasks: [], events: [], team: { settings, names: { dev1: 'API', dev3: '프론트', qa2: 'qa2', off: 'off' } } } });
   const of = (key) => members.find((m) => m.role.key === key);
-  assert.deepEqual([of('dev3').address, of('dev3').name, of('dev3').role.prompt, of('dev3').role.desk], ['a', '프론트', '.hc/prompts/dev.md', true]);
+  assert.deepEqual([of('dev3').address, of('dev3').name, of('dev3').role.prompt], ['a', '프론트', '.hc/prompts/dev.md']);
   assert.equal(of('qa2').state, 'TESTING');
   assert.equal(of('dev1').name, 'API');
   assert.equal(of('off'), undefined);
+});
+
+test('개발실은 몇 명이든 책상이 겹치지 않고, 풀스택 1·2·QA는 자기 열에 앉는다', () => {
+  const zones = ['art', 'dev1', 'dev2', 'qa', 'dev3', 'qa', 'qa', 'qa', undefined, 'dev4', 'dev5', 'dev6', 'dev7', 'dev8'];
+  for (let n = 0; n <= zones.length; n++) {
+    const grid = devGrid(n), seats = assignDevSeats(zones.slice(0, n).map((zone) => ({ role: { zone } })), grid);
+    assert.equal(new Set(seats).size, n);
+    assert.ok(seats.every((k) => k >= 0 && k < grid.cols * grid.rows), `${n}명`);
+    if (n >= 4) assert.deepEqual(seats.slice(1, 4).map((k) => k % grid.cols), [0, 1, 2]);
+  }
+  assert.deepEqual([devGrid(4), devGrid(7), devGrid(9)], [{ cols: 3, rows: 2 }, { cols: 4, rows: 2 }, { cols: 4, rows: 3 }]);
 });

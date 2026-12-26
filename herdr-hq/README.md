@@ -12,7 +12,7 @@ A custom layout for Herdr Desktop. It seats the team (PM, full-stack 1 and 2, QA
 |---|---|
 | Top | Team state chips (people per state), one alert, and buttons for the office, dev view, Git history and settings |
 | Left | Herdr's own left side (spaces, agents, computer picker, Herdr settings; the `sheet-side` mod), plus usage per AI (share used, `5h` five hours, `wk` weekly). Click it to open Settings |
-| Centre | Pixel office (task board, check badge and Git on the wall; PM studio, art atelier, dev and QA island, server room, café lounge) ↔ dev view (tabs, panes) ↔ Git history (commits, diffs, uncommitted files) ↔ settings |
+| Centre | Pixel office (PM office, Git room, server room, dev room) ↔ dev view (tabs, panes) ↔ Git history (commits, diffs, uncommitted files) ↔ settings |
 | Right | Things that need you (approval → error → 10 minutes without activity → running over 30 minutes → missing report or failed review), the selected member (model, time in state, current task, open terminal), the last 5 tasks and 5 messages. "Show details" adds the configured model, run time, prompt files, last report and recent usage |
 
 - Click a character to select it. Double-click it, or press "Open terminal" on the right, to open the real terminal in a popup (`terminal.peek`).
@@ -37,21 +37,17 @@ The rules are in section 3 of `CONTRACT.md` (Korean). State comes only from what
 
 Badges separate confirmed evidence from a mere record that checks ran. Use `.hc/task.sh status` to see whether it still holds for the current source. Model and usage are read from the session logs Claude and Codex write; the format is not public, so a CLI update may turn them into "unknown". Usage is the value of the last response, not a total or a bill. On macOS the Dock badge shows how many terminals in all workspaces wait for approval.
 
-**Seats:** the PM is always at the PM studio desk. Others sit at their desk while working, testing, talking, waiting for approval or in error, and go to the lounge when idle or one minute after finishing. A seat that needs approval has a red outline. Messages are flying papers and speech bubbles (task blue, resend orange, review purple, report green, failure red). Without art, the atelier becomes a library.
+**Seats:** the PM has an office; everyone else has a desk in the dev room. There is no lounge: idle members stay at their desk with coffee or doze. Messages are flying papers and speech bubbles (task blue, resend orange, review purple, report green, failure red).
 
-**On the wall:**
-
-- Task board: waiting, in progress, review (reported but not closed), done (closed in the last 24 hours). Each column shows the latest 2; approval, fail and blocked are red cards.
-- Project check badge: green if the last project check passed, red if it failed or timed out, yellow if there is a newer commit or it was interrupted, grey if there is no record. It does not notice uncommitted edits.
-- Git: branch, distance from the remote (↑ ahead, ↓ behind), number and list of changed files.
+The Git room shows the branch, the distance from the remote (↑ ahead, ↓ behind) and the changed files. In the server room, the rack of a running server has a green border. Items on the dev room wall are decoration. Tasks are in the right panel; for the last project check, run `.hc/task.sh status`.
 
 "Toto" in the server room is a decoration and shows no real state (click to rename it).
 
 ## Adding or removing roles
 
-Under team setup in Settings, add a role with `+ Developer` or `+ QA`, rename with ✎ and remove with ✕ (`.hc/team.json`). An added role gets a desk in the Dev · QA area. The PM starts the new bot with `.hc/up.sh`; Apply closes the bot of a removed role when it is idle.
+Under team setup in Settings, add a role with `+ Developer` or `+ QA`, rename with ✎ and remove with ✕ (`.hc/team.json`). An added role gets a desk in the dev room, which grows past six people. The PM starts the new bot with `.hc/up.sh`; Apply closes the bot of a removed role when it is idle.
 
-Colors, seats and default names for all projects are in `mods/agent-hq/roles.json`. A child terminal named `<prefix>-qa`, for example, takes the QA seat through the role `{"suffix":"-qa"}`. A role with `seat:true` shows an empty seat when it has no terminal. There is no limit on roles; members without a matching role sit in the lounge as `fallback` (guest).
+Colors, seats and default names for all projects are in `mods/agent-hq/roles.json`. A child terminal named `<prefix>-qa`, for example, takes the QA seat through the role `{"suffix":"-qa"}`. A role with `seat:true` shows an empty seat when it has no terminal. There is no limit on roles; members without a matching role take a free desk in the dev room as `fallback` (guest).
 
 ## Install
 
