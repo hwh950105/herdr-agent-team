@@ -11,6 +11,7 @@ import { ROLES } from './team.mjs';
 
 const HANGUL = /[가-힣]/;
 const at = (path) => new URL(path, import.meta.url);
+const source = (f) => readFileSync(at(f), 'utf8').replaceAll('\r\n', '\n');   // JS는 실행할 때 템플릿 글의 CRLF를 LF로 읽는다(Windows checkout)
 // init.mjs·apply.mjs 는 템플릿 저장소에만 있다.
 const SOURCES = ['./hc.mjs', './team.mjs', './harness.mjs', './scope.mjs', './task.mjs', './prompts.mjs', './doctor.mjs', './up.mjs', '../init.mjs', '../herdr-hq/mods/agent-hq/apply.mjs'].filter((f) => existsSync(at(f)));
 
@@ -38,7 +39,7 @@ function keysOf(src) {
 }
 
 test('명령 출력은 모두 영어 번역이 있고, 넣을 값의 자리가 같다', () => {
-  const keys = SOURCES.flatMap((f) => keysOf(readFileSync(at(f), 'utf8')));
+  const keys = SOURCES.flatMap((f) => keysOf(source(f)));
   assert.ok(keys.length > 300, String(keys.length));
   const labels = Object.values(ROLES).map((r) => r.label).filter((l) => HANGUL.test(l));
   assert.deepEqual([...keys, ...labels].filter((k) => !Object.hasOwn(EN, k)), []);
@@ -48,7 +49,7 @@ test('명령 출력은 모두 영어 번역이 있고, 넣을 값의 자리가 �
 
 test('화면에 내는 한국어는 모두 tr 로 감싼다', () => {
   for (const f of SOURCES) {
-    const bare = readFileSync(at(f), 'utf8').split('\n').filter((l) => /(?:console\.(?:log|error)|\bdie|\bwarn|\bout|\berr|\bstop|new Refuse)\((?:'[^']*[가-힣]|`[^`]*[가-힣])/.test(l));
+    const bare = source(f).split('\n').filter((l) => /(?:console\.(?:log|error)|\bdie|\bwarn|\bout|\berr|\bstop|new Refuse)\((?:'[^']*[가-힣]|`[^`]*[가-힣])/.test(l));
     assert.deepEqual(bare, [], f);
   }
 });
