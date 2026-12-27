@@ -14,10 +14,10 @@ const levelColor = (left, normal) => (left <= 5 ? "#EF4444" : left <= 20 ? "#F59
 export const aiIcon = (ai, size, color) => (AI[ai].picture // 여러 색 그림은 svg()로 칠하면 네모가 된다
   ? image(AI[ai].icon).w(size).h(size).flex_none()
   : svg(AI[ai].icon).size(size).flex_none().text_color(color));
-/** 가장 적게 남은 한도(%). 모르면 null. */
-export const tightest = (limits, ai) => {
+/** 가장 많이 쓴 한도의 쓴 비율(%). 모르면 null. */
+export const mostUsed = (limits, ai) => {
   const rows = limits?.data?.[ai]?.rows ?? [];
-  return rows.length ? Math.min(...rows.map((r) => r.left)) : null;
+  return rows.length ? 100 - Math.min(...rows.map((r) => r.left)) : null;
 };
 
 /** 왼쪽 하단: AI마다 한 줄, 쓴 비율. */
@@ -56,14 +56,14 @@ export function limitCard(limits, ai, { theme, now }) {
     .when(r.group != null && r.group !== rows[i - 1]?.group, (el) => el.child(div().text_size(10).text_color(muted).child(tr`${r.group} 모델`)))
     .child(h_flex().w_full().justify_between().items_center().text_size(11)
       .child(div().text_color(muted).child(tr(r.label)))
-      .child(div().font_semibold().text_color(levelColor(r.left, fg)).child(tr`${r.left}% 남음`)))
+      .child(div().font_semibold().text_color(levelColor(r.left, fg)).child(tr`${100 - r.left}% 사용`)))
     .child(div().relative().w_full().h(6).rounded(3).bg(tc(theme, "raised", "#1D2338")).overflow_hidden()
-      .child(div().absolute().left(0).top(0).h(6).w(`${r.left}%`).rounded(3).bg(levelColor(r.left, tc(theme, "accent", "#60A5FA")))))
+      .child(div().absolute().left(0).top(0).h(6).w(`${100 - r.left}%`).rounded(3).bg(levelColor(r.left, tc(theme, "accent", "#60A5FA")))))
     .child(div().text_size(10).text_color(muted).child(
       r.resets_ms == null ? tr`아직 쓰지 않음` : r.resets_ms > now ? tr`${formatDuration(r.resets_ms - now)} 뒤 초기화` : tr`초기화됨 · 새로 읽으세요`)));
   return v_flex().flex_1().min_w(190).p(12).gap(10).rounded(8).bg(tc(theme, "surface", "#15192A")).border(1).border_color(tc(theme, "border", "#28304A"))
     .child(h_flex().gap(7).items_center().child(aiIcon(ai, 15, fg)).child(div().text_size(13).font_semibold().text_color(fg).child(AI[ai].label)))
     .children(body)
-    .children(unused.map((g) => div().text_size(10).text_color(muted).child(tr`${g} 모델 · 쓰지 않음(100% 남음)`)))
+    .children(unused.map((g) => div().text_size(10).text_color(muted).child(tr`${g} 모델 · 쓰지 않음(0% 사용)`)))
     .when(!rows.length, (el) => el.child(div().text_size(11).text_color(muted).child(info?.error ?? limits?.error ?? tr`읽는 중입니다.`)));
 }

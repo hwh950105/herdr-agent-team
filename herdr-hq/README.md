@@ -23,7 +23,7 @@ A custom layout for Herdr Desktop. It seats the team (PM, full-stack 1 and 2, QA
 
 Pick the language at the top. The **screen** language (한국어, English) is saved on this computer only. The **agent reply** language is saved in the project's `.hc/team.json` (`lang`) and also sets the language of script output such as Apply results. It cannot be changed in projects that use an old template. A few error messages from reading project data are still in Korean.
 
-Below that are the remaining usage and reset times per AI. In the table, pick the AI, model and effort for each role and turn roles on or off. "How the team works" at the bottom sets the work mode, tasks at once, check level and independent review. Each choice is saved to `.hc/team.json` at once.
+Below that are the share used and reset times per AI. In the table, pick the AI, model and effort for each role and turn roles on or off. "How the team works" at the bottom sets the work mode, tasks at once, check level and independent review. Each choice is saved to `.hc/team.json` at once.
 
 - Models come from `agy models` and the list Codex CLI saves (`~/.codex/models_cache.json`), or you can type one. Claude Code has no list command, so only aliases (`opus`, `sonnet` and so on) are shown. Changing the AI resets model and effort to the default.
 - Usage is read every 5 minutes with each CLI's own command (`claude -p "/usage"`, `account/rateLimits/read` of `codex app-server`, `agy usage --json`). No model is called, so no tokens are used. If a CLI is missing or signed out, only that AI shows the reason. Claude prints text for people, so a CLI update may make it unreadable.

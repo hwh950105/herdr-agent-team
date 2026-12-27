@@ -2,7 +2,7 @@
 import { div, svg } from "gpui-kit";
 import { Button, Input, Popover, h_flex, v_flex } from "gpui-base";
 import { restartReason } from "./model.js";
-import { aiIcon, limitCard, tightest } from "./limits-view.js";
+import { aiIcon, limitCard, mostUsed } from "./limits-view.js";
 import { formatDuration, modelText, sectionCard, tc, withAlpha } from "./ui-common.js";
 import { LANGS, tr } from "./i18n.js";
 
@@ -133,8 +133,8 @@ export function settingsView(model, { theme, lang, catalog, limits, edit, onLang
           .when(canRoles, (el) => el.child(small(`role-rename-${role}`, "✎", tr`${def.label} 이름 바꾸기`, (cx) => onEditModel(`${role}.label`, def.label, cx))))
           .when(extra, (el) => el.child(small(`role-remove-${role}`, "✕", tr`${def.label} 역할 빼기`, (cx) => onSet(`roles.${role}`, "remove", cx))))))
         .child(cell(1, dropdown(`roles.${role}.ai`, `${def.label} AI`, def.ais.map((id) => {
-          const left = tightest(limits, id);
-          return { value: id, text: catalog.ais[id].label, ai: id, hint: left == null ? null : tr`최소 ${left}% 남음`, hintColor: left != null && left <= 20 ? "#F59E0B" : null };
+          const used = mostUsed(limits, id);
+          return { value: id, text: catalog.ais[id].label, ai: id, hint: used == null ? null : tr`최대 ${used}% 사용`, hintColor: used != null && used >= 80 ? "#F59E0B" : null };
         }), set.ai, (v, cx) => onSet(`roles.${role}.ai`, v, cx))))
         .child(cell(2, dropdown(`roles.${role}.model`, tr`${def.label} 모델`, models, set.model, (v, cx) => (v === "…" ? onEditModel(`${role}.model`, set.model, cx) : onSet(`roles.${role}.model`, v ?? "default", cx)))))
         .child(cell(3, dropdown(`roles.${role}.effort`, tr`${def.label} 생각 깊이`, [{ value: null, text: tr`기본값` }, ...efforts.map((e) => ({ value: e, text: e }))], set.effort, (v, cx) => onSet(`roles.${role}.effort`, v ?? "default", cx))))
@@ -174,7 +174,7 @@ export function settingsView(model, { theme, lang, catalog, limits, edit, onLang
     .child(div().text_size(14).font_semibold().text_color(fg).child(text)).when(Boolean(right), (el) => el.child(right));
 
   return page([
-    heading(tr`남은 한도`, h_flex().gap(8).items_center()
+    heading(tr`사용 한도`, h_flex().gap(8).items_center()
       .child(note(limits?.loading ? tr`읽는 중…` : limits?.at ? tr`${formatDuration(model.now - limits.at)} 전 확인` : ""))
       .child(button("limits-refresh", tr`새로 읽기`, { disabled: Boolean(limits?.loading), onClick: onRefreshLimits }))),
     h_flex().w_full().gap(10).items_stretch().flex_wrap().children(Object.keys(catalog.ais).map((ai) => limitCard(limits, ai, { theme, now: model.now }))),
