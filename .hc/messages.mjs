@@ -399,6 +399,7 @@ export const EN = {
   '다른 작업 범위({0})': 'range of another task ({0})',
   '판정 불가: 담당 파일을 해석할 수 없어 범위 검사를 할 수 없습니다(직접 diff로 확인).': 'Cannot judge: Files could not be read, so the range check is not possible (look at the diff yourself).',
   '범위 밖 변경 {0}건: 통합을 멈추고 누가 바꿨는지 확인하세요(공유 폴더라 변경자는 도구로 알 수 없음).': '{0} changes out of range: stop integrating and find out who made them (in a shared folder the tool cannot tell).',
+  '주의: 검사 설정이 들어 있을 수 있는 파일이 바뀌었습니다: {0}. 코드를 고치는 대신 검사를 느슨하게 하지 않았는지 diff로 확인하세요.': 'Note: files that may hold check settings changed: {0}. Look at the diff to make sure the checks were not loosened instead of fixing the code.',
   '범위 밖 변경 없음.': 'No changes out of range.',
   '예약 기록이 없습니다: {0}': 'No reservation for {0}',
   '검사 결과: {0} {1}': 'Check result: {0} {1}',

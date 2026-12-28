@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parseScope, overlaps, scan } from './scope.mjs';
+import { isCheckConfig, parseScope, overlaps, scan } from './scope.mjs';
 
 delete process.env.HC_TERMINAL_ID;   // 팀원 터미널에서 돌려도 '팀원은 거부' 검사에 걸리지 않게 한다
 
@@ -64,6 +64,27 @@ test('절대 경로는 프로젝트 안이면 상대 경로로 바꾼다', () =>
   assert.equal(r.status, 'applied');
   assert.deepEqual(r.entries.map((e) => e.p), ['src/x.js', 'public']);
   assert.equal(r.entries[1].dir, true);
+});
+
+test('검사 설정이 바뀌면 check와 verify가 알리되 막지 않는다', () => {
+  for (const file of ['.eslintrc.json', 'eslint.config.base.mjs', 'apps/web/.eslintignore', '.prettierrc', 'biome.json', 'ruff.toml', '.flake8', '.golangci.yml', '.coveragerc', '.markdownlint-cli2.jsonc', '.stylelintrc', 'prettier.config.js', '.shellcheckrc', 'vitest.config.ts', 'jest.config.js', 'tsconfig.build.json', 'package.json', 'apps/api/package.json', 'pyproject.toml', 'Makefile', '.github/workflows/test.yml', '.hc/harness.json']) assert.ok(isCheckConfig(file), file);
+  for (const file of ['src/a.js', 'src/eslint/rule.js', 'src/config.js', 'src/coverage-map.js', 'package-lock.json', 'docs/jest.md', 'src/package.json.js', 'test/a.test.js', 'src/ruffle.js', 'src/coverage.js', 'coverage.json', 'src/eslint.js', 'src/prettier.ts', 'src/ruff.py', 'src/jest.js', 'docs/eslint.md']) assert.ok(!isCheckConfig(file), file);
+  const p = project();
+  try {
+    p.write('.eslintrc.json', '{}');
+    assert.equal(p.start('t1', 'src/, .eslintrc.json').code, 0); p.sent('t1');
+    p.write('src/a.js');
+    assert.doesNotMatch(p.run('check', 't1').out, /검사 설정/);
+    p.write('.eslintrc.json', '{"rules":{}}');
+    const check = p.run('check', 't1');
+    assert.equal(check.code, 0); assert.match(check.out, /주의: 검사 설정.*\.eslintrc\.json\(변경\)/);
+    assert.equal(p.start('t2', 'test/').code, 0); p.sent('t2');
+    p.write('.eslintrc.json', '{"rules":{"a":0}}');
+    assert.doesNotMatch(p.run('check', 't2').out, /주의: 검사 설정/, '다른 작업의 변경은 그 작업에서 알린다');
+    p.report('t1', 'done');
+    const verify = p.run('verify', 't1', '확인함');
+    assert.equal(verify.code, 0, verify.err); assert.match(verify.out, /주의: 검사 설정/);
+  } finally { p.cleanup(); }
 });
 
 test('겹침 판정: 접두사 문자열이 아니라 경로 단위, 대소문자 무시', () => {

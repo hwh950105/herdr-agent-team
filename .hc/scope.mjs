@@ -402,6 +402,15 @@ export function classify(id) {
   return { rec, rows, now };
 }
 
+// 고치면 검사가 느슨해질 수 있는 파일. 정상적인 변경도 많아 막지 않고 알리기만 한다. shortcut: 이름으로만 고르므로 다른 이름의 설정과 코드 속 예외 주석(eslint-disable 등)은 모른다.
+const CHECK_CONFIG = new RegExp(`(^|/)(${[
+  '\\.?(eslint|prettier|stylelint|markdownlint|oxlint|commitlint|jshint|nyc|c8|pylint)(rc|ignore|-cli2|\\.config)(\\.[\\w-]+)*',
+  '\\.(flake8|coveragerc|ruff|biome|golangci|rubocop|markdownlint|markdownlint-cli2|oxlintrc|shellcheckrc)(\\.[\\w-]+)*', '(biome|ruff|golangci)\\.(jsonc?|toml|ya?ml)',
+  '(vite|vitest|jest|playwright|cypress|karma|ava|webdriver|wdio)\\.(config|workspace)(\\.[\\w-]+)+', '\\.mocharc(\\.\\w+)?', '(ts|js)config(\\.[\\w-]+)*\\.json',
+  'package\\.json', 'pyproject\\.toml', 'setup\\.cfg', 'tox\\.ini', 'pytest\\.ini', '\\.?mypy\\.ini', 'phpunit\\.xml(\\.dist)?', 'phpstan\\.neon(\\.dist)?', 'makefile', '\\.pre-commit-config\\.ya?ml',
+].join('|')})$|^\\.github/workflows/|^\\.husky/|^\\.hc/harness\\.json$`, 'i');
+export const isCheckConfig = (file) => CHECK_CONFIG.test(file);
+
 function cmdCheck(id, { quiet, classified } = {}) {
   const { rec, rows } = classified || classify(id);
   const lines = [tr`검사: ${id} (${rec.target}) 범위=${rec.scope.status === 'applied' ? rec.scope.entries.map((e) => e.p + (e.dir ? '/' : '')).join(', ') || tr`(없음)` : tr`미적용`}`];
@@ -418,6 +427,8 @@ function cmdCheck(id, { quiet, classified } = {}) {
     const tag = r.where === 'own' ? tr`범위 안` : r.where === 'unowned' ? tr`범위 밖 ✗` : tr`다른 작업 범위(${r.where.slice(6)})`;
     lines.push(`  ${r.kind} ${r.file}  — ${tag}`);
   }
+  const loosened = rows.filter((r) => !r.where.startsWith('other:') && isCheckConfig(r.file));
+  if (loosened.length) lines.push(tr`주의: 검사 설정이 들어 있을 수 있는 파일이 바뀌었습니다: ${loosened.map((r) => `${r.file}(${r.kind})`).join(', ')}. 코드를 고치는 대신 검사를 느슨하게 하지 않았는지 diff로 확인하세요.`);
   const unowned = rows.filter((r) => r.where === 'unowned').length;
   let code = 0;
   if (rec.scope.status !== 'applied') { lines.push(tr`판정 불가: 담당 파일을 해석할 수 없어 범위 검사를 할 수 없습니다(직접 diff로 확인).`); code = 8; }

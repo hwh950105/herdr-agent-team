@@ -6,6 +6,8 @@
 
 - **보안(Windows, Antigravity):** 기본 허용 규칙이 따옴표로 묶은 보고 한 줄만 통과시킵니다. 전에는 `hc send` 뒤에 이어 붙인 명령도 묻지 않고 샌드박스 밖에서 실행될 수 있었습니다. `%APPDATA%\hc-agents\agy-settings.win.json`을 따로 만들었다면 그 안의 `command(regex:hc send .*)`를 직접 바꾸세요. Windows의 Antigravity에서는 아직 시험하지 않았습니다.
 - **보안:** `.hc/`의 스크립트나 `harness.json`이 커밋된 내용과 다르면 `task`가 실행을 거부합니다. 직접 고친 것을 커밋 전에 시험할 때는 `task --changed-ok <명령>`을 씁니다.
+- 검사 설정이 들어 있을 수 있는 파일(린터·시험·타입 설정, `package.json`, CI)이 바뀌면 `check`와 `verify`가 알려 줍니다. 검사를 몰래 느슨하게 하는 것을 놓치지 않기 위해서입니다.
+- PM이 `.hc/reports/handoff.md`에 인수인계를 남깁니다. 된 것과 증거, 안 된 방법과 이유, 결정, 다음 할 일을 적습니다.
 - 관제실 설정의 사용 한도를 왼쪽 아래와 같이 쓴 비율로 표시합니다.
 
 ## v0.1.0 (2026-12-26)

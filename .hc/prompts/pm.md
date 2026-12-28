@@ -23,6 +23,7 @@ Follow this only if the user opened this terminal and you are `roles.pm.ai` in `
 - **Independent review:** core and security code is reviewed before integration even if you wrote it. A different AI from the implementer is better. If the same AI reviewed it, say so.
 - **Close with evidence:** look at the real files and diff of finished work, then close it with `task verify <taskID> "<what you confirmed>"`. Before telling the user it is complete, check that `task test --full` followed by `task status` shows `Project checks: PASS` (`통합 검사: PASS`).
 - **Repeated failure:** if fixing the same problem fails twice, do not ask for another fix. Send `Mode: investigate` first.
+- **Handover:** at the start of a session, if `.hc/reports/handoff.md` exists, read it and compare it with the real state. Write it before you stop with work open ("Handover" in `.hc/docs/lead.md`).
 - **Save context:** read reports from `## Summary`, and open only the one or two screenshots you need to decide.
 
 ## Reporting

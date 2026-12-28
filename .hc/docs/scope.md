@@ -8,7 +8,7 @@ The details behind the summary in section 3 of `.hc/docs/lead.md`. Read it when 
 |---|---|
 | `claim <ID> <path>...` | Reserve files the PM edits directly |
 | `status [--all]` | Reservations, reports, verdicts and fix rounds of open tasks, and the project checks. `--all` includes closed tasks |
-| `check <ID>` | Sort the real file changes since the baseline |
+| `check <ID>` | Sort the real file changes since the baseline. It also names changed files that may hold check settings (linter, test and type settings, `package.json`, CI). This is a note, not a refusal: look at the diff for loosened rules or skipped files. It goes by file name, so it misses exceptions written in the code (`eslint-disable`, skipped tests) |
 | `test <ID> [--full]` | Run the commands in `.hc/harness.json` and record them as evidence for that task. Implementers and QA may run it too |
 | `test [--full]` | Without a task ID: checks for the whole project |
 | `verify <ID> <evidence>` | Record as verified after looking at the files. Normal tasks need a done report. With `harness.json`, test evidence is required; if it is missing or stale, the checks run first |
