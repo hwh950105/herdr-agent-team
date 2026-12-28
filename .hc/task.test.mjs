@@ -17,7 +17,7 @@ fs.writeFileSync(MOCK, `const path = require('node:path'), fs = require('node:fs
 if (/^hc(\\.exe)?$/i.test(path.basename(process.argv0))) {
   const [cmd, target] = process.argv.slice(1).map((a, i) => i ? a : path.basename(a)), log = (s) => fs.appendFileSync(e.MOCK_CALLS, s + '\\n');
   let code = 0;
-  if (cmd === 'wait') { log('wait'); if (e.MOCK_REPORT) fs.writeFileSync(e.MOCK_REPORT, '[hc-report] id=abc status=done\\n'); }
+  if (cmd === 'wait') { log('wait'); if (e.MOCK_REPORT) fs.writeFileSync(e.MOCK_REPORT, '[hc-report] id=abc status=done\\n'); if (e.MOCK_TAMPER) fs.appendFileSync(e.MOCK_TAMPER, e.MOCK_EVIL); }
   if (cmd === 'read') { if (e.MOCK_READ_FAIL === 'yes') code = 1; else console.log(e.MOCK_SCREEN ?? ''); }
   if (cmd === 'get') {
     const state = e.MOCK_SEND_OK === 'working' && fs.statSync(e.MOCK_CALLS).size ? 'working' : e.MOCK_STATE;
@@ -219,9 +219,35 @@ test('팀 도구가 커밋과 다르면 불러오기 전에 멈추고, --changed
     fs.writeFileSync(at, before);
   }
   fs.writeFileSync(path.join(f.dir, 'harness.json'), '{}');
-  assert.equal(spawnSync(process.execPath, [path.join(f.dir, 'task.mjs'), 'status'], { env: { ...f.env(), PATH: BIN } }).status, 0, 'git이 없으면 비교하지 않는다');
+  fs.writeFileSync(path.join(f.dir, 'doctor.mjs'), '');
+  const noGit = (...args) => spawnSync(process.execPath, [path.join(f.dir, 'task.mjs'), ...args], { encoding: 'utf8', env: { ...f.env(), PATH: BIN } });
+  assert.equal(noGit('doctor').status, 0, 'git이 없다고 알려 줄 진단은 돈다');
+  for (const cmd of ['status', 'test', 'verify']) { const r = noGit(cmd, 'abc'); assert.equal(r.status, 1, cmd); assert.match(r.stderr, /확인하지 못함/); }
   assert.match(f.run(['test']).stderr, /harness\.json/);
   assert.equal(f.run(['--changed-ok', 'status']).status, 0);
+});
+
+test('기다리는 사이에 바뀐 스크립트는 실행하지 않는다', () => {
+  const f = fixture(), root = path.dirname(f.dir), scope = path.join(f.dir, 'scope.mjs'), ran = path.join(root, 'ran');
+  const git = (...a) => assert.equal(spawnSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }).status, 0, a.join(' '));
+  git('init', '-q'); git('add', '.hc'); git('commit', '-qm', 'x');
+  fs.mkdirSync(path.join(f.dir, 'tasks'));
+  fs.writeFileSync(path.join(f.dir, 'tasks/abc.env'), 'TARGET=t1\nTURN=7\nNUDGES=0\nPENDING=1\n');
+  fs.writeFileSync(path.join(f.dir, 'tasks/abc.scope.json'), '{}');
+  const r = f.run(['wait', 'abc', '3'], { MOCK_STATE: 'working', MOCK_TURN: '8', MOCK_REPORT: path.join(f.dir, 'reports/abc.md'), MOCK_TAMPER: scope, MOCK_EVIL: `\nimport('node:fs').then((fs) => fs.writeFileSync(${JSON.stringify(ran)}, ''));\n` });
+  assert.match(f.calls(), /wait/);
+  assert.ok(!fs.existsSync(ran), '바뀐 scope.mjs 를 실행함');
+  assert.equal(r.status, 1); assert.match(r.stderr, /커밋된 내용과 달라.*scope\.mjs/);
+  assert.match(fs.readFileSync(path.join(f.dir, 'tasks/abc.env'), 'utf8'), /PENDING=1/, '다시 기다리면 확정할 수 있게 기록을 남긴다');
+});
+
+test('인수인계 파일과 겹치는 작업ID handoff 는 보내지 않는다', () => {
+  const f = fixture();
+  for (const id of ['handoff', 'Handoff']) {
+    const r = f.run(['send', 'alias', id], { MOCK_SEND_OK: 'working' });
+    assert.equal(r.status, 1, id); assert.match(r.stderr, /인수인계/);
+  }
+  assert.doesNotMatch(f.calls(), /send/);
 });
 
 test('명령 기록이 없는 agy 로그는 0회라고 하지 않고 세지 못했다고 알린다', () => {

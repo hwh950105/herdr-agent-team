@@ -72,5 +72,5 @@ export function changedGuarded({ files = GUARDED, quiet = false } = {}) {
 }
 
 /** task 가 샌드박스 밖에서 실행하는 것: .hc 의 스크립트와 검사 명령. 설정·프롬프트·문서는 실행하지 않으므로 up 에서만 본다. */
-// git이 설치돼 있지 않으면 비교할 것이 없으므로 통과시킨다(무엇이 없는지 알려 주는 doctor도 돌아야 한다). up 은 이때도 거부한다.
-export const changedTools = () => (git('--version').error?.code === 'ENOENT' ? [] : changedGuarded({ files: GUARDED.filter((f) => /^\.hc\/([\w-]+\.(mjs|sh|ps1)|harness\.json)$|^node\./.test(f)), quiet: true }));
+export const changedTools = () => changedGuarded({ files: GUARDED.filter((f) => /^\.hc\/([\w-]+\.(mjs|sh|ps1)|harness\.json)$|^node\./.test(f)), quiet: true });
+export const gitMissing = () => git('--version').error?.code === 'ENOENT';

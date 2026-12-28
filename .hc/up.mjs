@@ -151,6 +151,7 @@ function launchProblem(data, slot) {
     if (!samePath(valueOf('--settings'), agySettings())) return tr`지금 쓰는 허용 목록(--settings)과 다른 파일로 떠 있음`;
   } else {
     if (!samePath(valueOf('--settings'), claudeSettings(slot)) || !args.includes('--append-system-prompt')) return tr`이 역할의 권한 파일(--settings)·역할 안내(--append-system-prompt)로 떠 있지 않음`;
+    if (!valueOf('--append-system-prompt')?.includes(`.hc/prompts/${slot.prompt}.md`)) return tr`역할 지침이 .hc/team.json 과 다름: 설정 ${slot.prompt}.md`;
     if (valueOf('--setting-sources') !== 'user,project') return tr`개인 설정(settings.local.json)을 읽는 옛 방식으로 떠 있음`;
     if (args.includes('--dangerously-skip-permissions') || args.includes('--permission-mode')) return tr`권한 우회·모드 변경 인자로 떠 있음`;
   }

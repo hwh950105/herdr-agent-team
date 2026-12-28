@@ -13,7 +13,7 @@
 - Do not send tasks or use `send`, `claim`, `verify` or `release` of `task`. You may use `task test <taskID>`; first check with `git diff HEAD -- .hc` that the check commands were not changed.
 
 ## Quality bar
-- Give each finding a severity (major or minor), `file:line` and steps to reproduce. List guesses without evidence separately as "not confirmed".
+- Give each finding a severity (major or minor), `file:line` and steps to reproduce. List guesses without evidence separately as "not confirmed". No findings is a normal result; do not invent any.
 - Never assume a check you could not run would pass.
 - Read files with the read and search tools, and run shell commands one at a time where possible. If any part of a chained command is forbidden, the whole command is refused. Long logs may be redirected with `>` straight into `.hc/qa/<taskID>/`.
 - If the task has a `[Baseline commit]` (`[기준 커밋]`), use that hash instead of `HEAD`.

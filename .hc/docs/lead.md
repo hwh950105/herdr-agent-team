@@ -47,7 +47,7 @@ AI, model and effort apply when a terminal is started. If an open terminal diffe
 
 ### Handover to the next PM
 
-Keep one file, `.hc/reports/handoff.md` (ignored by git), so that a new session or another AI can take over. Rewrite it, do not append, when the user asks, before you stop with work open, and before the PM's AI changes. Write it in the team's language, about 60 lines or less, without secrets:
+Keep one file, `.hc/reports/handoff.md` (ignored by git; `handoff` cannot be a task ID), so that a new session or another AI can take over. Rewrite it, do not append, when the user asks, before you stop with work open, and before the PM's AI changes. Write it in the team's language, about 60 lines or less, without secrets:
 
 ```text
 # Handover <date and time>, branch <name>, HEAD <hash>

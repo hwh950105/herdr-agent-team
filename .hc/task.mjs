@@ -13,18 +13,22 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { changedTools, say } from './guard.mjs';
+import { changedTools, gitMissing, say } from './guard.mjs';
 
 // 샌드박스 안의 팀원이 고친 스크립트나 검사 명령을 PM이 샌드박스 밖에서 실행하지 않게, 다른 .hc 스크립트를 불러오기 전에 본다.
 const argv = process.argv.slice(2);
-if (argv[0] === '--changed-ok') argv.shift();
-else {
+const changedOk = argv[0] === '--changed-ok';
+if (changedOk) argv.shift();
+function refuseChanged() {
+  // git이 없으면 비교할 수 없어 거부하되, 무엇이 없는지 알려 주는 doctor 만 돌게 한다.
+  if (changedOk || (argv[0] === 'doctor' && gitMissing())) return;
   const changed = changedTools();
   if (changed.length) {
     console.error(say(`경고: 팀 도구가 커밋된 내용과 달라 실행하지 않았습니다: ${changed.join(', ')}. 누가 왜 바꿨는지 git diff 로 확인하고, 맞으면 커밋한 뒤 다시 실행하세요. 직접 고친 것을 커밋 전에 시험할 때만 명령 앞에 --changed-ok 를 붙이세요.`, `Warning: not run, because team tools differ from the committed version: ${changed.join(', ')}. Check with git diff who changed them and why. If the change is right, commit it and run this again. Put --changed-ok before the command only to try your own change before committing it.`));
     process.exit(1);
   }
 }
+refuseChanged();
 const { memberRole, recordsDir, roleOf, rolesOf } = await import('./team.mjs');
 const { DETAILS, needsBrowser, tr } = await import('./messages.mjs');
 const { ROOT, WIN, Stop, die, findDialog, hc, requireHerdr, run, sleep, statusOf, terminal } = await import('./hc.mjs');
@@ -41,6 +45,7 @@ const hasReport = (id) => { try { return statSync(reportFile(id)).size > 0; } ca
 
 /** .hc 의 스크립트 실행. capture 면 표준출력을 돌려주고, 아니면 화면에 그대로 낸다. */
 function node(script, args, capture = false) {
+  refuseChanged();   // wait 는 오래 기다리므로 그사이 바뀐 스크립트를 실행하지 않게 부를 때마다 본다
   const r = spawnSync(process.execPath, [join(ROOT, '.hc', script), ...args], { stdio: ['ignore', capture ? 'pipe' : 'inherit', 'inherit'], encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
   if (r.error) die(tr`${script} 를 실행하지 못했습니다: ${r.error.message}`);
   return { code: r.status ?? 1, out: (r.stdout ?? '').trimEnd() };
@@ -149,6 +154,7 @@ async function send(args) {
   if (args.length < 2 || args.length > 3) die(tr`사용법: ${CMD} send <대상> <작업ID> [지시문파일] [--fix-of <이전작업ID>]  (파일이 없으면 표준입력)`);
   const [name, id, file] = args;
   checkId(id);
+  if (id.toLowerCase() === 'handoff') die(tr`작업ID ${id} 는 PM의 인수인계 파일(.hc/reports/handoff.md)과 겹쳐 쓸 수 없습니다`);
   if (existsSync(taskFile(id, 'env')) || existsSync(reportFile(id))) die(tr`이미 쓴 작업ID입니다: ${id} (새 작업ID를 쓰세요)`);
   let body;
   try { body = readFileSync(file ?? 0, 'utf8').replace(/^\uFEFF/, '').trimEnd(); } catch (e) { die(tr`지시문을 읽지 못했습니다: ${e.message}`); }

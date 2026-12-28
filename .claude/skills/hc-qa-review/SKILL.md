@@ -31,10 +31,28 @@ Write the report in the team's language (`lang` in `.hc/team.json`). For Korean,
 |---|---|
 | Correctness | Does it do what the request and contract say, edge cases, missing error handling |
 | Regression | Do the callers of changed functions (`grep`) and existing tests still hold |
-| Security | Input validation, path traversal, shell injection, exposed secrets, wider permissions |
+| Security | Input validation, path traversal, shell injection, exposed secrets, wider permissions. More below |
 | Data | Backup before delete or overwrite, recovery after failure, encoding (UTF-8, BOM, CRLF) |
 | Operation | Polling interval, timers, leaks, long runs, restart and reconnect |
 | Scope | Changes outside the task's files, unnecessary code |
+
+**Security, when the change touches login, user data, an API, payments, uploads or outside requests:**
+
+- Access: does every route and every record check who is asking, so that changing an ID does not show or change someone else's data?
+- Outside requests: can a user make the server open an address of their choice (internal addresses, redirects)?
+- Webhooks and payments: is the signature checked, and is the amount decided on the server? Can the same event or two requests at once count twice?
+- Injection: is user input kept apart from SQL, HTML and shell commands?
+- Failure: when a check errors or times out, is the request refused rather than let through? Do error messages and logs leak internals or personal data?
+- Secrets: report only `file:line` and the kind. Never copy the value, not even part of it, into a report, evidence or a message.
+
+**Before you write a finding,** answer these. If one is "no", look further, and if it stays "no", put it under "Not confirmed" or drop it:
+
+1. Can you name the exact `file:line`?
+2. Can you name the input or state that triggers it, and the wrong result?
+3. Did you read the callers and nearby code, and is it not already handled there?
+4. Is the severity right? Major means a wrong result, lost data, a security hole or an unmet criterion that you can show.
+
+Leave out matters of taste, and report the same problem in several places once. **No findings is a normal result:** do not invent one to look thorough. Never drop a real problem to keep the list short; if you suspect a serious one but cannot prove it, write it under "Not confirmed" with how to check it.
 
 ## 4. Verdict
 

@@ -281,6 +281,12 @@ test('추가한 역할도 띄우고, 설정에서 빼면 적용할 때 그 터�
   assert.match(after('dev3', '--append-system-prompt'), /프론트\(dev3\)이다[\s\S]*prompts\/dev\.md/);
   assert.match(after('qa2', '--settings'), /claude-qa-settings\.json$/, 'QA 프롬프트를 쓰는 역할은 QA 권한으로 띄운다');
   assert.equal(f.up().status, 0); assert.equal(f.terminals().length, 5);
+  fs.writeFileSync(path.join(f.root, '.hc/prompts/security.md'), 'security');
+  f.team({ dev3: { prompt: 'security', ai: 'claude', label: '프론트' }, qa2: { prompt: 'qa', ai: 'claude' } });
+  const swapped = f.up('--apply');
+  assert.equal(swapped.status, 0, swapped.stderr); assert.match(swapped.stdout, /프론트: Claude.*새로 띄웠습니다/);
+  assert.match(after('dev3', '--append-system-prompt'), /prompts\/security\.md/, '지침 파일을 바꾸면 다시 띄운다');
+  assert.equal(f.terminals().length, 5);
   f.team({ qa2: { prompt: 'qa', ai: 'claude' } });
   const apply = f.up('--apply');
   assert.equal(apply.status, 0, apply.stderr); assert.match(apply.stdout, /dev3: 사용을 꺼서 닫았습니다/);

@@ -5,9 +5,12 @@
 ## Unreleased
 
 - **Security (Windows, Antigravity):** the default allow rule now accepts only a single quoted report. Before, a command joined to `hc send` could also run outside the sandbox without asking. If you have your own `%APPDATA%\hc-agents\agy-settings.win.json`, replace `command(regex:hc send .*)` there yourself. Not yet tried with Antigravity on Windows.
-- **Security:** `task` refuses to run when the scripts in `.hc/` or `harness.json` differ from the committed version. To try your own change before committing it, use `task --changed-ok <command>`.
+- **Security:** `task` refuses to run when the scripts in `.hc/` or `harness.json` differ from the committed version. To try your own change before committing it, use `task --changed-ok <command>`. It checks again after waiting, and without git only `doctor` runs.
 - `check` and `verify` point out changed files that may hold check settings (linter, tests, types, `package.json`, CI), so that checks are not loosened unnoticed.
-- The PM keeps a handover note in `.hc/reports/handoff.md`: what works with evidence, what did not work and why, decisions and next steps.
+- The PM keeps a handover note in `.hc/reports/handoff.md`: what works with evidence, what did not work and why, decisions and next steps. `handoff` can no longer be a task ID, because its report would overwrite the note.
+- Changing the prompt of a role now restarts its Claude terminal when you apply the settings.
+- QA must show the line, the trigger and the callers it read before reporting a problem, may report none, and has a longer security list.
+- When the same mistake comes up twice, the PM proposes a one-line rule for `project.md` and adds it only after you agree.
 - Settings in Agent HQ shows usage limits as the share used, like the bottom left.
 
 ## v0.1.0 (2026-12-26)
