@@ -74,7 +74,7 @@ function checkConfigs(root) {
   if (!existsSync(join(root, '.hc', 'harness.json'))) {
     warnings.push(tr`검사 명령 없음: .hc/harness.json 이 없어 verify 가 검사 증거를 확인하지 않습니다 (.hc/harness.example.json 참고)`);
   } else {
-    try { planOf(root, false); } catch (err) { errors.push(err.message); }
+    try { planOf(root, true); } catch (err) { errors.push(err.message); }
   }
 
   // 4) 루트 지침이 팀 규칙을 불러오는지: 빠지면 에이전트가 역할·안전 규칙을 모른 채 일한다

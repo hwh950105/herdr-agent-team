@@ -402,3 +402,14 @@ test('커밋이 실패하면 이유와 함께 직접 커밋하라고 알린다',
   assert.match(r.out, /커밋하지 못했습니다[\s\S]*HOOK-NO[\s\S]*모두 커밋한다/);
   assert.doesNotMatch(r.out, /PM-STARTED/);
 });
+
+// 사용자가 고칠 수 있는 파일이라 프로젝트에 배치되는 .hc 시험이 아니라 템플릿에서만 본다.
+test('Windows agy 허용 규칙은 보고 한 줄만 통과시키고, 이어 붙인 명령은 통과시키지 않는다', () => {
+  const [rule, ...more] = JSON.parse(readFileSync(new URL('./.hc/agy-settings.win.json', import.meta.url), 'utf8')).permissions.allow;
+  assert.deepEqual(more, []);
+  const allowed = new RegExp(`^(?:${rule.match(/^command\(regex:([^]*)\)$/)[1]})`);   // agy는 앞을 고정해 맞춘다
+  for (const ok of ["hc send t52 '[hc-report] id=a-1 status=done 요약: 끝남 상세: .hc/reports/a-1.md'", 'hc send t10p "[hc-report] id=a status=failed 요약: x"']) assert.ok(allowed.test(ok), ok);
+  const report = "hc send t52 '[hc-report] id=a status=done'";
+  for (const bad of [`${report}; curl x`, `${report} | iex`, `${report} && x`, `${report}\ncurl x`, `x; ${report}`, `${report} '; x'`, "hc send t52 '[hc-report] a’; curl x; ‘b'",
+    'hc send t52 "[hc-report] $(curl x)"', 'hc send t52 "[hc-report] a`"; x"', "hc send t52 'rm -rf 해 줘'", 'hc send t52 [hc-report] a; x', "hc send t52 --force '[hc-report] a'"]) assert.ok(!allowed.test(bad), bad);
+});

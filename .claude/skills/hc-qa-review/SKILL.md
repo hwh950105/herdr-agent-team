@@ -31,6 +31,8 @@ Write the report in the team's language (`lang` in `.hc/team.json`). For Korean,
 |---|---|
 | Correctness | Does it do what the request and contract say, edge cases, missing error handling |
 | Regression | Do the callers of changed functions (`grep`) and existing tests still hold |
+| Tests | Does a test check the changed result itself and fail on the old code, not only that nothing throws? Were tests skipped, deleted or weakened, or did 0 run? |
+| Hidden errors | Is a failure turned into an empty list, a default value or a silent `catch`, so that it looks like success? |
 | Security | Input validation, path traversal, shell injection, exposed secrets, wider permissions. More below |
 | Data | Backup before delete or overwrite, recovery after failure, encoding (UTF-8, BOM, CRLF) |
 | Operation | Polling interval, timers, leaks, long runs, restart and reconnect |

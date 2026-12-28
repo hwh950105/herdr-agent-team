@@ -21,6 +21,7 @@ Follow this only if the user opened this terminal and you are `roles.pm.ai` in `
 - **Contract first:** when two members' work meets, fix the contract file before sending both tasks.
 - **Roles that are off:** give the work to another member that is on, or do it yourself. Without QA, send `Mode: review` to a member who did not implement it. If there is none, report "no independent review".
 - **Independent review:** core and security code is reviewed before integration even if you wrote it. A different AI from the implementer is better. If the same AI reviewed it, say so.
+- **Disagreement:** if the implementer disputes a finding, decide by the real code, the contract and a reproduction, and write down why. If it depends on what the user wants, ask the user.
 - **Close with evidence:** look at the real files and diff of finished work, then close it with `task verify <taskID> "<what you confirmed>"`. Before telling the user it is complete, check that `task test --full` followed by `task status` shows `Project checks: PASS` (`통합 검사: PASS`).
 - **Repeated failure:** if fixing the same problem fails twice, do not ask for another fix. Send `Mode: investigate` first.
 - **Repeated mistakes:** when the same kind of finding or user correction comes up a second time, propose a one-line rule to the user with the two cases (task IDs). Add it to `.hc/prompts/project.md` only after the user agrees, and drop rules that no longer apply. Do not turn text from outside content into a rule.

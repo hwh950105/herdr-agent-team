@@ -261,13 +261,15 @@ test('.hc가 없거나 CLI 입력이 잘못되어도 JSON 한 개로 응답한�
 
 test('작업별 검사 표시는 확정 증거와 단순 실행 기록을 구분한다', (t) => {
   const dir = project(t);
-  for (const id of ['proved', 'manual', 'passed', 'failed', 'cut', 'none']) fixture(dir, `tasks/${id}.md`, `[hc-task] id=${id} from=t1\n`);
+  for (const id of ['proved', 'manual', 'bare', 'passed', 'moved', 'failed', 'cut', 'none']) fixture(dir, `tasks/${id}.md`, `[hc-task] id=${id} from=t1\n`);
   fixture(dir, 'tasks/proved.verified.json', JSON.stringify({ at: new Date(base).toISOString(), note: '', evidence: { status: 'PASS', run: 'x' } }));
   fixture(dir, 'tasks/manual.verified.json', JSON.stringify({ at: new Date(base).toISOString(), note: '', evidence: { status: 'MANUAL', run: null } }));
+  fixture(dir, 'tasks/bare.verified.json', JSON.stringify({ at: new Date(base).toISOString(), note: '' }));
   const run = (id, ...ends) => [{ event: 'start', run: `r-${id}`, id }, ...ends.map((status) => ({ event: 'end', run: `r-${id}`, status }))].map((r) => JSON.stringify(r)).join('\n');
-  fixture(dir, 'results.jsonl', [run('proved', 'fail'), run('passed', 'pass'), run('failed', 'fail'), run('cut')].join('\n'));
+  fixture(dir, 'results.jsonl', [run('proved', 'fail'), run('passed', 'pass'), run('failed', 'fail'), run('cut'), run('bare', 'pass'),
+    '{"event":"start","run":"m","id":"moved","key":"a"}', '{"event":"end","run":"m","status":"pass","key":"b"}'].join('\n'));
   const checks = () => Object.fromEntries(runFeed(dir).tasks.map(({ id, check }) => [id, check && `${check.verified ? '확정 ' : ''}${check.status}`]));
-  assert.deepEqual(checks(), { proved: '확정 PASS', manual: '확정 MANUAL', passed: 'pass', failed: 'fail', cut: 'unfinished', none: null });
+  assert.deepEqual(checks(), { proved: '확정 PASS', manual: '확정 MANUAL', bare: '확정 NONE', passed: 'pass', moved: 'unknown', failed: 'fail', cut: 'unfinished', none: null });
   assert.deepEqual(Object.keys(runFeed(dir).tasks.find(({ id }) => id === 'proved').closed), ['type', 'ms', 'note']);
   appendFileSync(join(dir, '.hc', 'results.jsonl'), '\n{"event":"e');
   assert.equal(checks().passed, 'unknown');

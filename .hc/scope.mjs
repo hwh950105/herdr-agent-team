@@ -326,11 +326,12 @@ function checkTeam(id, name) {
   }
 }
 
+const git = (...args) => { const r = spawnSync('git', ['-C', ROOT, ...args], { cwd: SAFE_CWD, encoding: 'utf8', windowsHide: true }); return r.status === 0 ? r.stdout.trim() : ''; };
+const headCommit = () => git('rev-parse', '--verify', 'HEAD');
 /** 읽기 전용 지시에 붙일 기준 커밋. 검토하는 동안 HEAD가 옮겨 가도 같은 내용을 보게 한다. git 저장소가 아니거나 커밋이 없으면 빈 문자열.
  *  작업 폴더와 비교하는 git 명령(status·diff)은 저장소 설정의 필터·서브모듈·원격 명령을 실행하므로 쓰지 않는다. */
 function baseline() {
-  const git = (...args) => { const r = spawnSync('git', ['-C', ROOT, ...args], { cwd: SAFE_CWD, encoding: 'utf8', windowsHide: true }); return r.status === 0 ? r.stdout.trim() : ''; };
-  const head = git('rev-parse', '--verify', 'HEAD');
+  const head = headCommit();
   return head && tr`\n[기준 커밋] ${head} (${git('branch', '--show-current') || tr`브랜치 없음`}). 지시문의 HEAD·최신 커밋은 이 커밋을 뜻한다. 작업 폴더에는 커밋하지 않은 변경이 있을 수 있다.`;
 }
 
@@ -370,7 +371,7 @@ function reserve({ id, target, name, body, fixOf, kind }) {
   }
   if (hits.length) throw new Refuse(tr`범위 겹침: ${id} 의 담당 파일이 진행 중인 작업과 겹칩니다. 순서를 나누거나 범위를 조정하세요.\n${hits.join('\n')}`);
   if (existing) return { root: existing.root, attempt: existing.attempt, mode };
-  writeJson(id, 'scope.json', { id, target, kind: kind || 'task', root, fixOf: fixOf || null, attempt, mode, level, scope, baseline: scan(), startedAt: new Date().toISOString() });
+  writeJson(id, 'scope.json', { id, target, kind: kind || 'task', root, fixOf: fixOf || null, attempt, mode, level, scope, head: headCommit(), baseline: scan(), startedAt: new Date().toISOString() });
   return { root, attempt, mode };
 }
 
@@ -397,12 +398,12 @@ export function classify(id) {
         .map(({ r }) => r.id);
       where = o.length ? `other:${o.join(',')}` : 'unowned';
     }
-    rows.push({ file: k, kind: kindOf, where });
+    rows.push({ file: k, kind: kindOf, gone: b === undefined, where });
   }
   return { rec, rows, now };
 }
 
-// 고치면 검사가 느슨해질 수 있는 파일. 정상적인 변경도 많아 막지 않고 알리기만 한다. shortcut: 이름으로만 고르므로 다른 이름의 설정과 코드 속 예외 주석(eslint-disable 등)은 모른다.
+// 고치면 검사가 느슨해질 수 있는 파일. 정상적인 변경도 많아 막지 않고 알리기만 한다. shortcut: 이름으로만 고르므로 다른 이름의 설정은 모른다. 코드 속 예외는 아래 contentNotes 가 본다.
 const CHECK_CONFIG = new RegExp(`(^|/)(${[
   '\\.?(eslint|prettier|stylelint|markdownlint|oxlint|commitlint|jshint|nyc|c8|pylint)(rc|ignore|-cli2|\\.config)(\\.[\\w-]+)*',
   '\\.(flake8|coveragerc|ruff|biome|golangci|rubocop|markdownlint|markdownlint-cli2|oxlintrc|shellcheckrc)(\\.[\\w-]+)*', '(biome|ruff|golangci)\\.(jsonc?|toml|ya?ml)',
@@ -410,6 +411,52 @@ const CHECK_CONFIG = new RegExp(`(^|/)(${[
   'package\\.json', 'pyproject\\.toml', 'setup\\.cfg', 'tox\\.ini', 'pytest\\.ini', '\\.?mypy\\.ini', 'phpunit\\.xml(\\.dist)?', 'phpstan\\.neon(\\.dist)?', 'makefile', '\\.pre-commit-config\\.ya?ml',
 ].join('|')})$|^\\.github/workflows/|^\\.husky/|^\\.hc/harness\\.json$`, 'i');
 export const isCheckConfig = (file) => CHECK_CONFIG.test(file);
+
+// 바뀐 파일의 내용에서 새로 생긴 줄만 알린다. shortcut: 모양이 분명한 것만 찾으므로 알림이 없다고 안전한 것은 아니다. 약해진 단언은 QA가 본다.
+const BYPASS = /\b(?:test|it|describe|suite|context|t)\.(?:skip|only)\b|\bx(?:it|describe|test)\(|\bskip: ?true\b|\bpytest\.(?:mark\.)?(?:skip|xfail)|@unittest\.skip|@Disabled\b|\bt\.Skip(?:Now)?\(|#\[ignore\b|eslint-disable|@ts-(?:ignore|nocheck|expect-error)|biome-ignore|# ?noqa\b|# ?type: ?ignore|\bnolint\b|pylint: ?disable|rubocop:disable|(?:istanbul|c8|v8) ignore/;
+const SECRETS = [
+  ['Anthropic', /\bsk-ant-[\w-]{20,}/], ['OpenAI', /\bsk-(?:proj-[\w-]{20,}|[A-Za-z0-9]{20,})/], ['GitHub', /\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{40,}/],
+  ['AWS', /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/], ['Google', /\bAIza[\w-]{35}/], ['Slack', /\bxox[abprs]-[\w-]{10,}/], ['private key', /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/],
+];
+const TEST_FILE = /(^|\/)(tests?|__tests__|specs?)\/|[._-](test|spec)\.\w+$|(^|\/)test_[^/]+\.py$/i;
+const MAX_TEXT = 1 << 20;
+/** 검사를 건너뛰게 하는 표시와 비밀 키 모양이 새로 생긴 자리. 비밀 값은 절대 돌려주지 않는다. git이 무시하는 파일(.env 등)은 보지 않는다. */
+function contentNotes(rec, rows) {
+  const mine = rows.filter((r) => !r.where.startsWith('other:') && !r.file.startsWith('.git/'));
+  const visible = new Set(Object.keys(sourceOf(Object.fromEntries(mine.map((r) => [r.file, r.kind])))));
+  const bypass = [], secrets = [];
+  for (const { file, gone } of mine) {
+    if (!visible.has(file)) continue;
+    if (gone) { if (TEST_FILE.test(file)) bypass.push(tr`${file}(시험 파일 삭제)`); continue; }
+    let lines;
+    try {
+      const at = path.join(ROOT, file), info = fs.lstatSync(at);
+      if (!info.isFile() || info.size > MAX_TEXT) continue;
+      const text = fs.readFileSync(at, 'utf8');
+      if (text.includes('\0')) continue;
+      lines = text.split(/\r?\n/);
+    } catch { continue; }   // 그사이 지워졌거나 읽을 수 없으면 범위 검사가 알린다
+    const isDoc = /\.(md|mdx|txt|rst)$/i.test(file);
+    const found = lines.flatMap((line, i) => [
+      ...(!isDoc && BYPASS.test(line) ? [{ line, at: `${file}:${i + 1}`, list: bypass }] : []),
+      ...SECRETS.filter(([, shape]) => shape.test(line)).slice(0, 1).map(([kind]) => ({ line, at: `${file}:${i + 1}(${kind})`, list: secrets })),
+    ]);
+    if (!found.length) continue;
+    // 작업을 시작할 때의 커밋에 이미 있던 줄은 뺀다. 필터를 실행하지 않는 cat-file 로 읽고, 없는 객체를 원격에서 받지 않는다.
+    const old = spawnSync('git', ['-C', ROOT, 'cat-file', 'blob', `${rec.head || 'HEAD'}:./${file}`], { cwd: SAFE_CWD, env: { ...process.env, GIT_NO_LAZY_FETCH: '1' }, encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
+    const before = old.status === 0 ? old.stdout.split(/\r?\n/).map((l) => l.trim()) : [];
+    for (const { line, at, list } of found) {
+      const i = before.indexOf(line.trim());
+      if (i >= 0 && list === bypass) before.splice(i, 1);   // 같은 줄을 하나 더 늘린 것은 새것이다
+      else if (i < 0) list.push(at);
+    }
+  }
+  const show = (list) => list.slice(0, 5).join(', ') + (list.length > 5 ? tr` 외 ${list.length - 5}개` : '');
+  return [
+    ...(bypass.length ? [tr`주의: 검사를 건너뛰게 할 수 있는 표시가 새로 생겼습니다: ${show(bypass)}. 문제를 고치는 대신 검사를 피하지 않았는지 확인하세요.`] : []),
+    ...(secrets.length ? [tr`주의: 비밀 키로 보이는 값이 새로 생겼습니다: ${show(secrets)}. 진짜 키면 커밋하지 말고 지운 뒤 새로 발급하세요(값은 표시하지 않음).`] : []),
+  ];
+}
 
 function cmdCheck(id, { quiet, classified } = {}) {
   const { rec, rows } = classified || classify(id);
@@ -429,6 +476,7 @@ function cmdCheck(id, { quiet, classified } = {}) {
   }
   const loosened = rows.filter((r) => !r.where.startsWith('other:') && isCheckConfig(r.file));
   if (loosened.length) lines.push(tr`주의: 검사 설정이 들어 있을 수 있는 파일이 바뀌었습니다: ${loosened.map((r) => `${r.file}(${r.kind})`).join(', ')}. 코드를 고치는 대신 검사를 느슨하게 하지 않았는지 diff로 확인하세요.`);
+  lines.push(...contentNotes(rec, rows));
   const unowned = rows.filter((r) => r.where === 'unowned').length;
   let code = 0;
   if (rec.scope.status !== 'applied') { lines.push(tr`판정 불가: 담당 파일을 해석할 수 없어 범위 검사를 할 수 없습니다(직접 diff로 확인).`); code = 8; }
@@ -542,7 +590,7 @@ function cmdStatus(all) {
   if (!all && open.length < recs.length) out(tr`끝난 작업 ${recs.length - open.length}개는 생략했습니다(전체: status --all).`);
   const failed = open.map(({ r }) => [r.id, verdictProblem(r)]).filter(([, problem]) => problem);
   if (failed.length) out(tr`주의: 처리하지 않은 검토가 있습니다: ${failed.map(([id, problem]) => `${id}(${tr(problem)})`).join(', ')}`);
-  if (source) out(tr`통합 검사: ${judge(ROOT, null, sourceKey(null, source)).status}`);
+  out(source ? tr`통합 검사: ${judge(ROOT, null, sourceKey(null, source)).status}` : tr`통합 검사: 없음 (.hc/harness.json 이 없어 검사 증거를 확인하지 않습니다)`);
   return 0;
 }
 

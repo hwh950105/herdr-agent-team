@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { agyModels, codexModels } from '../mods/agent-hq/catalog.mjs';
 import { agyLimits, claudeLimits, codexLimits } from '../mods/agent-hq/limits.mjs';
 import { assignDevSeats, boardOf, buildModel, deliveriesOf, devGrid, restartReason, STATES, suiteLight, UNSUPPORTED } from '../mods/agent-hq/model.js';
@@ -36,7 +39,8 @@ const stateCases = [
   ['최근 실패 보고', 'ERROR', { status: 'blocked' }, task({ report: failed })],
   ['CLI 오류', 'ERROR', { status: 'error' }, task()],
   ['터미널 차단', 'BLOCKED', { status: 'blocked' }, null, [event(now)]],
-  ['최근 차단 보고', 'BLOCKED', {}, task({ report: blocked })],
+  ['막혔다는 최근 보고', 'ASKING', {}, task({ report: blocked })],
+  ['막혔다는 보고 뒤 권한 창', 'BLOCKED', { status: 'blocked' }, task({ report: blocked })],
   ['최근 수신 이벤트', 'COMMUNICATING', { status: 'working' }, task({ browser: true }), [event(now - 20_000)]],
   ['최근 발신 이벤트', 'COMMUNICATING', {}, null, [event(now, { from: 'worker', to: null })]],
   ['열린 브라우저 작업', 'TESTING', { status: 'working' }, task({ browser: true })],
@@ -269,6 +273,14 @@ test('상태가 바뀐 시각(since)이 있으면 표시와 장시간 안내에 
   assert.equal(result.alerts.length, 1);
 });
 
+test('막혔다는 보고는 그 팀원이 다음 일을 시작해도 닫을 때까지 알린다', () => {
+  const old = task({ id: 'asked', state: 'blocked', report: { status: 'blocked', ms: now - 60 * 60_000 }, last_ms: now - 60 * 60_000 });
+  const alerts = (...tasks) => model({ terminals: [terminal('worker', { status: 'working' })], tasks }).alerts.filter(({ text }) => text.includes('답을 기다립니다'));
+  const [alert, ...more] = alerts(old, task({ id: 'next', last_ms: now }));
+  assert.match(alert.text, /asked/); assert.equal(alert.member, 'worker'); assert.deepEqual(more, []);
+  assert.deepEqual(alerts({ ...old, state: 'released' }), []);
+});
+
 test('알림은 승인 대기, 오류, 무활동, 장시간, 보고 누락, 모델 불일치 순이다', () => {
   const session = (fields) => ({ model: 'other', source: 'session', activity_ms: now, usage: null, limits: [], ...fields });
   const result = model({
@@ -380,4 +392,24 @@ test('개발실은 몇 명이든 책상이 겹치지 않고, 풀스택 1·2·QA�
     if (n >= 4) assert.deepEqual(seats.slice(1, 4).map((k) => k % grid.cols), [0, 1, 2]);
   }
   assert.deepEqual([devGrid(4), devGrid(7), devGrid(9)], [{ cols: 3, rows: 2 }, { cols: 4, rows: 2 }, { cols: 4, rows: 3 }]);
+});
+
+test('작업 배지: 닫힌 검토는 판정을, 증거 없는 확정은 증거가 없다고, 막힌 작업은 답변이 필요하다고 보여 준다', async (t) => {
+  // ui-common.js 가 쓰는 앱 전용 모듈만 빈 것으로 바꿔 불러온다.
+  const dir = mkdtempSync(join(tmpdir(), 'ahq-badge-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
+  for (const file of ['ui-common.js', 'i18n.js']) copyFileSync(new URL(`../mods/agent-hq/${file}`, import.meta.url), join(dir, file));
+  for (const [name, body] of [['gpui-kit', 'export const div = null;'], ['gpui-base', 'export const v_flex = null;']]) {
+    mkdirSync(join(dir, 'node_modules', name), { recursive: true });
+    writeFileSync(join(dir, 'node_modules', name, 'package.json'), '{"type":"module","exports":"./index.js"}');
+    writeFileSync(join(dir, 'node_modules', name, 'index.js'), body);
+  }
+  const { STATE_ORDER, checkBadge, taskBadge } = await import(pathToFileURL(join(dir, 'ui-common.js')).href);
+  assert.deepEqual([...STATE_ORDER].sort(), [...STATES].sort());
+  const label = (state, verdict) => taskBadge({ state, report: { verdict } })[0];
+  assert.deepEqual(['통과', '조건부', '불합격', null].map((v) => label('released', v)), ['검토 통과', '검토 조건부', '검토 불합격 · 닫음', '해제']);
+  assert.deepEqual([label('done', '불합격'), label('blocked', null), label('verified', null)], ['검토 불합격', '답변 필요', '검증 완료']);
+  const check = (status, verified = true) => checkBadge({ check: { status, verified } }).text;
+  assert.deepEqual([check('NONE'), check('MANUAL'), check('PASS'), check('unknown', false)], ['검사 증거 없음', '수동 확인', '검증 PASS', '검사 기록 확인 불가']);
 });

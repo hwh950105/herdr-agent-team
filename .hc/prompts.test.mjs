@@ -43,6 +43,9 @@ test('지시 머리말은 터미널 이름의 역할을 알려 주고, project.m
 test('진단은 끊어진 팀 규칙, 빠진 필수 항목, 전체 허용, 무시되는 우회 설정을 알린다', (t) => {
   const dir = copy(t);
   assert.equal(runDoctor(dir).ok, true);
+  const harness = (text) => { writeFileSync(join(dir, '.hc/harness.json'), text); return runDoctor(dir).configs.errors; };
+  assert.ok(harness('{"quick":[["node","-v"]]}').some((e) => e.includes('full')), '마지막 통합 검사에서야 막히지 않게 full 도 본다');
+  assert.deepEqual(harness('{"quick":[["node","-v"]],"full":[]}'), []);
   writeFileSync(join(dir, '.hc/team.json'), '{"roles":{"dev1":{"on":false},"qa":{"ai":"agy"}}}');
   assert.deepEqual(runDoctor(dir).tools.map((x) => x.name).filter((n) => ['claude', 'codex', 'agy'].includes(n)), ['claude', 'agy']);   // 끈 역할의 AI는 보지 않는다
   writeFileSync(join(dir, 'AGENTS.md'), '# 내 규칙\n');

@@ -10,7 +10,7 @@ const TEAM_CHOICES = [
   ["mode", "작업 방식", [["solo", "단독"], ["auto", "자동"], ["parallel", "병렬"]]],
   ["workers", "동시 위임", [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, String(n)])],
   ["verification", "검증 수준", [["adaptive", "작업별"], ["quick", "빠른"], ["full", "전체"]]],
-  ["review", "독립 검토", [[false, "선택"], [true, "필수"]]],
+  ["review", "독립 검토", [[false, "선택"], [true, "필수(지침)"]]],
 ];
 const NEW_ROLES = [["dev", "개발자"], ["qa", "QA"]]; // 추가할 수 있는 종류 = 역할 프롬프트
 const ROLE_NOTE = {

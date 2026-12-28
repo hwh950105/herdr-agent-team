@@ -8,7 +8,7 @@ The details behind the summary in section 3 of `.hc/docs/lead.md`. Read it when 
 |---|---|
 | `claim <ID> <path>...` | Reserve files the PM edits directly |
 | `status [--all]` | Reservations, reports, verdicts and fix rounds of open tasks, and the project checks. `--all` includes closed tasks |
-| `check <ID>` | Sort the real file changes since the baseline. It also names changed files that may hold check settings (linter, test and type settings, `package.json`, CI). This is a note, not a refusal: look at the diff for loosened rules or skipped files. It goes by file name, so it misses exceptions written in the code (`eslint-disable`, skipped tests) |
+| `check <ID>` | Sort the real file changes since the baseline. It also names changed files that may hold check settings (linter, test and type settings, `package.json`, CI). This is a note, not a refusal: look at the diff for loosened rules or skipped files. It goes by file name. Separately it names lines added since the task started that can skip checks (`.skip`, `.only`, `eslint-disable`, `@ts-ignore`, `noqa` and similar), deleted test files, and values shaped like well-known secret keys (place and kind only, never the value). Only clear patterns are found, so no note does not mean nothing is wrong: weakened assertions and other secrets are left to the review |
 | `test <ID> [--full]` | Run the commands in `.hc/harness.json` and record them as evidence for that task. Implementers and QA may run it too |
 | `test [--full]` | Without a task ID: checks for the whole project |
 | `verify <ID> <evidence>` | Record as verified after looking at the files. Normal tasks need a done report. With `harness.json`, test evidence is required; if it is missing or stale, the checks run first |

@@ -40,7 +40,7 @@ test('harness.json이 없으면 증거 없이도 예전처럼 verify 되고 test
   const r = p.run('test', 'A');
   assert.equal(r.code, 1); assert.match(r.err, /harness\.example\.json/);
   assert.equal(p.run('verify', 'A', '확인').code, 0);
-  assert.doesNotMatch(p.run('status').out, /통합 검사/);
+  assert.match(p.run('status').out, /통합 검사: 없음/);
 });
 
 test('verify는 증거가 없으면 검사를 실행하고, 실패하면 9로 거부하며, 충분한 증거가 있으면 다시 돌리지 않는다', (t) => {

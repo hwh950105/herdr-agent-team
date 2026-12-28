@@ -6,6 +6,7 @@ import { tr } from "./i18n.js";
 export const STATE_ORDER = [
   "ERROR",
   "BLOCKED",
+  "ASKING",
   "COMMUNICATING",
   "TESTING",
   "WORKING",
@@ -19,6 +20,7 @@ export const STATE_LABELS = {
   OFFLINE: "자리 비움",
   ERROR: "오류",
   BLOCKED: "승인 필요",
+  ASKING: "답변 필요",
   COMMUNICATING: "소통 중",
   TESTING: "테스트 중",
   WORKING: "작업 중",
@@ -44,6 +46,8 @@ export function stateColor(state, theme) {
       return t.idle ?? "#94A3B8";
     case "ERROR":
       return "#EF4444";
+    case "ASKING":
+      return "#F97316";
     case "TESTING":
       return "#A855F7";
     case "COMMUNICATING":
@@ -63,7 +67,7 @@ export const TASK_STATE_LABELS = {
   done: "보고 완료",
   verified: "검증 완료",
   failed: "실패",
-  blocked: "승인 필요",
+  blocked: "답변 필요",
   released: "해제",
   unknown: "알 수 없음",
 };
@@ -72,8 +76,12 @@ export function taskStateLabel(state) {
   return tr(TASK_STATE_LABELS[state]) || String(state ?? "-");
 }
 
-/** 작업 배지의 [글자, 색]. 끝난 검토는 판정이 통과가 아니면 판정을 보여 준다. */
+/** 작업 배지의 [글자, 색]. 끝난 검토는 판정이 통과가 아니면 판정을 보여 주고, 닫힌 검토는 취소와 구분되게 늘 판정을 보여 준다. */
 export function taskBadge(task, theme) {
+  if (task.state === "released") {
+    const closed = { "통과": [tr`검토 통과`, "#22C55E"], "조건부": [tr`검토 조건부`, "#EAB308"], "불합격": [tr`검토 불합격 · 닫음`, "#EF4444"] }[task.report?.verdict];
+    if (closed) return closed;
+  }
   const verdict = task.state === "done" ? task.report?.verdict : null;
   if (verdict === "불합격") return [tr`검토 불합격`, "#EF4444"];
   if (task.kind === "claim" && task.state === "pending") return [tr`직접 작업 중`, taskStateColor("working", theme)];
@@ -116,6 +124,7 @@ export function checkBadge(task) {
   const check = task?.check;
   if (!check) return null;
   if (check.verified) {
+    if (check.status === "NONE") return { text: tr`검사 증거 없음`, color: "#EAB308" };
     return check.status === "MANUAL"
       ? { text: tr`수동 확인`, color: "#EAB308" }
       : { text: tr`검증 ${check.status}`, color: check.status === "PASS" ? "#22C55E" : "#EAB308" };

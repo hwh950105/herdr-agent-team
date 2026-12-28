@@ -13,10 +13,10 @@ export function tr(text, ...values) {
 
 export const EN = {
   // 상태·배지
-  "자리 비움": "Away", "오류": "Error", "승인 필요": "Needs approval", "! 승인 필요": "! Needs approval", "승인!": "Approve!", "소통 중": "Talking", "테스트 중": "Testing",
+  "자리 비움": "Away", "오류": "Error", "승인 필요": "Needs approval", "! 승인 필요": "! Needs approval", "답변 필요": "Needs an answer", "? 답변 필요": "? Needs an answer", "승인!": "Approve!", "소통 중": "Talking", "테스트 중": "Testing",
   "작업 중": "Working", "대기 중": "Waiting", "⏳ 대기": "⏳ Waiting", "완료": "Done", "휴식": "Resting", "휴식 중": "Resting", "미상": "Unknown",
   "진행 중": "In progress", "전송 확인 필요": "Delivery unconfirmed", "보고 완료": "Reported", "검증 완료": "Verified", "실패": "Failed", "막힘": "Blocked", "해제": "Released", "알 수 없음": "Unknown",
-  "검토 불합격": "Review failed", "검토 조건부": "Review: conditional", "직접 작업 중": "Working directly", "불합격": "Failed", "조건부": "Conditional", "통과": "Passed",
+  "검토 불합격": "Review failed", "검토 조건부": "Review: conditional", "검토 통과": "Review passed", "검토 불합격 · 닫음": "Review failed · closed", "검사 증거 없음": "No check evidence", "직접 작업 중": "Working directly", "불합격": "Failed", "조건부": "Conditional", "통과": "Passed",
   "검사 통과 기록": "Checks passed", "검사 실패": "Checks failed", "검사 시간 초과": "Checks timed out", "검사 중단": "Checks stopped", "검사 취소": "Checks cancelled", "검사 종료 기록 없음": "Checks did not finish",
   "검사 기록 확인 불가": "Check record unreadable", "검사 기록 없음": "No checks yet", "새 커밋 · 다시 검사": "New commit · recheck", "검사 중이거나 중단": "Checking or stopped", "수동 확인": "Checked by hand", "검증 {0}": "Check {0}",
   "세션 기록": "from session", "로그 추정": "from log", "실행 인자": "from launch", "출처 미상": "source unknown", "미확인": "Unknown",
@@ -29,7 +29,7 @@ export const EN = {
   // 상단
   "사무실": "Office", "개발 화면": "Workspace", "Git 히스토리": "Git history", "설정": "Settings", "연결 오류": "Connection error", "연결 대기 중": "Connecting", "데이터 오류": "Data error",
   // 알림(model.js)
-  "승인 필요 · 작업이 막혔습니다.": "Needs approval · work is blocked.", "오류가 발생했습니다.": "An error occurred.", "{0}분간 새 활동이 없습니다.": "No activity for {0} minutes.", "30분 이상 실행 중입니다.": "Running for over 30 minutes.",
+  "승인 필요 · 터미널에서 확인할 창이 있습니다.": "Needs approval · a dialog is open in the terminal.", "{0}{1} 작업이 답을 기다립니다. 보고를 확인하세요.": "{0}{1} is waiting for an answer. Read its report.", "오류가 발생했습니다.": "An error occurred.", "{0}분간 새 활동이 없습니다.": "No activity for {0} minutes.", "30분 이상 실행 중입니다.": "Running for over 30 minutes.",
   "설정과 다른 모델입니다: 실제 {0}, 설정 {1}": "Model differs from settings: running {0}, set to {1}", "{0}({1})의 {2} 작업 보고를 확인해 주세요.": "Check the report from {0} ({1}) for {2}.", "{0}{1} 검토 결과가 불합격입니다.": "{0}{1} failed review.", "{0}({1})의 ": "{0} ({1}): ",
   "지금은 {0}로 실행 중": "Now running on {0}", "지금은 {0} 모델로 실행 중": "Now running model {0}",
   // 사무실
@@ -66,7 +66,7 @@ export const EN = {
   "개발자": "Developer", "역할 추가": "Add a role", "역할 이름": "Role name", "역할 이름 (비우면 기본 이름)": "Role name (empty = default)", "{0} 이름 바꾸기": "Rename {0}", "{0} 역할 빼기": "Remove {0}",
   "새 봇은 PM이 .hc/up.sh(Windows .hc\\up.ps1)를 실행할 때 뜹니다. 함께 일할 수는 아래 동시 위임에서 정합니다.": "The PM starts new bots with .hc/up.sh (Windows .hc\\up.ps1). Set how many work together under At once below.",
   "이 프로젝트의 팀 템플릿이 옛 버전이라 역할을 추가하거나 이름을 바꿀 수 없습니다. init.mjs --update 로 갱신하세요.": "This project has an older team template, so roles cannot be added or renamed. Update it with init.mjs --update.",
-  "작업 방식": "Mode", "단독": "Solo", "자동": "Auto", "병렬": "Parallel", "동시 위임": "At once", "검증 수준": "Checks", "작업별": "Per task", "빠른": "Quick", "독립 검토": "Review", "선택": "Optional", "필수": "Required",
+  "작업 방식": "Mode", "단독": "Solo", "자동": "Auto", "병렬": "Parallel", "동시 위임": "At once", "검증 수준": "Checks", "작업별": "Per task", "빠른": "Quick", "독립 검토": "Review", "선택": "Optional", "필수(지침)": "Required (guidance)",
   "사용자가 여는 터미널. Herdr 앱 터미널에서 node .hc/up.mjs pm으로 시작하면 이 설정으로 열립니다.": "The terminal you open. Start it with node .hc/up.mjs pm in a Herdr terminal to use these settings.", "구현한 AI와 다른 AI를 고르면 더 독립적으로 검토합니다.": "Pick a different AI from the engineers for a more independent review.", "꺼 두어도 이미지가 필요할 때 PM이 띄웁니다.": "Even when off, the PM starts it when images are needed.",
   "저장 실패(종료 코드 {0})": "Could not save (exit code {0})", "저장하지 못했습니다: {0}": "Could not save: {0}", "적용하지 못했습니다: {0}": "Could not apply: {0}", "종료 코드 {0}": "exit code {0}", "AI·모델 목록을 읽지 못했습니다: {0}": "Could not read the AI and model list: {0}", "모델 ID (비우면 CLI 기본값)": "Model ID (empty = CLI default)",
   // 그 밖의 오류(main.js)

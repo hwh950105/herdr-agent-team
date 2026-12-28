@@ -1,5 +1,5 @@
 import { tr } from './i18n.js';
-export const STATES = ['OFFLINE', 'ERROR', 'BLOCKED', 'COMMUNICATING', 'TESTING', 'WORKING', 'WAITING', 'COMPLETED', 'IDLE'];
+export const STATES = ['OFFLINE', 'ERROR', 'BLOCKED', 'ASKING', 'COMMUNICATING', 'TESTING', 'WORKING', 'WAITING', 'COMPLETED', 'IDLE'];
 export const UNSUPPORTED = ['THINKING 상태', '누적 사용량·청구액', 'Antigravity 사용량', '테스트 로그 상세'];
 
 const TEN_MINUTES = 600_000;
@@ -62,7 +62,8 @@ function memberState(terminal, role, task, waiting, communicating, now) {
   if (status === 'error') return 'ERROR'; // CLI가 알린 오류(로그인·지역 제한·한도 등)
   const recentReport = status !== 'working' && isRecent(report?.ms, now, TEN_MINUTES);
   if (recentReport && report.status === 'failed') return 'ERROR';
-  if (status === 'blocked' || (recentReport && report.status === 'blocked')) return 'BLOCKED';
+  if (status === 'blocked') return 'BLOCKED'; // 화면의 권한·신뢰 창
+  if (recentReport && report.status === 'blocked') return 'ASKING'; // 보고로 답을 기다린다
   if (communicating) return 'COMMUNICATING';
   if (status === 'working') {
     const testing = (isOpen(task) && task.browser === true) ||
@@ -173,7 +174,7 @@ export function buildModel({ terminals, spaces, activeSpace, roles: baseRoles, f
   for (const m of members) {
     if (m.role?.zone !== 'server') counts[m.state]++; // 서버는 팀원 인원·상태 집계에서 뺀다(오류 알림은 남김)
     const add = (rank, level, text) => alerts.push({ rank, level, text: `${m.name}(${m.id}) ${text}`, member: m.id });
-    if (m.state === 'BLOCKED') add(0, 'warn', tr`승인 필요 · 작업이 막혔습니다.`);
+    if (m.state === 'BLOCKED') add(0, 'warn', tr`승인 필요 · 터미널에서 확인할 창이 있습니다.`);
     if (m.state === 'ERROR') add(1, 'error', tr`오류가 발생했습니다.`);
     if (m.status === 'working' && m.state !== 'OFFLINE' && m.state !== 'ERROR' && m.since_ms != null) {
       // 안내만 한다. 활동 시각을 모르면 무활동이라고 하지 않는다.
@@ -192,6 +193,10 @@ export function buildModel({ terminals, spaces, activeSpace, roles: baseRoles, f
   }
 
   for (const task of taskRecords) {
+    if (task.state === 'blocked') {   // 닫을 때까지 알린다. 그 팀원이 다음 일을 시작해도 질문을 놓치지 않게
+      const m = membersByAddress.get(task.target);
+      alerts.push({ rank: 0, level: 'warn', text: tr`${m ? tr`${m.name}(${m.id})의 ` : ''}${task.id} 작업이 답을 기다립니다. 보고를 확인하세요.`, member: m?.id ?? null });
+    }
     if (task.state !== 'done' || task.report?.verdict !== '불합격') continue;
     const m = membersByAddress.get(task.target);
     alerts.push({ rank: 4, level: 'warn', text: tr`${m ? tr`${m.name}(${m.id})의 ` : ''}${task.id} 검토 결과가 불합격입니다.`, member: m?.id ?? null });

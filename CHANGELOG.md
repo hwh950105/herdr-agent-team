@@ -6,7 +6,10 @@
 
 - **Security (Windows, Antigravity):** the default allow rule now accepts only a single quoted report. Before, a command joined to `hc send` could also run outside the sandbox without asking. If you have your own `%APPDATA%\hc-agents\agy-settings.win.json`, replace `command(regex:hc send .*)` there yourself. Not yet tried with Antigravity on Windows.
 - **Security:** `task` refuses to run when the scripts in `.hc/` or `harness.json` differ from the committed version. To try your own change before committing it, use `task --changed-ok <command>`. It checks again after waiting, and without git only `doctor` runs.
-- `check` and `verify` point out changed files that may hold check settings (linter, tests, types, `package.json`, CI), so that checks are not loosened unnoticed.
+- `check` and `verify` point out changed files that may hold check settings (linter, tests, types, `package.json`, CI), so that checks are not loosened unnoticed. They also point out new lines that skip checks (`.skip`, `eslint-disable` and similar), deleted test files, and values shaped like secret keys, without showing the value.
+- Agent HQ no longer looks better than it is: a task verified without checks says "No check evidence", a closed review keeps its verdict instead of "Released", and a check during which the source changed does not count as passed.
+- Agent HQ separates a permission dialog ("Needs approval") from a member who reported being blocked ("Needs an answer"), and keeps reminding you until that task is closed.
+- `doctor` also checks the `full` commands in `harness.json`, and `status` says so when a project has no check commands. The independent review setting now reads "Required (guidance)", because the tools do not enforce it.
 - The PM keeps a handover note in `.hc/reports/handoff.md`: what works with evidence, what did not work and why, decisions and next steps. `handoff` can no longer be a task ID, because its report would overwrite the note.
 - Changing the prompt of a role now restarts its Claude terminal when you apply the settings.
 - QA must show the line, the trigger and the callers it read before reporting a problem, may report none, and has a longer security list.

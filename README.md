@@ -16,7 +16,7 @@
 
 - **Roles, not brands.** PM, two full-stack engineers, QA and an optional art role. Each can run on any supported AI, with its own model and reasoning effort.
 - **No stepping on each other.** Every task reserves the files it may change. Overlapping tasks are refused, and changes outside the range are reported.
-- **"Done" needs evidence.** Once your test commands are in `.hc/harness.json`, a code task can only be closed after they pass.
+- **"Done" needs evidence.** Once your test commands are in `.hc/harness.json`, a code task can only be closed after they pass. Tasks closed without test commands, or by the PM's own check, are marked as such.
 - **Safe defaults.** Codex and Antigravity run sandboxed; Claude members have a deny list for push, delete and permission files. These lists are not a full security boundary.
 - **Plain files.** A `.hc/` folder in your project, Node 18+, no packages to install. macOS and Windows.
 

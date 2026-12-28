@@ -556,6 +556,8 @@ function memberVisual(member, model) {
       return { mood: "content", bubble: { text: tr`⏳ 대기`, color: "#EAB308" } };
     case "BLOCKED":
       return { mood: "angry", bubble: { text: tr`! 승인 필요`, color: "#EF4444" } };
+    case "ASKING":
+      return { mood: "angry", bubble: { text: tr`? 답변 필요`, color: "#F97316" } };
     case "ERROR":
       return { mood: "scowl", bubble: { text: tr`오류`, color: "#EF4444" } };
     case "COMPLETED":

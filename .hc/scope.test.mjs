@@ -87,6 +87,32 @@ test('검사 설정이 바뀌면 check와 verify가 알리되 막지 않는다',
   } finally { p.cleanup(); }
 });
 
+test('검사를 건너뛰는 표시와 비밀 키 모양이 새로 생기면 자리만 알리고 막지 않는다', () => {
+  const p = project(), git = (...a) => assert.equal(spawnSync('git', ['-C', p.root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]).status, 0);
+  const key = `ghp_${'a1B2'.repeat(9)}`;   // 저장소의 키 검사에 걸리지 않게 이어 만든다
+  try {
+    p.write('.gitignore', '.env\n.hc/\n');
+    p.write('src/a.js', '// eslint-disable-next-line\nlet a;\n'); p.write('test/old.test.js', 'x');
+    git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'x');
+    assert.equal(p.start('t1', 'src/, test/, docs/, .env').code, 0); p.sent('t1');
+    p.write('src/a.js', '\n// eslint-disable-next-line\nlet a = 1;\n'); p.write('src/b.js', 'exit(); audit.only; const skip = false;\n');
+    p.write('docs/a.md', 'test.skip 을 쓰지 마세요\n'); p.write('.env', `K=${key}\n`);
+    assert.doesNotMatch(p.run('check', 't1').out, /주의/, '원래 있던 줄, 비슷한 글자, 설명 글, 무시 파일은 알리지 않는다');
+    p.write('src/a.js', '// eslint-disable-next-line\nlet a = 1;\n// eslint-disable-next-line\nlet b;\n');
+    p.write('test/a.test.js', `test.skip('a', () => {});\nconst k = '${key}';\n`);
+    fs.unlinkSync(path.join(p.root, 'test/old.test.js'));
+    git('add', '-A'); git('commit', '-qm', '확인 전에 커밋해도 시작할 때와 비교한다');
+    const r = p.run('check', 't1');
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /건너뛰게 할 수 있는 표시.*src\/a\.js:3, test\/a\.test\.js:1, test\/old\.test\.js\(시험 파일 삭제\)/);
+    assert.match(r.out, /비밀 키로 보이는 값.*test\/a\.test\.js:2\(GitHub\)/); assert.ok(!r.out.includes(key));
+    p.report('t1', 'done');
+    const v = p.run('verify', 't1', '확인함');
+    assert.equal(v.code, 0, v.err); assert.match(v.out, /비밀 키로 보이는/); assert.ok(!v.out.includes(key));
+    assert.match(p.run('status').out, /통합 검사: 없음/);
+  } finally { p.cleanup(); }
+});
+
 test('겹침 판정: 접두사 문자열이 아니라 경로 단위, 대소문자 무시', () => {
   const e = (p, dir = false) => ({ p, dir });
   assert.equal(overlaps([e('src/a')], [e('src/ab')]), null);

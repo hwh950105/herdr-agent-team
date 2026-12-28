@@ -165,7 +165,7 @@ export const memberRole = (data, roles) => data?.labels?.[ROLE_LABEL] ?? roleOf(
 const describeRole = ([, { label, on, ai, model, effort }]) => `${tr(label)} ${on ? [AIS[ai].label, model, effort].filter(Boolean).join(' ') : tr`꺼짐`}`;
 export function describeTeam(team) {
   if (!team) return tr`없음(.hc/team.json 없음, 위임 제한 없음, 역할은 기본값)`;
-  return tr`답변 언어 ${team.lang} · 방식 ${team.mode} · 동시 위임 ${team.mode === 'solo' ? 0 : team.workers} · 검증 ${team.verification} · 독립 검토 ${team.review ? tr`필수` : tr`선택`} · ${Object.entries(team.roles).map(describeRole).join(' · ')}`;
+  return tr`답변 언어 ${team.lang} · 방식 ${team.mode} · 동시 위임 ${team.mode === 'solo' ? 0 : team.workers} · 검증 ${team.verification} · 독립 검토 ${team.review ? tr`필수(지침)` : tr`선택`} · ${Object.entries(team.roles).map(describeRole).join(' · ')}`;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

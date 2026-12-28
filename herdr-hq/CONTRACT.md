@@ -101,13 +101,13 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
         "summary": "…"                // "## 요약" 다음 첫 비어있지 않은 줄, 없으면 첫 줄 다음 첫 내용 줄. 200자 자름
       },
       "closed": null,                 // tasks/<id>.verified.json → {"type":"verified","ms","note"}, released.json → {"type":"released","ms","note":reason}
-      "check": null,                  // {"status","verified"}. verified:true는 verify 때 저장된 증거(PASS·PARTIAL·MANUAL),
-                                      // false는 results.jsonl의 마지막 실행(pass·fail·timeout·cancelled·unfinished·unknown). 지금 소스와 맞는지는 판정하지 않는다
+      "check": null,                  // {"status","verified"}. verified:true는 verify 때 저장된 증거(PASS·PARTIAL·MANUAL, 증거 없이 확정했으면 NONE),
+                                      // false는 results.jsonl의 마지막 실행(pass·fail·timeout·cancelled·unfinished·unknown, 검사 도중 소스가 바뀐 통과도 unknown). 지금 소스와 맞는지는 판정하지 않는다
       "state": "done",                // released > verified > report.status > (env 있고 PENDING=1이 아님 ? "working" : "pending")
       "last_ms": 1796910000000        // sent_ms, report.ms, closed.ms 중 최대
     }
   ],
-  "open_tasks": [],                   // tasks 한도 밖의 working·pending과 닫지 않은 불합격 검토 전체(같은 항목 형식과 정렬, tasks와 중복 없음)
+  "open_tasks": [],                   // tasks 한도 밖의 working·pending·blocked와 닫지 않은 불합격 검토 전체(같은 항목 형식과 정렬, tasks와 중복 없음)
   "events": [                         // 모든 task에서 만든 이벤트, ms 내림차순, 최대 60개
     { "ms": 1796900000000, "type": "assign", "id": "rv1124-a1", "from": "t2",  "to": "t1f", "text": "<goal>" },
     { "ms": 1796910000000, "type": "report", "id": "rv1124-a1", "from": "t1f", "to": "t2",  "status": "done", "text": "<summary>" },
@@ -149,7 +149,7 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
 ## 3. model.js (순수 함수)
 
 ```js
-export const STATES = ["OFFLINE","ERROR","BLOCKED","COMMUNICATING","TESTING","WORKING","WAITING","COMPLETED","IDLE"];
+export const STATES = ["OFFLINE","ERROR","BLOCKED","ASKING","COMMUNICATING","TESTING","WORKING","WAITING","COMPLETED","IDLE"];
 export const UNSUPPORTED = [ /* 아래 4절 표의 미지원 항목 문자열 */ ];
 export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, since }) → Model
 ```
@@ -172,7 +172,8 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
 |---|---|
 | OFFLINE | 터미널 없음(seat 빈 자리) 또는 state가 live가 아님(exit_code 0) |
 | ERROR | state가 live가 아니고 exit_code가 0이 아님, status==="error", 또는 현재 작업 report.status==="failed"이고 그 보고가 10분 이내이고 m이 working이 아님 |
-| BLOCKED | status==="blocked", 또는 현재 작업 report.status==="blocked"(10분 이내, working 아님) |
+| BLOCKED | status==="blocked"(권한·신뢰 창) |
+| ASKING | 현재 작업 report.status==="blocked"(10분 이내, working 아님). 보고로 답을 기다린다. 알림은 그 작업을 닫을 때까지 남는다 |
 | COMMUNICATING | m이 from 또는 to인 feed 이벤트가 20초 이내 |
 | TESTING | status==="working"이고 (현재 작업이 열려 있고 browser===true, 또는 foreground.name이 테스트 실행기 `pytest` `vitest` `jest` `playwright` 포함, 또는 역할 zone==="qa") |
 | WORKING | status==="working" |

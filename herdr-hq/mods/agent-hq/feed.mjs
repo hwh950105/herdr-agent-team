@@ -68,12 +68,14 @@ function readChecks(hc) {
     let row = null;
     try { row = JSON.parse(line); } catch { /* 아래에서 깨진 줄로 처리 */ }
     if (row?.event === 'start') {
-      runs.set(row.run, row.id);
+      runs.set(row.run, row);
       last.set(row.id, 'unfinished');
       if (row.id === null && row.scope === 'full') suite = { run: row.run, status: 'unfinished', ms: row.at ?? null };
     } else if (row?.event === 'end') {
-      const status = ['pass', 'fail', 'timeout', 'cancelled'].includes(row.status) ? row.status : 'unknown';
-      if (runs.has(row.run)) last.set(runs.get(row.run), status);
+      const begun = runs.get(row.run);
+      const moved = row.status === 'pass' && begun && begun.key !== row.key;   // 검사 도중 소스가 바뀌어 통과로 볼 수 없다
+      const status = !moved && ['pass', 'fail', 'timeout', 'cancelled'].includes(row.status) ? row.status : 'unknown';
+      if (begun) last.set(begun.id, status);
       if (suite?.run === row.run) suite = { run: row.run, status, ms: row.at ?? null };
     } else {
       for (const id of last.keys()) last.set(id, 'unknown'); // 어느 작업의 결과였는지 알 수 없다
@@ -137,8 +139,8 @@ function readTask(hc, id, checks) {
     sent_ms: sent.ms,
     report,
     closed: closed.type ? closed : null,
-    // 확정된 작업은 그때의 증거, 아니면 마지막 검사 실행 기록
-    check: evidence ? { status: evidence, verified: true } : checks.has(id) ? { status: checks.get(id), verified: false } : null,
+    // 확정된 작업은 그때의 증거(없으면 NONE), 아니면 마지막 검사 실행 기록
+    check: evidence || closed.type === 'verified' ? { status: evidence ?? 'NONE', verified: true } : checks.has(id) ? { status: checks.get(id), verified: false } : null,
     state: closed.type ?? report?.status ?? (unsent ? 'pending' : 'working'),
     last_ms: Math.max(sent.ms, report?.ms ?? sent.ms, closed.ms ?? sent.ms),
   };
@@ -180,7 +182,7 @@ function readTasks(hc, limit) {
   }
   tasks.sort((a, b) => b.last_ms - a.last_ms);
   events.sort((a, b) => b.ms - a.ms);
-  const openTasks = tasks.slice(limit).filter(({ state, report }) => state === 'working' || state === 'pending' || (state === 'done' && report?.verdict === '불합격'));
+  const openTasks = tasks.slice(limit).filter(({ state, report }) => state === 'working' || state === 'pending' || state === 'blocked' || (state === 'done' && report?.verdict === '불합격'));
   return { tasks: tasks.slice(0, limit), open_tasks: openTasks, events: events.slice(0, 60), suite };
 }
 
