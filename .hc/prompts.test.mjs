@@ -60,7 +60,7 @@ test('진단은 끊어진 팀 규칙, 빠진 필수 항목, 전체 허용, 무�
 test('Herdr 앱 밖에서도 prompts·doctor를 실행할 수 있다', () => {
   const env = { ...process.env };
   delete env.HC_TERMINAL_ID;
-  const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./task.mjs', import.meta.url)), ...args], { env, encoding: 'utf8' });
+  const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./task.mjs', import.meta.url)), '--changed-ok', ...args], { env, encoding: 'utf8' });   // 고치는 중인 저장소에서도 돈다
   assert.match(run('prompts', 'validate').stdout, /프롬프트 검증 통과|Prompts are valid/);
   assert.equal(JSON.parse(run('doctor', '--json').stdout).prompts.checked, 5);
   env.PATH = '';

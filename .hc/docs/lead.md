@@ -90,7 +90,7 @@ Resume space: <space ID, only to continue an interrupted browser check>
 | `wait` 2 | The report is missing. Send `nudge` (same ID, at most twice). If it still does not come, read the screen and tell the user |
 | `wait` 3 | Timed out. It is still working, not finished. `wait` again |
 | `wait` 4 | Needs a look: approval or trust dialog, ended terminal, unconfirmed submission, or a report whose first line has the wrong format or ID. Read the screen and tell the user |
-| 1 | Usage or lookup error, not sent because of an open dialog, or unknown whether it was sent |
+| 1 | Usage or lookup error, team scripts or `harness.json` differ from the committed version (see "Test evidence" in `scope.md`), not sent because of an open dialog, or unknown whether it was sent |
 
 - Put all steps of a multi-step job in one task. If you need to decide after each step, use separate task IDs.
 - Task IDs are never reused (the script refuses). `nudge` is the only exception.

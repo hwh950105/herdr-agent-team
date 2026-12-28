@@ -4,6 +4,7 @@
 //   wait  <작업ID> [초]    대상의 그 차례가 끝날 때까지 기다린 뒤 보고 파일을 확인한다(기본 1800초)
 //   nudge <작업ID>         보고 없이 멈춘 대상에게 이어서 끝내고 보고하라고 다시 보낸다(최대 2번)
 //   test|check|verify|release|claim|status ...   검사 실행·범위 검사·확정(scope.mjs)
+//   --changed-ok <명령> ...  커밋하지 않은 팀 도구(.hc 스크립트·harness.json)로도 실행한다. 직접 고친 것을 시험할 때만 쓴다
 //   prompts | team | doctor ...                  프롬프트·운영 설정·진단. Herdr 앱 밖에서도 된다
 // wait 종료 코드: 0 보고 있음 / 2 보고 누락(차례는 끝남) / 3 시간 초과(아직 작업 중) / 4 점검 필요(승인 창·종료 등. 보고가 있어도 같다) / 1 오류
 // send·nudge 종료 코드: 0 보냄(차례 시작 확인) / 5 제출 여부 확인 필요 / 6 보내지 않음(범위 겹침·수정 한도·작업 방식 등, scope.mjs) / 8 보내지 않음(담당 파일 줄이 없거나 해석 불가) / 1 오류
@@ -12,9 +13,21 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { memberRole, recordsDir, roleOf, rolesOf } from './team.mjs';
-import { DETAILS, needsBrowser, tr } from './messages.mjs';
-import { ROOT, WIN, Stop, die, findDialog, hc, requireHerdr, run, sleep, statusOf, terminal } from './hc.mjs';
+import { changedTools, say } from './guard.mjs';
+
+// 샌드박스 안의 팀원이 고친 스크립트나 검사 명령을 PM이 샌드박스 밖에서 실행하지 않게, 다른 .hc 스크립트를 불러오기 전에 본다.
+const argv = process.argv.slice(2);
+if (argv[0] === '--changed-ok') argv.shift();
+else {
+  const changed = changedTools();
+  if (changed.length) {
+    console.error(say(`경고: 팀 도구가 커밋된 내용과 달라 실행하지 않았습니다: ${changed.join(', ')}. 누가 왜 바꿨는지 git diff 로 확인하고, 맞으면 커밋한 뒤 다시 실행하세요. 직접 고친 것을 커밋 전에 시험할 때만 명령 앞에 --changed-ok 를 붙이세요.`, `Warning: not run, because team tools differ from the committed version: ${changed.join(', ')}. Check with git diff who changed them and why. If the change is right, commit it and run this again. Put --changed-ok before the command only to try your own change before committing it.`));
+    process.exit(1);
+  }
+}
+const { memberRole, recordsDir, roleOf, rolesOf } = await import('./team.mjs');
+const { DETAILS, needsBrowser, tr } = await import('./messages.mjs');
+const { ROOT, WIN, Stop, die, findDialog, hc, requireHerdr, run, sleep, statusOf, terminal } = await import('./hc.mjs');
 
 const TASKS = join(ROOT, '.hc', 'tasks');
 const REPORTS = join(ROOT, '.hc', 'reports');
@@ -264,7 +277,7 @@ function agyLogSummary(id, target) {
 }
 
 await run(async () => {
-  const [cmd, ...args] = process.argv.slice(2);
+  const [cmd, ...args] = argv;
   if (['prompts', 'team', 'doctor'].includes(cmd)) return node(`${cmd}.mjs`, args).code;
   if (['test', 'check', 'verify', 'release', 'claim', 'status'].includes(cmd)) return node('scope.mjs', [cmd, ...args]).code;
   const command = { send, wait, nudge }[cmd];

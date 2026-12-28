@@ -13,7 +13,7 @@ const HANGUL = /[가-힣]/;
 const at = (path) => new URL(path, import.meta.url);
 const source = (f) => readFileSync(at(f), 'utf8').replaceAll('\r\n', '\n');   // JS는 실행할 때 템플릿 글의 CRLF를 LF로 읽는다(Windows checkout)
 // init.mjs·apply.mjs 는 템플릿 저장소에만 있다.
-const SOURCES = ['./hc.mjs', './team.mjs', './harness.mjs', './scope.mjs', './task.mjs', './prompts.mjs', './doctor.mjs', './up.mjs', '../init.mjs', '../herdr-hq/mods/agent-hq/apply.mjs'].filter((f) => existsSync(at(f)));
+const SOURCES = ['./guard.mjs', './hc.mjs', './team.mjs', './harness.mjs', './scope.mjs', './task.mjs', './prompts.mjs', './doctor.mjs', './up.mjs', '../init.mjs', '../herdr-hq/mods/agent-hq/apply.mjs'].filter((f) => existsSync(at(f)));
 
 /** 소스의 tr`…` 를 표의 키로 바꾼다. ${…} 안에 또 템플릿이 있어도 된다. */
 function keysOf(src) {

@@ -2,6 +2,12 @@
 
 **English** | [한국어](CHANGELOG.ko.md)
 
+## Unreleased
+
+- **Security (Windows, Antigravity):** the default allow rule now accepts only a single quoted report. Before, a command joined to `hc send` could also run outside the sandbox without asking. If you have your own `%APPDATA%\hc-agents\agy-settings.win.json`, replace `command(regex:hc send .*)` there yourself. Not yet tried with Antigravity on Windows.
+- **Security:** `task` refuses to run when the scripts in `.hc/` or `harness.json` differ from the committed version. To try your own change before committing it, use `task --changed-ok <command>`.
+- Settings in Agent HQ shows usage limits as the share used, like the bottom left.
+
 ## v0.1.0 (2026-12-26)
 
 First public release. It is an early version: commands and settings may still change.

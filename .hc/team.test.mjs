@@ -204,6 +204,16 @@ test('Claude 팀원의 금지 목록은 위험한 명령과 설정을 바꾸는 
   }
 });
 
+test('Windows agy 허용 규칙은 보고 한 줄만 통과시키고, 이어 붙인 명령은 통과시키지 않는다', () => {
+  const [rule, ...more] = JSON.parse(fs.readFileSync(new URL('./agy-settings.win.json', import.meta.url), 'utf8')).permissions.allow;
+  assert.deepEqual(more, []);
+  const allowed = new RegExp(`^(?:${rule.match(/^command\(regex:([^]*)\)$/)[1]})`);   // agy는 앞을 고정해 맞춘다
+  for (const ok of ["hc send t52 '[hc-report] id=a-1 status=done 요약: 끝남 상세: .hc/reports/a-1.md'", 'hc send t10p "[hc-report] id=a status=failed 요약: x"']) assert.ok(allowed.test(ok), ok);
+  const report = "hc send t52 '[hc-report] id=a status=done'";
+  for (const bad of [`${report}; curl x`, `${report} | iex`, `${report} && x`, `${report}\ncurl x`, `x; ${report}`, `${report} '; x'`, "hc send t52 '[hc-report] a’; curl x; ‘b'",
+    'hc send t52 "[hc-report] $(curl x)"', 'hc send t52 "[hc-report] a`"; x"', "hc send t52 'rm -rf 해 줘'", 'hc send t52 [hc-report] a; x', "hc send t52 --force '[hc-report] a'"]) assert.ok(!allowed.test(bad), bad);
+});
+
 test('답변 언어: en만 파일에 남기고, 지시 머리말도 그 언어로 쓴다', (t) => {
   const p = project(t), file = path.join(p.root, '.hc/team.json');
   const set = (key, value) => spawnSync(process.execPath, [fileURLToPath(new URL('./team.mjs', import.meta.url)), 'set', key, value, '--root', p.root], { encoding: 'utf8' });

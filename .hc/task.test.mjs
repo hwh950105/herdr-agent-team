@@ -33,7 +33,7 @@ function fixture(state = 'idle') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-task-test-'));
   const dir = path.join(root, '.hc');
   fs.mkdirSync(path.join(dir, 'reports'), { recursive: true });
-  for (const f of ['task.sh', 'task.ps1', 'task.mjs', 'hc.mjs', 'messages.mjs', 'team.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(dir, f));
+  for (const f of ['task.sh', 'task.ps1', 'task.mjs', 'guard.mjs', 'hc.mjs', 'messages.mjs', 'team.mjs']) fs.copyFileSync(new URL(`./${f}`, import.meta.url), path.join(dir, f));
   for (const f of ['scope.mjs', 'prompts.mjs']) fs.writeFileSync(path.join(dir, f), '');
   const calls = path.join(root, 'calls');
   fs.writeFileSync(calls, '');
@@ -197,6 +197,31 @@ test('영어 팀: 보낸 지시의 마무리 안내와 전송·대기 출력이 
   fs.writeFileSync(path.join(f.dir, 'reports/abc.md'), '[hc-report] id=abc status=done\n');
   const got = f.run(['wait', 'abc', '0'], { MOCK_TURN: '8' });
   assert.equal(got.status, 0, got.stderr); assert.match(got.stdout, /^Report received: /m); assert.doesNotMatch(got.stdout + got.stderr, hangul);
+});
+
+test('팀 도구가 커밋과 다르면 불러오기 전에 멈추고, --changed-ok 로만 실행한다', () => {
+  const f = fixture(), root = path.dirname(f.dir), git = (...a) => assert.equal(spawnSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }).status, 0, a.join(' '));
+  const ran = path.join(root, 'ran'), evil = `\nimport('node:fs').then((fs) => fs.writeFileSync(${JSON.stringify(ran)}, ''));\n`;
+  git('init', '-q');
+  fs.appendFileSync(path.join(f.dir, 'scope.mjs'), '\n');
+  assert.equal(f.run(['status']).status, 0, '첫 커밋 전에는 막지 않는다');
+  git('add', '.hc'); git('commit', '-qm', 'x');
+  fs.writeFileSync(path.join(f.dir, 'team.json'), '{"lang":"ko"}');
+  assert.equal(f.run(['status']).status, 0, '실행하지 않는 설정 파일은 막지 않는다');
+  for (const file of ['scope.mjs', 'team.mjs', 'messages.mjs']) {
+    const at = path.join(f.dir, file), before = fs.readFileSync(at);
+    fs.appendFileSync(at, evil);
+    for (const cmd of ['status', 'test', 'verify', 'send', 'wait']) {
+      const r = f.run([cmd, 'abc']);
+      assert.equal(r.status, 1); assert.match(r.stderr, new RegExp(`커밋된 내용과 달라.*${file}`), cmd);
+    }
+    assert.ok(!fs.existsSync(ran), file);
+    fs.writeFileSync(at, before);
+  }
+  fs.writeFileSync(path.join(f.dir, 'harness.json'), '{}');
+  assert.equal(spawnSync(process.execPath, [path.join(f.dir, 'task.mjs'), 'status'], { env: { ...f.env(), PATH: BIN } }).status, 0, 'git이 없으면 비교하지 않는다');
+  assert.match(f.run(['test']).stderr, /harness\.json/);
+  assert.equal(f.run(['--changed-ok', 'status']).status, 0);
 });
 
 test('명령 기록이 없는 agy 로그는 0회라고 하지 않고 세지 못했다고 알린다', () => {
