@@ -62,6 +62,9 @@ test('지시와 보고의 표시는 한국어와 영어를 모두 읽는다', (t
   assert.deepEqual(['브라우저: 필요', 'Browser: required', 'Browser: not required', '브라우저: 필요 없음?', 'Goal: Browser'].map(needsBrowser), [true, true, false, true, false]);
   assert.deepEqual(['판정: 통과', '**Verdict:** fail', 'Verdict: Conditional - ok', '- 최종 판정: 불합격', 'Verdict: passing', 'Verdict: pass | conditional | fail', '## Details\nVerdict: pass'].map(verdictIn),
     ['통과', '불합격', '조건부', '불합격', null, null, null]);
+  for (const text of ['판정: 통과 (중요 지적 0건)', '**판정: 통과**', '판정: 통과 — 문제없음', 'Verdict: pass, no findings', '판정: 통과.']) assert.equal(verdictIn(text), '통과', text);
+  for (const text of ['판정: 통과하지 못함', '판정: 통과 불가', '판정: 통과 여부 미확인', '판정: 통과 / 조건부 / 불합격', 'Verdict: pass with conditions', '판정: 통과 (조건부)', '판정:\n통과 조건을 확인함']) assert.equal(verdictIn(text), null, text);
+  assert.equal(verdictIn('판정: 조건부 통과'), '조건부');
   setLang('en');
   assert.equal(tr`검사 결과: ${'통합'} ${'{0}'}`, 'Check result: 통합 {0}');
 });

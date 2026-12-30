@@ -101,7 +101,7 @@ export async function runChecks(root, { id, full, keyOf }) {
   return { status, code };
 }
 
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+export const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 function complete(first, last) {
   const groups = first.groups ?? (first.scope === 'full' ? ['quick', 'full'] : ['quick']);   // groups: 그때 실행하기로 한 묶음

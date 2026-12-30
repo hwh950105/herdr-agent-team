@@ -39,7 +39,8 @@ function readReport(path, id) {
   const summaryLine = summaryIndex >= 0 ? body.slice(summaryIndex + 1).find((line) => line.trim()) : null;
   const isContent = (line) => line?.trim() && !/^#{1,6}\s/.test(line.trim());
   const summary = isContent(summaryLine) ? summaryLine : body.find(isContent);
-  return { status: match?.[1] === id ? match[2] : 'unknown', verdict: verdictIn(file.text), ms: file.ms, summary: truncate(summary?.trim() ?? '', 200) };
+  const status = match?.[1] === id ? match[2] : 'unknown';
+  return { status, verdict: status === 'done' ? verdictIn(file.text) : null, ms: file.ms, summary: truncate(summary?.trim() ?? '', 200) };
 }
 
 function truncate(text, length) {
@@ -58,31 +59,33 @@ function optional(read) {
   try { return read(); } catch { return null; }
 }
 
-/** 작업별 마지막 검사 실행의 결과. 지금 소스와 맞는지는 판정하지 않는다(판정은 scope.mjs status). */
+const SUITE = Symbol('suite'); // 통합 검사(작업 ID 없는 full 실행)의 키
+/** 작업별 마지막으로 시작한 검사의 결과. 기준은 .hc/harness.mjs judge와 같고, 지금 소스와 맞는지만 판정하지 않는다(판정은 scope.mjs status). */
 function readChecks(hc) {
-  const last = new Map();
-  const runs = new Map();
-  let suite = null; // 마지막 통합 검사(작업 ID 없는 full 실행)
+  const latest = new Map(); // 작업 ID → { first, end, broken }
   for (const line of (optional(() => readFile(join(hc, 'results.jsonl')))?.text ?? '').split('\n')) {
     if (!line.trim()) continue;
     let row = null;
     try { row = JSON.parse(line); } catch { /* 아래에서 깨진 줄로 처리 */ }
     if (row?.event === 'start') {
-      runs.set(row.run, row);
-      last.set(row.id, 'unfinished');
-      if (row.id === null && row.scope === 'full') suite = { run: row.run, status: 'unfinished', ms: row.at ?? null };
+      latest.set(row.id, { first: row });
+      if (row.id === null && row.scope === 'full') latest.set(SUITE, { first: row });
     } else if (row?.event === 'end') {
-      const begun = runs.get(row.run);
-      const moved = row.status === 'pass' && begun && begun.key !== row.key;   // 검사 도중 소스가 바뀌어 통과로 볼 수 없다
-      const status = !moved && ['pass', 'fail', 'timeout', 'cancelled'].includes(row.status) ? row.status : 'unknown';
-      if (begun) last.set(begun.id, status);
-      if (suite?.run === row.run) suite = { run: row.run, status, ms: row.at ?? null };
+      for (const it of latest.values()) if (it.first.run === row.run) it.end = row; // 먼저 시작한 검사가 늦게 끝난 것은 버린다
     } else {
-      for (const id of last.keys()) last.set(id, 'unknown'); // 어느 작업의 결과였는지 알 수 없다
-      if (suite) suite.status = 'unknown';
+      for (const it of latest.values()) it.broken = true; // 어느 작업의 결과였는지 알 수 없다
     }
   }
-  return { last, suite: suite && { status: suite.status, ms: suite.ms } };
+  const statusOf = ({ first, end, broken }) => {
+    if (broken) return 'unknown';
+    if (!end) return 'unfinished';
+    if (end.status !== 'pass') return ['fail', 'timeout', 'cancelled'].includes(end.status) ? end.status : 'unknown';
+    // 도중에 소스가 바뀌었거나 고정할 수 없었던 검사, 계획한 명령을 다 돌리지 않은 기록은 통과로 보지 않는다.
+    const complete = end.code === 0 && Array.isArray(end.checks) && end.checks.length > 0 && end.checks.length === end.planned && end.checks.every((c) => c?.code === 0);
+    return first.key && first.key === end.key && complete ? 'pass' : 'unknown';
+  };
+  const suite = latest.get(SUITE);
+  return { last: new Map([...latest].map(([id, it]) => [id, statusOf(it)])), suite: suite ? { status: statusOf(suite), ms: (suite.end ?? suite.first).at ?? null } : null };
 }
 
 /** 운영 설정과, 커밋하지 않은 변경이 있는지(있으면 기동 스크립트가 터미널을 띄우지 않는다). git이 없으면 null. */
@@ -120,6 +123,7 @@ function readTask(hc, id, checks) {
   const unsent = !env || /^PENDING=1\r?$/m.test(env.text);   // 아직 보내지 않았거나 상대가 받았는지 확인하지 못했다
   const text = body?.text ?? '';
   const header = text.split(/\r?\n/, 1)[0].match(/^\[hc-task\]\s+id=(\S+)\s+from=(\S+)/);
+  if (!scope && !env && header?.[1] !== id) return null;   // .hc/tasks 에 둔 메모(수정 명세 등)
   let goal = field(text, '목표') ?? '';
   if (isClaim && !goal) {
     const rawScope = scope.data.scope?.raw;
@@ -182,7 +186,7 @@ function readTasks(hc, limit) {
   }
   tasks.sort((a, b) => b.last_ms - a.last_ms);
   events.sort((a, b) => b.ms - a.ms);
-  const openTasks = tasks.slice(limit).filter(({ state, report }) => state === 'working' || state === 'pending' || state === 'blocked' || (state === 'done' && report?.verdict === '불합격'));
+  const openTasks = tasks.slice(limit).filter(({ state, report }) => state === 'working' || state === 'pending' || state === 'blocked' || (state === 'done' && ['불합격', '조건부'].includes(report?.verdict)));
   return { tasks: tasks.slice(0, limit), open_tasks: openTasks, events: events.slice(0, 60), suite };
 }
 

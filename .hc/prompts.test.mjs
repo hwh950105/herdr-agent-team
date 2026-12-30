@@ -61,7 +61,7 @@ test('진단은 끊어진 팀 규칙, 빠진 필수 항목, 전체 허용, 무�
 });
 
 test('Herdr 앱 밖에서도 prompts·doctor를 실행할 수 있다', () => {
-  const env = { ...process.env };
+  const env = { ...process.env, HC_SCOPE_STATE: mkdtempSync(join(tmpdir(), 'hc-state-')) };   // 샌드박스에서는 실제 기록 폴더를 읽지 못한다
   delete env.HC_TERMINAL_ID;
   const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./task.mjs', import.meta.url)), '--changed-ok', ...args], { env, encoding: 'utf8' });   // 고치는 중인 저장소에서도 돈다
   assert.match(run('prompts', 'validate').stdout, /프롬프트 검증 통과|Prompts are valid/);

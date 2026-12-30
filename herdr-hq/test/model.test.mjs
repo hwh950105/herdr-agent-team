@@ -156,7 +156,7 @@ test('역할 순서와 주소순을 지키고 빈 자리, fallback, 표시 필�
   assert.deepEqual(a, {
     id: 'a', address: 'a', role: roles.roles.find((r) => r.key === 'dev1'), lead: false, name: 'Dev 1', state: 'IDLE', status: 'idle',
     since_ms: now - 1000, uptime_ms: 3000, app: 'codex', ai: null, program: 'Codex', msg: '검토 중', cwd, task: null, open_tasks: 0,
-    model: { name: null, source: null, configured: null, mismatch: false }, activity_ms: null, usage: null, limits: [],
+    model: { name: null, source: null, configured: null, mismatch: false }, launch: null, activity_ms: null, usage: null, limits: [],
   });
   assert.equal(emptySeat.state, 'OFFLINE');
   assert.equal(emptySeat.address, null);
@@ -323,6 +323,22 @@ test('실행 중인 AI나 모델이 설정과 다르면 다시 띄우라고 알�
   assert.match(restartReason({ ...live, model: { name: 'm-1', mismatch: true } }, { ai: 'codex' }, AIS), /m-1/);
   assert.equal(restartReason({ ...live, state: 'OFFLINE' }, { ai: 'claude' }, AIS), null);
   assert.equal(restartReason(undefined, { ai: 'claude' }, AIS), null);
+  // 실행 인자로 고른 모델·생각 깊이가 설정(기본값 포함)과 다를 때
+  const started = (argv, set) => restartReason({ ...model({ terminals: [terminal('t1', { name: 'p-dev1', foreground: { argv } })] }).members.find(({ id }) => id === 't1'), app: set.ai }, set, AIS);
+  assert.match(started(['/x/claude', '--model', 'opus'], { ai: 'claude', model: null }), /opus/);
+  assert.match(started(['/x/agy', '--model', 'g-1'], { ai: 'agy', model: 'g-2' }), /g-1/);
+  assert.match(started(['/x/codex', '-c', 'model_reasoning_effort="high"'], { ai: 'codex', effort: 'low' }), /high/);
+  assert.equal(started(['/x/codex', '--model', 'm', '-c', 'model_reasoning_effort="high"'], { ai: 'codex', model: 'm', effort: 'high' }), null);
+  assert.equal(started(['/bin/zsh'], { ai: 'claude', model: 'opus' }), null, '실행 인자를 모르면 알리지 않는다');
+});
+
+test('닫은 작업은 답변 필요로 보이지 않고, 열린 작업을 현재 작업으로 고른다', () => {
+  const see = (...tasks) => model({ terminals: [terminal('worker')], tasks }).members.find(({ id }) => id === 'worker');
+  const asked = task({ id: 'old', state: 'blocked', report: blocked });
+  assert.equal(see(asked).state, 'ASKING');
+  const closed = { ...asked, state: 'released', closed: { type: 'released', ms: now }, last_ms: now };
+  assert.notEqual(see(closed).state, 'ASKING');
+  assert.equal(see(closed, task({ id: 'new', state: 'working', last_ms: now - 5000 })).task.id, 'new');
 });
 
 test('CLI가 알려 준 목록에서 고를 수 있는 모델만 뽑고, 읽지 못하면 빈 목록이다', () => {

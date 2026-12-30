@@ -121,6 +121,10 @@ function check(data) {
   return { ...base, roles: checkRoles(Object.hasOwn(data, 'roles') ? data.roles : {}) };
 }
 
+/** team.json 의 내용. 설치와 수정이 같은 모양으로 써야 값을 되돌렸을 때 커밋된 파일과 같아진다.
+ *  기본 언어는 적지 않는다: 관제실이 고친 파일을 lang을 모르는 옛 템플릿의 team.mjs도 읽을 수 있어야 한다. */
+export const teamText = (team) => `${JSON.stringify({ ...team, lang: team.lang === 'ko' ? undefined : team.lang, roles: slim(team.roles) }, null, 2)}\n`;
+
 /** 한 항목만 바꿔 저장한다. 결과 전체가 올바를 때만 쓰고, 지금 파일이 잘못돼 있으면 덮어쓰지 않는다. */
 export function setTeam(root, key, text) {
   if (!existsSync(join(root, '.hc'))) throw new Refuse(tr`.hc 폴더가 없습니다: ${root}`, 1);
@@ -149,8 +153,7 @@ export function setTeam(root, key, text) {
   const file = join(root, '.hc', 'team.json');
   const tmp = `${file}.${process.pid}.tmp`;
   try {
-    // 기본 언어는 적지 않는다: 관제실이 고친 파일을 lang을 모르는 옛 템플릿의 team.mjs도 읽을 수 있어야 한다.
-    writeFileSync(tmp, `${JSON.stringify({ ...next, lang: next.lang === 'ko' ? undefined : next.lang, roles: slim(next.roles) }, null, 2)}\n`, { flag: 'wx' });
+    writeFileSync(tmp, teamText(next), { flag: 'wx' });
     renameSync(tmp, file);
   } catch (e) { rmSync(tmp, { force: true }); throw new Refuse(tr`.hc/team.json 을 저장하지 못했습니다: ${e.code ?? e.message}`, 1); }
   return next;

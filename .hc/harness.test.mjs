@@ -40,6 +40,7 @@ test('harness.json이 없으면 증거 없이도 예전처럼 verify 되고 test
   const r = p.run('test', 'A');
   assert.equal(r.code, 1); assert.match(r.err, /harness\.example\.json/);
   assert.equal(p.run('verify', 'A', '확인').code, 0);
+  assert.equal(p.row('A'), 'NONE');
   assert.match(p.run('status').out, /통합 검사: 없음/);
 });
 
@@ -169,6 +170,12 @@ test('추가 검사가 없다고 full을 비워 두면 quick만 한 번 돌리�
   const r = p.run('test', '--full');
   assert.equal(r.code, 0, r.err); assert.match(r.out, /통합 PASS/);
   assert.equal(fs.readFileSync(path.join(p.root, '.hc/tasks/n'), 'utf8'), 'x');
+});
+
+test('예약이 없어도 status는 통합 검사 결과를 보여 준다', (t) => {
+  const p = project(t);
+  assert.equal(p.run('test', '--full').code, 0);
+  assert.match(p.run('status').out, /예약 기록 없음[^]*통합 검사: PASS/);
 });
 
 test('기록 판정: 불완전한 성공, 깨진 줄, 다시 실행한 뒤의 회복', (t) => {

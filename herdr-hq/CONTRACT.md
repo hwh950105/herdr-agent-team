@@ -61,7 +61,7 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
     "worktree": false,                // git rev-parse --git-dir 와 --git-common-dir 가 다르면 true
     "ahead": 0, "behind": 0,          // 업스트림 없으면 null
     "changes": { "modified": 3, "added": 0, "deleted": 0, "untracked": 1, "conflicted": 0 },
-    "files": [" M .gitignore", "?? herdr-hq/"], // Git 상태 앞 20개, XY + 공백 + 실제 경로(이름 변경·복사는 새 경로)
+    "files": [" M .gitignore", "?? herdr-hq/"], // Git 상태 앞 20개(전체 수는 changes의 합), XY + 공백 + 저장소 맨 위 폴더 기준 경로(이름 변경·복사는 새 경로)
     "commits": [{ "hash": "…", "short": "…", "parents": [], "refs": [], "author": "…", "ms": 0, "subject": "…" }] // git log 최근 40개
   },
   "agents": {                         // --agent로 받은 주소별. 세션 기록을 못 찾거나 형식이 바뀌었으면 null(미확인)
@@ -96,18 +96,18 @@ node feed.mjs <프로젝트 폴더> [--limit N] [--agent <주소>:<앱>:<PID>]..
       "sent_ms": 1796900000000,       // tasks/<id>.md mtime (claim이면 scope.json mtime)
       "report": {                     // reports/<id>.md 없으면 null
         "status": "done",             // 첫 줄 "[hc-report] id=<id> status=(done|failed|blocked)", 형식 불일치면 "unknown"
-        "verdict": null,              // 요약의 "판정: 통과|조건부|불합격". 없으면 null
+        "verdict": null,              // done 보고 요약의 "판정: 통과|조건부|불합격". 없거나 애매하면("통과하지 못함" 등) null
         "ms": 1796910000000,          // mtime
         "summary": "…"                // "## 요약" 다음 첫 비어있지 않은 줄, 없으면 첫 줄 다음 첫 내용 줄. 200자 자름
       },
       "closed": null,                 // tasks/<id>.verified.json → {"type":"verified","ms","note"}, released.json → {"type":"released","ms","note":reason}
       "check": null,                  // {"status","verified"}. verified:true는 verify 때 저장된 증거(PASS·PARTIAL·MANUAL, 증거 없이 확정했으면 NONE),
-                                      // false는 results.jsonl의 마지막 실행(pass·fail·timeout·cancelled·unfinished·unknown, 검사 도중 소스가 바뀐 통과도 unknown). 지금 소스와 맞는지는 판정하지 않는다
+                                      // false는 results.jsonl의 마지막 실행(pass·fail·timeout·cancelled·unfinished·unknown, 검사 도중 소스가 바뀌었거나 계획한 명령을 다 돌리지 않은 통과도 unknown). 지금 소스와 맞는지는 판정하지 않는다
       "state": "done",                // released > verified > report.status > (env 있고 PENDING=1이 아님 ? "working" : "pending")
       "last_ms": 1796910000000        // sent_ms, report.ms, closed.ms 중 최대
     }
   ],
-  "open_tasks": [],                   // tasks 한도 밖의 working·pending·blocked와 닫지 않은 불합격 검토 전체(같은 항목 형식과 정렬, tasks와 중복 없음)
+  "open_tasks": [],                   // tasks 한도 밖의 working·pending·blocked와 닫지 않은 불합격·조건부 검토 전체(같은 항목 형식과 정렬, tasks와 중복 없음)
   "events": [                         // 모든 task에서 만든 이벤트, ms 내림차순, 최대 60개
     { "ms": 1796900000000, "type": "assign", "id": "rv1124-a1", "from": "t2",  "to": "t1f", "text": "<goal>" },
     { "ms": 1796910000000, "type": "report", "id": "rv1124-a1", "from": "t1f", "to": "t2",  "status": "done", "text": "<summary>" },
@@ -166,14 +166,14 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
 2. 후보 중 live 자식(다른 터미널의 `parent`가 자기 주소)이 가장 많은 것이 리더. 동률이면 `status_ms`가 큰 것. 후보가 없으면 리더 없음.
 3. 팀원 = 리더 + `parent === 리더`인 터미널(live 또는 종료 시각이 10분 이내). 종료 시각은 `finished_ms`를 우선하고 없으면 `status_ms`를 쓴다. 리더 없으면 후보 전부를 팀원으로(역할 매칭은 동일).
 
-상태 판정(위에서부터 첫 해당, 팀원 m, m의 "현재 작업" = feed.tasks와 feed.open_tasks에서 target===m.address인 가장 최근 것):
+상태 판정(위에서부터 첫 해당, 팀원 m, m의 "현재 작업" = feed.tasks와 feed.open_tasks에서 target===m.address인 것 중 열린 것 먼저, 그다음 가장 최근 것):
 
 | 상태 | 조건 (실제 데이터만) |
 |---|---|
 | OFFLINE | 터미널 없음(seat 빈 자리) 또는 state가 live가 아님(exit_code 0) |
-| ERROR | state가 live가 아니고 exit_code가 0이 아님, status==="error", 또는 현재 작업 report.status==="failed"이고 그 보고가 10분 이내이고 m이 working이 아님 |
+| ERROR | state가 live가 아니고 exit_code가 0이 아님, status==="error", 또는 닫지 않은 현재 작업 report.status==="failed"이고 그 보고가 10분 이내이고 m이 working이 아님 |
 | BLOCKED | status==="blocked"(권한·신뢰 창) |
-| ASKING | 현재 작업 report.status==="blocked"(10분 이내, working 아님). 보고로 답을 기다린다. 알림은 그 작업을 닫을 때까지 남는다 |
+| ASKING | 닫지 않은 현재 작업 report.status==="blocked"(10분 이내, working 아님). 보고로 답을 기다린다. 알림은 그 작업을 닫을 때까지 남는다 |
 | COMMUNICATING | m이 from 또는 to인 feed 이벤트가 20초 이내 |
 | TESTING | status==="working"이고 (현재 작업이 열려 있고 browser===true, 또는 foreground.name이 테스트 실행기 `pytest` `vitest` `jest` `playwright` 포함, 또는 역할 zone==="qa") |
 | WORKING | status==="working" |
@@ -222,7 +222,7 @@ THINKING은 Herdr가 working과 구분해 주지 않으므로 판정하지 않�
   "counts": { "total": 4, "OFFLINE": 1, "WORKING": 2, … },   // STATES 모든 키 포함(0 포함)
   "alerts": [{ "level": "error" | "warn", "text": "…", "member": "t3g" | null }],
                                          // 순서: BLOCKED → ERROR·feed 실패 → working인데 max(since, activity) 이후 10분 이상 무활동(활동 시각을 모르면 판정 안 함)
-                                         // → working 30분 이상(무활동과 겹치면 무활동만) → 보고 누락 의심(열린 작업인데 대상이 idle이고 sent 5분 경과)·닫지 않은 불합격 검토 → 모델 불일치. 모두 안내만 한다
+                                         // → working 30분 이상(무활동과 겹치면 무활동만) → 보고 누락 의심(열린 작업인데 대상이 idle이고 sent 5분 경과)·닫지 않은 불합격·조건부 검토 → 모델 불일치. 모두 안내만 한다
   "unsupported": [ … ]
 }
 ```

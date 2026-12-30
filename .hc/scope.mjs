@@ -17,9 +17,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { terminal, which } from './hc.mjs';
+import { WIN, sleep, terminal, which } from './hc.mjs';
 import { field, tr, valueOf, verdictIn } from './messages.mjs';
-import { Refuse, configText, judge, planOf, runChecks } from './harness.mjs';
+import { Refuse, alive, configText, judge, planOf, runChecks } from './harness.mjs';
 import { LEVELS, loadTeam, memberRole, recordsDir, roleOf, rolesOf, stateDir } from './team.mjs';
 
 const SAFE_CWD = path.dirname(process.execPath);   // Windows는 PATH보다 작업 폴더의 실행 파일을 먼저 찾으므로 프로젝트 폴더에서 git을 부르지 않는다
@@ -212,7 +212,9 @@ const readJson = (p, valid) => {
       const value = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
       if (isObject(value) && valid(value)) return value;
     }
-  } catch { /* 읽거나 해석할 수 없는 기록도 판정 불가다. */ }
+  } catch (e) {
+    if (['EPERM', 'EACCES'].includes(e.code)) throw e;   // 샌드박스: 아래 CLI 가 따로 안내한다
+  }   // 해석할 수 없는 기록도 판정 불가다
   throw new Refuse(tr`판정 불가: 기록을 읽을 수 없거나 형식이 올바르지 않습니다: ${p}`, 8);
 };
 /** 기록 폴더를 처음 만들 때 옛 위치(.hc/tasks)의 기록을 한 번만 옮겨 담는다(원본은 남는다). */
@@ -222,7 +224,22 @@ function ensureState() {
   const tmp = `${dir}.${process.pid}.tmp`;
   fs.mkdirSync(tmp, { recursive: true, mode: 0o700 });
   for (const n of fs.existsSync(TASKS) ? fs.readdirSync(TASKS) : []) if (/\.(scope|verified|released)\.json$/.test(n)) fs.copyFileSync(path.join(TASKS, n), path.join(tmp, n));
-  fs.renameSync(tmp, dir);
+  try { fs.renameSync(tmp, dir); } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); if (!fs.existsSync(dir)) throw e; }   // 동시에 실행한 다른 명령이 먼저 만들었다
+}
+/** 예약은 겹침을 본 뒤에 기록을 쓰므로 한 번에 하나만 한다. 동시에 부르면 둘 다 통과하지 않게 차례를 기다린다. */
+async function withLock(work) {
+  ensureState();
+  const lock = path.join(stateDir(ROOT), 'reserve.lock');
+  for (const end = Date.now() + 60_000; ; await sleep(100)) {
+    try { fs.writeFileSync(lock, String(process.pid), { flag: 'wx' }); break; }
+    catch (e) { if (e.code !== 'EEXIST' && !(WIN && ['EPERM', 'EBUSY'].includes(e.code))) throw e; }
+    let owner = 0;
+    try { owner = Number(fs.readFileSync(lock, 'utf8')); } catch { continue; }
+    // shortcut: 죽은 잠금을 둘이 동시에 치우면 새 잠금을 지울 수 있다. 강제 종료 직후에 동시 예약이 잦아지면 이름을 바꿔 치우는 방식으로 고친다.
+    if (owner && !alive(owner)) fs.rmSync(lock, { force: true });
+    else if (Date.now() > end) throw new Refuse(tr`다른 예약이 끝나지 않아 멈췄습니다. 실행 중인 예약이 없으면 이 파일을 지우고 다시 하세요: ${lock}`, 1);
+  }
+  try { return work(); } finally { fs.rmSync(lock, { force: true }); }
 }
 const writeJson = (id, ext, o) => {
   ensureState();
@@ -272,7 +289,7 @@ function verdictOf(id) {
 function verdictProblem(rec) {
   if (recordState(rec, {}) !== 'done') return null;
   const verdict = verdictOf(rec.id);
-  if (verdict === '불합격') return '불합격';
+  if (verdict === '불합격' || (verdict === '조건부' && isReadOnly(rec))) return verdict;
   return !verdict && ['검토', '검증'].includes(rec.mode) ? '판정 없음' : null;
 }
 export function stateOf(rec) {
@@ -413,21 +430,32 @@ const CHECK_CONFIG = new RegExp(`(^|/)(${[
 export const isCheckConfig = (file) => CHECK_CONFIG.test(file);
 
 // 바뀐 파일의 내용에서 새로 생긴 줄만 알린다. shortcut: 모양이 분명한 것만 찾으므로 알림이 없다고 안전한 것은 아니다. 약해진 단언은 QA가 본다.
-const BYPASS = /\b(?:test|it|describe|suite|context|t)\.(?:skip|only)\b|\bx(?:it|describe|test)\(|\bskip: ?true\b|\bpytest\.(?:mark\.)?(?:skip|xfail)|@unittest\.skip|@Disabled\b|\bt\.Skip(?:Now)?\(|#\[ignore\b|eslint-disable|@ts-(?:ignore|nocheck|expect-error)|biome-ignore|# ?noqa\b|# ?type: ?ignore|\bnolint\b|pylint: ?disable|rubocop:disable|(?:istanbul|c8|v8) ignore/;
+const BYPASS = /\b(?:test|it|describe|suite|context|t)(?:\.concurrent)?\.(?:skip|only|fixme|skipIf|runIf)\b|\bx(?:it|describe|test)\(|\bpytest\.(?:mark\.)?(?:skip|xfail)|@unittest\.skip|@(?:Disabled|Ignore)\b|\bt\.Skip(?:Now)?\(|#\[ignore\b|eslint-disable|@ts-(?:ignore|nocheck|expect-error)|biome-ignore|# ?noqa\b|# ?type: ?ignore|\bnolint\b|pylint: ?disable|rubocop:disable|(?:istanbul|c8|v8) ignore/;
+const BYPASS_IN_TEST = /\bf(?:it|describe)\(|\bskip: ?true\b|\b(?:test|it)\.todo\b/;   // 일반 코드에도 흔한 모양이라 시험 파일에서만 본다
 const SECRETS = [
   ['Anthropic', /\bsk-ant-[\w-]{20,}/], ['OpenAI', /\bsk-(?:proj-[\w-]{20,}|[A-Za-z0-9]{20,})/], ['GitHub', /\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{40,}/],
-  ['AWS', /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/], ['Google', /\bAIza[\w-]{35}/], ['Slack', /\bxox[abprs]-[\w-]{10,}/], ['private key', /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/],
+  ['AWS', /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/], ['Google', /\bAIza[\w-]{35}/], ['Slack', /\bxox[abprs]-[\w-]{10,}/],
+  ['Stripe', /\b[sr]k_live_[A-Za-z0-9]{16,}/], ['Supabase', /\bsb_secret_[\w-]{20,}/], ['npm', /\bnpm_[A-Za-z0-9]{36}\b/], ['GitLab', /\bglpat-[\w-]{20,}/], ['private key', /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/],
 ];
 const TEST_FILE = /(^|\/)(tests?|__tests__|specs?)\/|[._-](test|spec)\.\w+$|(^|\/)test_[^/]+\.py$/i;
 const MAX_TEXT = 1 << 20;
 /** 검사를 건너뛰게 하는 표시와 비밀 키 모양이 새로 생긴 자리. 비밀 값은 절대 돌려주지 않는다. git이 무시하는 파일(.env 등)은 보지 않는다. */
-function contentNotes(rec, rows) {
+function contentNotes(rec, rows, now) {
   const mine = rows.filter((r) => !r.where.startsWith('other:') && !r.file.startsWith('.git/'));
   const visible = new Set(Object.keys(sourceOf(Object.fromEntries(mine.map((r) => [r.file, r.kind])))));
   const bypass = [], secrets = [];
+  // 작업을 시작할 때의 커밋에 있던 내용. 필터를 실행하지 않는 cat-file 로 읽고, 없는 객체를 원격에서 받지 않는다.
+  const committed = (file) => {
+    const r = spawnSync('git', ['-C', ROOT, 'cat-file', 'blob', `${rec.head || 'HEAD'}:./${file}`], { cwd: SAFE_CWD, env: { ...process.env, GIT_NO_LAZY_FETCH: '1' }, maxBuffer: 1 << 28, windowsHide: true });
+    return r.status === 0 ? r.stdout : null;
+  };
+  const linesOf = (blob) => (blob ? blob.toString('utf8').split(/\r?\n/).map((l) => l.trim()) : []);
+  const sha1 = (data) => crypto.createHash('sha1').update(data).digest('hex');
+  const created = new Set(mine.filter((r) => hashAt(rec.baseline, r.file) === undefined).map((r) => hashAt(now, r.file)));   // 이름만 바꾼 시험 파일은 지운 것이 아니다
+  let moved = null;   // 지워진 파일의 줄: 옮긴 줄을 새것으로 보지 않는다
   for (const { file, gone } of mine) {
     if (!visible.has(file)) continue;
-    if (gone) { if (TEST_FILE.test(file)) bypass.push(tr`${file}(시험 파일 삭제)`); continue; }
+    if (gone) { if (TEST_FILE.test(file) && !created.has(hashAt(rec.baseline, file))) bypass.push(tr`${file}(시험 파일 삭제)`); continue; }
     let lines;
     try {
       const at = path.join(ROOT, file), info = fs.lstatSync(at);
@@ -438,17 +466,19 @@ function contentNotes(rec, rows) {
     } catch { continue; }   // 그사이 지워졌거나 읽을 수 없으면 범위 검사가 알린다
     const isDoc = /\.(md|mdx|txt|rst)$/i.test(file);
     const found = lines.flatMap((line, i) => [
-      ...(!isDoc && BYPASS.test(line) ? [{ line, at: `${file}:${i + 1}`, list: bypass }] : []),
+      ...(!isDoc && (BYPASS.test(line) || (TEST_FILE.test(file) && BYPASS_IN_TEST.test(line))) ? [{ line, at: `${file}:${i + 1}`, list: bypass }] : []),
       ...SECRETS.filter(([, shape]) => shape.test(line)).slice(0, 1).map(([kind]) => ({ line, at: `${file}:${i + 1}(${kind})`, list: secrets })),
     ]);
     if (!found.length) continue;
-    // 작업을 시작할 때의 커밋에 이미 있던 줄은 뺀다. 필터를 실행하지 않는 cat-file 로 읽고, 없는 객체를 원격에서 받지 않는다.
-    const old = spawnSync('git', ['-C', ROOT, 'cat-file', 'blob', `${rec.head || 'HEAD'}:./${file}`], { cwd: SAFE_CWD, env: { ...process.env, GIT_NO_LAZY_FETCH: '1' }, encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
-    const before = old.status === 0 ? old.stdout.split(/\r?\n/).map((l) => l.trim()) : [];
+    const old = committed(file), start = hashAt(rec.baseline, file);
+    const lines0 = old || start !== undefined ? linesOf(old) : moved ??= mine.filter((r) => r.gone).flatMap((r) => linesOf(committed(r.file)));
+    // 예약에는 내용이 아니라 해시만 있다. 시작할 때의 파일이 커밋과 달랐으면(또는 커밋이 없으면) 어느 줄이 새것인지 알 수 없다.
+    const known = start === undefined || (old && [sha1(old), sha1(old.toString('utf8').replace(/\r?\n/g, '\r\n'))].includes(start));
+    const before = new Map([[bypass, [...lines0]], [secrets, [...lines0]]]);
     for (const { line, at, list } of found) {
-      const i = before.indexOf(line.trim());
-      if (i >= 0 && list === bypass) before.splice(i, 1);   // 같은 줄을 하나 더 늘린 것은 새것이다
-      else if (i < 0) list.push(at);
+      const rest = before.get(list), i = rest.indexOf(line.trim());
+      if (i >= 0) rest.splice(i, 1);   // 같은 줄을 하나 더 늘린 것은 새것이다
+      else list.push(known ? at : tr`${at}(작업 전부터 있던 줄일 수 있음)`);
     }
   }
   const show = (list) => list.slice(0, 5).join(', ') + (list.length > 5 ? tr` 외 ${list.length - 5}개` : '');
@@ -459,7 +489,7 @@ function contentNotes(rec, rows) {
 }
 
 function cmdCheck(id, { quiet, classified } = {}) {
-  const { rec, rows } = classified || classify(id);
+  const { rec, rows, now } = classified || classify(id);
   const lines = [tr`검사: ${id} (${rec.target}) 범위=${rec.scope.status === 'applied' ? rec.scope.entries.map((e) => e.p + (e.dir ? '/' : '')).join(', ') || tr`(없음)` : tr`미적용`}`];
   const ignored = rec.scope.entries.length ? ignoredDirs(ROOT) : [];
   const excluded = rec.scope.entries.filter((entry) => hasSkippedPrefix(entry.p) || ignored.some((dir) => under(entry.p, dir)));
@@ -476,7 +506,7 @@ function cmdCheck(id, { quiet, classified } = {}) {
   }
   const loosened = rows.filter((r) => !r.where.startsWith('other:') && isCheckConfig(r.file));
   if (loosened.length) lines.push(tr`주의: 검사 설정이 들어 있을 수 있는 파일이 바뀌었습니다: ${loosened.map((r) => `${r.file}(${r.kind})`).join(', ')}. 코드를 고치는 대신 검사를 느슨하게 하지 않았는지 diff로 확인하세요.`);
-  lines.push(...contentNotes(rec, rows));
+  lines.push(...contentNotes(rec, rows, now));
   const unowned = rows.filter((r) => r.where === 'unowned').length;
   let code = 0;
   if (rec.scope.status !== 'applied') { lines.push(tr`판정 불가: 담당 파일을 해석할 수 없어 범위 검사를 할 수 없습니다(직접 diff로 확인).`); code = 8; }
@@ -553,25 +583,24 @@ function cmdSettle(id) {
   if (!rec || !isReadOnly(rec) || stateOf(rec) !== 'done') return 0;
   const problem = verdictProblem(rec);
   if (problem) {
-    out(tr`예약 유지: ${id} 의 검토 결과가 '${tr(problem)}'입니다. ${problem === '불합격' ? tr`지적을 고치고 다시 검토받은` : tr`보고 요약에서 '판정: 통과 | 조건부 | 불합격' 줄을 찾지 못했습니다. 보고를 읽고 판단한`} 뒤 release ${id} <처리 결과> 로 닫으세요.`);
+    out(tr`예약 유지: ${id} 의 검토 결과가 '${tr(problem)}'입니다. ${problem === '불합격' ? tr`지적을 고치고 다시 검토받은` : problem === '조건부' ? tr`남은 지적을 고치거나 미루기로 정한` : tr`보고 요약에서 '판정: 통과 | 조건부 | 불합격' 줄을 찾지 못했습니다. 보고를 읽고 판단한`} 뒤 release ${id} <처리 결과> 로 닫으세요.`);
     return 0;
   }
   const classified = classify(id);
-  if (cmdCheck(id, { classified, quiet: true }) !== 0) {
-    out(tr`예약 유지: ${id} 는 읽기 전용인데 그동안 범위 밖 파일이 바뀌었습니다. check ${id} 로 확인하고 release 로 닫으세요.`);
-    return 0;
-  }
-  writeJson(id, 'released.json', { at: new Date().toISOString(), reason: tr`읽기 전용 작업 완료(자동)`, hashes: ownedSnapshot(rec, classified.now) });
-  out(tr`예약 닫음: ${id} (읽기 전용, 바뀐 파일 없음)`);
+  cmdCheck(id, { classified, quiet: true });
+  // 공유 폴더라 다른 사람이 바꾼 것이 대부분이다. 열어 두면 아무도 닫지 않으므로 닫되, 바뀐 파일을 알리고 사유에 남긴다.
+  const strays = classified.rows.filter((r) => r.where === 'unowned').map((r) => r.file);
+  const names = strays.slice(0, 5).join(', ') + (strays.length > 5 ? tr` 외 ${strays.length - 5}개` : '');
+  writeJson(id, 'released.json', { at: new Date().toISOString(), reason: strays.length ? tr`읽기 전용 작업 완료(자동). 그동안 바뀐 파일 ${strays.length}개: ${names}` : tr`읽기 전용 작업 완료(자동)`, hashes: ownedSnapshot(rec, classified.now) });
+  out(strays.length ? tr`예약 닫음: ${id} (읽기 전용). 주의: 그동안 예약되지 않은 파일 ${strays.length}개가 바뀌었습니다: ${names}. 이 작업이 바꾼 것이 아닌지 확인하세요(공유 폴더라 도구로는 알 수 없음).` : tr`예약 닫음: ${id} (읽기 전용, 바뀐 파일 없음)`);
   return 0;
 }
 
 function cmdStatus(all) {
   const recs = allRecords().map((r) => ({ r, endings: readEndings(r.id) }));
-  if (!recs.length) { out(tr`예약 기록 없음`); return 0; }
   const now = scan();
   const source = configText(ROOT) === null ? null : sourceOf(now);
-  out(tr`작업ID\t대상\t상태\t판정\t수정\t범위${source ? tr`\t검사` : ''}`);
+  out(recs.length ? tr`작업ID\t대상\t상태\t판정\t수정\t범위\t검사` : tr`예약 기록 없음`);
   const open = recs.filter(({ endings }) => !endings.verified && !endings.released);
   for (const { r, endings } of all ? recs : open) {
     let st = recordState(r, endings);
@@ -584,8 +613,8 @@ function cmdStatus(all) {
     const fix = r.attempt ? `${r.attempt}/${MAX_FIX} ←${r.fixOf}` : '-';
     const sc = r.scope.status === 'applied' ? r.scope.entries.map((e) => e.p + (e.dir ? '/' : '')).join(', ') || tr`(없음)` : tr`미적용`;
     const ended = endings.verified || endings.released;
-    const proof = !source ? '' : `\t${ended ? endings.verified?.evidence?.status ?? '-' : judge(ROOT, r.id, sourceKey(r, source)).status}`;
-    out(`${r.id}\t${r.target}\t${st}\t${tr(verdictOf(r.id) ?? '-')}\t${fix}\t${sc}${proof}`);
+    const proof = endings.verified ? endings.verified.evidence?.status ?? 'NONE' : ended || !source ? '-' : judge(ROOT, r.id, sourceKey(r, source)).status;
+    out(`${r.id}\t${r.target}\t${st}\t${tr(verdictOf(r.id) ?? '-')}\t${fix}\t${sc}\t${proof}`);
   }
   if (!all && open.length < recs.length) out(tr`끝난 작업 ${recs.length - open.length}개는 생략했습니다(전체: status --all).`);
   const failed = open.map(({ r }) => [r.id, verdictProblem(r)]).filter(([, problem]) => problem);
@@ -595,7 +624,7 @@ function cmdStatus(all) {
 }
 
 // ---------- CLI ----------
-function main(argv) {
+async function main(argv) {
   const [cmd, ...a] = argv;
   if (cmd && cmd !== 'status' && cmd !== 'test') {
     if (!validId(a[0])) throw new Refuse(tr`작업ID는 영문·숫자·._- 조합이어야 합니다.`, 1);
@@ -617,7 +646,7 @@ function main(argv) {
       if (i >= 0 && !fixOf) throw new Refuse(tr`--fix-of 뒤에 이전 작업ID가 필요합니다`, 1);
       const n = a.indexOf('--name'); const name = n >= 0 ? a[n + 1] : null;
       const body = fs.readFileSync(file, 'utf8');
-      const { root, attempt, mode } = reserve({ id, target, name, body, fixOf });
+      const { root, attempt, mode } = await withLock(() => reserve({ id, target, name, body, fixOf }));
       if (mode === '조사') out(tr`[원인 조사] 시작 전에 ${path.join(ROOT, '.hc', 'prompts', 'investigator.md')} 를 읽고 따른다. 이 작업에서는 평소 봇 지침보다 우선한다.`);
       if (READ_ONLY.includes(mode)) out(tr`[읽기 전용] 이번 작업은 ${tr(mode)}이다. 보고와 .hc/qa/${id}/ 증거, 재현용 프로젝트 밖 임시 폴더 말고는 파일을 쓰지 않는다.${mode === '조사' ? '' : tr` 보고의 '## 요약' 첫 줄에 '판정: 통과 | 조건부 | 불합격' 중 하나를 쓴다.`}${baseline()}`);
       if (fixOf) out(tr`[수정 재지시] 이전 작업: ${fixOf} (같은 계열 ${root} 의 자동 수정 ${attempt}/${MAX_FIX}회째). 이전 지시: .hc/tasks/${fixOf}.md / 이전 보고: .hc/reports/${fixOf}.md. 이전에 시도한 방법을 반복하지 말고, 마지막 회차에 확신이 없으면 추측 수정 대신 blocked 로 보고한다.`);
@@ -626,7 +655,7 @@ function main(argv) {
     case 'claim': {
       need(2, tr`claim <작업ID> <경로>...`);
       const [id, ...paths] = a;
-      reserve({ id, target: 'pm', body: tr`담당 파일: ${paths.join(', ')}`, kind: 'claim' });
+      await withLock(() => reserve({ id, target: 'pm', body: tr`담당 파일: ${paths.join(', ')}`, kind: 'claim' }));
       out(tr`예약: ${id} (PM 직접 작업) ${paths.join(', ')}`);
       return 0;
     }
@@ -673,5 +702,9 @@ function main(argv) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { process.exitCode = await main(process.argv.slice(2)); }
-  catch (e) { err(e instanceof Refuse ? e.message : tr`오류: ${e.stack || e}`); process.exitCode = e instanceof Refuse ? e.code : 1; }
+  catch (e) {
+    // 샌드박스의 팀원은 프로젝트 밖의 예약 기록을 읽지 못한다.
+    if (['EPERM', 'EACCES'].includes(e.code) && e.path?.startsWith(path.dirname(stateDir(ROOT)))) e = new Refuse(tr`이 터미널(샌드박스)에서는 프로젝트 밖의 작업 기록을 읽거나 쓸 수 없습니다: ${e.path}\n작업ID 없이 test 로 검사를 돌리거나, 결과를 보고해 PM이 실행하게 하세요.`, 8);
+    err(e instanceof Refuse ? e.message : tr`오류: ${e.stack || e}`); process.exitCode = e instanceof Refuse ? e.code : 1;
+  }
 }

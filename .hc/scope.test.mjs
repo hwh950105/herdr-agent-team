@@ -113,6 +113,51 @@ test('검사를 건너뛰는 표시와 비밀 키 모양이 새로 생기면 자
   } finally { p.cleanup(); }
 });
 
+test('작업 전부터 있던 표시와 이름만 바꾼 시험 파일은 새것으로 알리지 않고, 우회와 키는 따로 센다', () => {
+  const p = project(), git = (...a) => assert.equal(spawnSync('git', ['-C', p.root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]).status, 0);
+  const key = `sk_live_${'a1B2'.repeat(6)}`;
+  try {
+    p.write('.gitignore', '.hc/\n'); p.write('src/a.js', 'let a;\n');
+    p.write('src/k.js', `const k = '${key}'; // eslint-disable-line\n`); p.write('test/old.test.js', "test.skip('a');\n");
+    // git 이 아니면 새 줄인지 알 수 없다고 적는다.
+    assert.equal(p.start('t0', 'test/').code, 0); p.sent('t0'); p.write('test/old.test.js', "test.skip('a');\n//\n");
+    assert.match(p.run('check', 't0').out, /old\.test\.js:1\(작업 전부터 있던 줄일 수 있음\)/);
+    p.run('release', 't0', 'x');
+    git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'x');
+    p.write('src/a.js', 'let a; // eslint-disable-line\n');   // 예약 전부터 있던 커밋하지 않은 줄
+    assert.equal(p.start('t1', 'src/, test/').code, 0); p.sent('t1');
+    fs.renameSync(path.join(p.root, 'test/old.test.js'), path.join(p.root, 'test/new.test.js'));
+    p.write('src/k.js', `\nconst k = '${key}'; // eslint-disable-line\n`); p.write('src/q.js', 'useQuery({ skip: true }); fit(box);\n');
+    assert.doesNotMatch(p.run('check', 't1').out, /주의/);
+    p.write('src/a.js', 'let a; // eslint-disable-line\nlet b;\n');
+    assert.match(p.run('check', 't1').out, /src\/a\.js:1\(작업 전부터 있던 줄일 수 있음\)/);
+    p.write('src/k.js', `const k = '${key}'; // eslint-disable-line\n`.repeat(2)); p.write('test/f.test.js', 'fdescribe(1);\ntest.fixme(1);\ntest(1, { skip: true });\n');
+    const { out } = p.run('check', 't1');
+    assert.match(out, /건너뛰게.*src\/k\.js:2.*f\.test\.js:1.*f\.test\.js:2.*f\.test\.js:3/);
+    assert.match(out, /비밀 키로 보이는 값.*src\/k\.js:2\(Stripe\)/); assert.ok(!out.includes(key));
+  } finally { p.cleanup(); }
+});
+
+test('동시에 부른 예약은 차례로 처리해 같은 파일을 한 번만 내주고, 죽은 잠금은 치운다', async () => {
+  const p = project();
+  try {
+    const env = { ...process.env, HC_SCOPE_ROOT: p.root, HC_SCOPE_STATE: path.join(p.root, '.hc/tasks') };
+    fs.writeFileSync(path.join(p.root, '.hc/tasks/reserve.lock'), String(spawnSync(process.execPath, ['-e', '']).pid));
+    const codes = await Promise.all([1, 2, 3, 4, 5].map((i) => new Promise((done) => spawn(process.execPath, [SCOPE, 'claim', `c${i}`, 'src/a.js'], { env, stdio: 'ignore' }).on('close', done))));
+    assert.equal(codes.filter((c) => c === 0).length, 1, String(codes));
+    assert.ok(!fs.existsSync(path.join(p.root, '.hc/tasks/reserve.lock')));
+  } finally { p.cleanup(); }
+});
+
+test('기록 폴더를 읽을 수 없는 샌드박스에서는 이유를 알리고 8로 끝난다', { skip: process.platform === 'win32' || process.getuid() === 0 }, () => {
+  const p = project(), dir = path.join(p.root, '.hc/tasks');
+  try {
+    fs.chmodSync(dir, 0);
+    const r = p.run('status');
+    assert.equal(r.code, 8); assert.match(r.err, /샌드박스/); assert.doesNotMatch(r.err, /at .*scope\.mjs/);
+  } finally { fs.chmodSync(dir, 0o755); p.cleanup(); }
+});
+
 test('겹침 판정: 접두사 문자열이 아니라 경로 단위, 대소문자 무시', () => {
   const e = (p, dir = false) => ({ p, dir });
   assert.equal(overlaps([e('src/a')], [e('src/ab')]), null);
@@ -519,7 +564,7 @@ test('커밋되지 않는 git 무시 규칙을 바꿔 새 폴더를 숨기면 �
   } finally { t.cleanup(); }
 });
 
-test('끝난 읽기 전용 작업만 저절로 닫고, 쓰기 작업·미완료·범위 밖 변경은 남긴다', () => {
+test('끝난 읽기 전용 작업만 저절로 닫고, 쓰기 작업·미완료는 남기며, 그동안 바뀐 파일은 알린다', () => {
   const t = project();
   const closed = (id) => fs.existsSync(path.join(t.root, '.hc/tasks', `${id}.released.json`));
   try {
@@ -530,8 +575,8 @@ test('끝난 읽기 전용 작업만 저절로 닫고, 쓰기 작업·미완료�
     assert.deepEqual(['R', 'Q', 'W', 'F', 'P'].filter(closed), ['R', 'Q']);
     assert.match(t.run('release', 'W', '확인').out, /verify/);
     t.write('public/index.html'); t.report('P', 'done');
-    assert.match(t.run('settle', 'P').out, /예약 유지/);
-    assert.ok(!closed('P'));
+    assert.match(t.run('settle', 'P').out, /예약 닫음.*1개가 바뀌었습니다: public\/index\.html/);
+    assert.match(fs.readFileSync(path.join(t.root, '.hc/tasks/P.released.json'), 'utf8'), /바뀐 파일 1개: public\/index\.html/);
   } finally { t.cleanup(); }
 });
 
@@ -745,18 +790,20 @@ test('팀원 터미널에서는 작업 기록을 바꾸는 명령을 거부하�
   fs.rmSync(base, { recursive: true });
 });
 
-test('불합격 판정은 release 할 때까지 열린 작업으로 남아 경고하고, status 는 열린 작업만 보여 준다', () => {
+test('불합격·조건부 판정은 release 할 때까지 열린 작업으로 남아 경고하고, status 는 열린 작업만 보여 준다', () => {
   const t = project();
   const review = (id, verdict) => { assert.equal(t.start(id, '없음').code, 0); t.sent(id); fs.writeFileSync(path.join(t.root, '.hc/reports', `${id}.md`), `[hc-report] id=${id} status=done\n\n## 요약\n${verdict}\n\n## 상세\n판정: 불합격 이라고 쓴 예시\n`); return t.run('settle', id).out; };
   try {
     assert.match(review('BAD', '**판정: 불합격**'), /예약 유지.*불합격/);
     assert.match(review('BAD2', '### 최종 판정: 불합격'), /예약 유지.*불합격/);
     assert.equal(t.run('verify', 'BAD2', '확인').code, 6); assert.equal(t.run('release', 'BAD2', 'x').code, 0);
-    assert.match(review('OK', '판정: 조건부'), /예약 닫음/);
+    assert.match(review('COND', '판정: 조건부 (권장 지적 1건)'), /예약 유지.*조건부/);
+    assert.equal(t.run('verify', 'COND', '확인').code, 6); assert.equal(t.run('release', 'COND', '미루기로 함').code, 0);
+    assert.match(review('OK', '판정: 통과'), /예약 닫음/);
     const open = t.run('status').out;
     assert.match(open, /BAD\tt9\tdone\t불합격/); assert.doesNotMatch(open, /OK\t/);
-    assert.match(open, /끝난 작업 2개/); assert.match(open, /처리하지 않은 검토.*BAD\(불합격\)/);
-    assert.match(t.run('status', '--all').out, /OK\tt9\treleased\t조건부/);
+    assert.match(open, /끝난 작업 3개/); assert.match(open, /처리하지 않은 검토.*BAD\(불합격\)/);
+    assert.match(t.run('status', '--all').out, /OK\tt9\treleased\t통과/);
     assert.equal(t.run('release', 'BAD', '재검토 통과').code, 0);
     assert.doesNotMatch(t.run('status').out, /불합격/);
   } finally { t.cleanup(); }

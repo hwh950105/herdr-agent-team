@@ -292,7 +292,7 @@ export default class AgentHq extends View {
     });
   }
 
-  loadWorkingFileDiff(fileInfo, dir, cx) {
+  loadWorkingFileDiff(fileInfo, dir, top, cx) {
     const filePath = fileInfo?.filePath;
     if (!filePath || !dir) return;
     if (this.loadingWorkingFile === filePath) return;
@@ -302,7 +302,7 @@ export default class AgentHq extends View {
       let result;
       try {
         if (fileInfo.code === "??") {
-          const base = String(dir).replace(/[\\/]+$/, "");
+          const base = String(top ?? dir).replace(/[\\/]+$/, "");
           const text = await readTextFile(`${base}/${filePath}`);
           if (text == null) {
             result = { error: tr`새 파일 내용을 읽을 수 없습니다(폴더이거나 바이너리일 수 있음).` };
@@ -654,7 +654,7 @@ export default class AgentHq extends View {
           onSelectFile: (fileInfo, clickCx) => {
             this.selectedWorkingFile = fileInfo?.filePath ?? null;
             if (fileInfo?.filePath && model.project?.dir) {
-              this.loadWorkingFileDiff(fileInfo, model.project.dir, clickCx);
+              this.loadWorkingFileDiff(fileInfo, model.project.dir, model.git?.toplevel, clickCx); // 파일 경로는 저장소 맨 위 폴더 기준이다
             }
             clickCx.notify();
           },

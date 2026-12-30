@@ -30,8 +30,8 @@ export const EN = {
   "사무실": "Office", "개발 화면": "Workspace", "Git 히스토리": "Git history", "설정": "Settings", "연결 오류": "Connection error", "연결 대기 중": "Connecting", "데이터 오류": "Data error",
   // 알림(model.js)
   "승인 필요 · 터미널에서 확인할 창이 있습니다.": "Needs approval · a dialog is open in the terminal.", "{0}{1} 작업이 답을 기다립니다. 보고를 확인하세요.": "{0}{1} is waiting for an answer. Read its report.", "오류가 발생했습니다.": "An error occurred.", "{0}분간 새 활동이 없습니다.": "No activity for {0} minutes.", "30분 이상 실행 중입니다.": "Running for over 30 minutes.",
-  "설정과 다른 모델입니다: 실제 {0}, 설정 {1}": "Model differs from settings: running {0}, set to {1}", "{0}({1})의 {2} 작업 보고를 확인해 주세요.": "Check the report from {0} ({1}) for {2}.", "{0}{1} 검토 결과가 불합격입니다.": "{0}{1} failed review.", "{0}({1})의 ": "{0} ({1}): ",
-  "지금은 {0}로 실행 중": "Now running on {0}", "지금은 {0} 모델로 실행 중": "Now running model {0}",
+  "설정과 다른 모델입니다: 실제 {0}, 설정 {1}": "Model differs from settings: running {0}, set to {1}", "{0}({1})의 {2} 작업 보고를 확인해 주세요.": "Check the report from {0} ({1}) for {2}.", "{0}{1} 검토 결과가 {2}입니다. 처리하고 닫으세요.": "{0}{1} review result: {2}. Deal with it and close it.", "{0}({1})의 ": "{0} ({1}): ",
+  "지금은 {0}로 실행 중": "Now running on {0}", "지금은 {0} 모델로 실행 중": "Now running model {0}", "기본": "default", "지금은 생각 깊이 {0}(으)로 실행 중": "Now running with effort {0}",
   // 사무실
   "작업 현황": "Tasks", "외 {0}개": "+{0} more", "Git 저장소가 아니거나 정보를 읽지 못했습니다.": "Not a Git repository, or it could not be read.", "원격 없음": "no remote", "변경 없음": "No changes",
   "팀원 현황 (좁은 화면)": "Team (narrow view)", "PM 전용 사무실": "PM office", "Git 작업실": "Git room", "서버·인프라실": "Server room", "개발실": "Dev room",
@@ -46,7 +46,7 @@ export const EN = {
   "모델": "Model", "이 상태로": "In this state", "AI 엔진": "AI", "설정 모델": "Model setting", "기본값": "Default", "실행 시간": "Running for", "마지막 활동": "Last activity", "현재 작업 · {0}": "Current task · {0}", "범위: {0}": "Files: {0}", "없음": "none", "에이전트 메시지": "Agent message", "마지막 보고 요약": "Last report",
   "터미널 열기": "Open terminal", "터미널 없음 (자리 비움)": "No terminal (away)", "선택한 팀원": "Selected member", "최근 메시지": "Recent messages", "에이전트가 실행되면 팀원 상세와 작업 현황이 표시됩니다.": "Member details and tasks appear once an agent is running.", "간단히 보기": "Show less", "자세히 보기": "Show more",
   // Git
-  "작업 트리 미커밋 변경 ({0}개)": "Uncommitted changes ({0})", "브랜치: {0}{1} · 파일을 클릭하면 아래에 변경 사항이 펼쳐집니다": "Branch: {0}{1} · click a file to see its changes", "변경 파일 목록": "Changed files", "변경된 파일이 없습니다.": "No changed files.", "변경 사항을 불러오는 중...": "Loading changes...", "표시할 텍스트 변경 사항이 없습니다.": "No text changes to show.",
+  "작업 트리 미커밋 변경 ({0}개)": "Uncommitted changes ({0})", " · 앞 {0}개만 표시": " · showing the first {0}", "브랜치: {0}{1} · 파일을 클릭하면 아래에 변경 사항이 펼쳐집니다": "Branch: {0}{1} · click a file to see its changes", "변경 파일 목록": "Changed files", "변경된 파일이 없습니다.": "No changed files.", "변경 사항을 불러오는 중...": "Loading changes...", "표시할 텍스트 변경 사항이 없습니다.": "No text changes to show.",
   "왼쪽에서 커밋을 선택하세요.": "Pick a commit on the left.", "(제목 없음)": "(no subject)", "부모: {0}": "Parent: {0}", "커밋 상세를 불러오는 중...": "Loading commit...", "변경 파일 통계": "File statistics", "Diff 미리보기{0}": "Diff preview{0}", " (앞 120줄)": " (first 120 lines)", "Git 저장소 정보가 없습니다.": "No Git repository.",
   "Git이 초기화된 프로젝트에서 작업 현황을 불러오면 커밋 히스토리가 표시됩니다.": "Commit history appears for projects that use Git.", "미커밋 {0}개 · 최근 커밋 {1}개": "{0} uncommitted · last {1} commits", "작업 트리 깨끗함 · 최근 커밋 {0}개": "Working tree clean · last {0} commits", "새로고침": "Refresh", "작업 중 변경 ({0}개)": "Work in progress ({0})",
   "수정 {0} · 추가 {1} · 삭제 {2} · 미추적 {3}": "Edit {0} · Add {1} · Delete {2} · New {3}", "커밋 기록이 없습니다.": "No commits yet.", "커밋 상세를 읽지 못했습니다 (종료 코드 {0}).": "Could not read the commit (exit code {0}).", "git show 실행 실패: {0}": "git show failed: {0}", "git diff 실행 실패 (종료 코드 {0}).": "git diff failed (exit code {0}).",

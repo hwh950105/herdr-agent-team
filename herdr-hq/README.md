@@ -13,7 +13,7 @@ A custom layout for Herdr Desktop. It seats the team (PM, full-stack 1 and 2, QA
 | Top | Team state chips (people per state), one alert, and buttons for the office, dev view, Git history and settings |
 | Left | Herdr's own left side (spaces, agents, computer picker, Herdr settings; the `sheet-side` mod), plus usage per AI (share used, `5h` five hours, `wk` weekly). Click it to open Settings |
 | Centre | Pixel office (PM office, Git room, server room, dev room) ↔ dev view (tabs, panes) ↔ Git history (commits, diffs, uncommitted files) ↔ settings |
-| Right | Things that need you (approval → error → 10 minutes without activity → running over 30 minutes → missing report or failed review), the selected member (model, time in state, current task, open terminal), the last 5 tasks and 5 messages. "Show details" adds the configured model, run time, prompt files, last report and recent usage |
+| Right | Things that need you (approval → error → 10 minutes without activity → running over 30 minutes → missing report, or a failed or conditional review), the selected member (model, time in state, current task, open terminal), the last 5 tasks and 5 messages. "Show details" adds the configured model, run time, prompt files, last report and recent usage |
 
 - Click a character to select it. Double-click it, or press "Open terminal" on the right, to open the real terminal in a popup (`terminal.peek`).
 - The command palette has `Agent HQ` entries for switching between office and dev view, refreshing tasks and usage, and switching to this layout.

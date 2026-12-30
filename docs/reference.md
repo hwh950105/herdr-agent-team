@@ -53,7 +53,7 @@ Both use the same Herdr app and `hc` commands; the message format (`[hc-task]` /
 
 ## Task dispatch and verification
 
-Small tasks can be handled by the PM alone; independent write ranges can run in parallel. With Node 18+, the task scripts reserve and compare write ranges before dispatch. `wait` means a report arrived; after reviewing files, the PM uses `check`, `test` (runs the commands in `.hc/harness.json`) and `verify`. Corrections use `--fix-of` with at most three follow-ups per task family. See the [dispatch procedure](../.hc/docs/lead.md) for path syntax and limitations. One PM must issue reservations sequentially: the shared-folder checker cannot identify who made a change or safely arbitrate concurrent reservation calls.
+Small tasks can be handled by the PM alone; independent write ranges can run in parallel. With Node 18+, the task scripts reserve and compare write ranges before dispatch. `wait` means a report arrived; after reviewing files, the PM uses `check`, `test` (runs the commands in `.hc/harness.json`) and `verify`. Corrections use `--fix-of` with at most three follow-ups per task family. See the [dispatch procedure](../.hc/docs/lead.md) for path syntax and limitations. Reservations made at the same moment wait for each other. The shared-folder checker cannot identify who made a change.
 
 ## Permissions
 

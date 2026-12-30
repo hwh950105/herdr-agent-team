@@ -72,6 +72,7 @@ function renderWorkingDetail(
   const border = tc(theme, "border", "#28304A");
   const accent = tc(theme, "accent", "#3B82F6");
   const files = Array.isArray(git?.files) ? git.files : [];
+  const total = Object.values(git?.changes ?? {}).reduce((sum, n) => sum + n, 0);
 
   return div()
     .id("git-detail-working")
@@ -97,7 +98,7 @@ function renderWorkingDetail(
                 .text_size(13)
                 .font_bold()
                 .text_color(fg)
-                .child(tr`작업 트리 미커밋 변경 (${files.length}개)`),
+                .child(tr`작업 트리 미커밋 변경 (${total}개)` + (total > files.length ? tr` · 앞 ${files.length}개만 표시` : "")),
             )
             .child(
               div()

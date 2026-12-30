@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_TEAM } from './.hc/team.mjs';
+import { DEFAULT_TEAM, loadTeam, setTeam } from './.hc/team.mjs';
 
 const INIT = fileURLToPath(new URL('./init.mjs', import.meta.url));
 const capture = mkdtempSync(join(tmpdir(), 'hc-init-output-'));
@@ -112,7 +112,11 @@ test('이 저장소의 운영 설정은 넘기지 않고 기본값을 배치하�
   const init = makeTemplate(source);
   writeFileSync(join(source, '.hc/team.json'), '{"mode":"solo","roles":{"dev1":{"model":"my-model"}}}');
   assert.equal(runFrom(init, target).status, 0);
-  assert.deepEqual(JSON.parse(readFileSync(join(target, '.hc/team.json'), 'utf8')), DEFAULT_TEAM);
+  assert.deepEqual(loadTeam(target), DEFAULT_TEAM);
+  // 바꿨다가 되돌리면 설치한 파일과 같아야 커밋된 내용과 달라지지 않는다.
+  const installed = readFileSync(join(target, '.hc/team.json'), 'utf8');
+  setTeam(target, 'roles.qa.model', 'opus'); setTeam(target, 'roles.qa.model', null);
+  assert.equal(readFileSync(join(target, '.hc/team.json'), 'utf8'), installed);
   const real = mkdtempSync(join(tmpdir(), 'hc-init-'));
   t.after(() => rmSync(real, { recursive: true, force: true }));
   assert.equal(run(real).status, 0);
@@ -159,7 +163,18 @@ test('--update는 고치지 않은 파일만 바꾸고, 고친 파일과 프로�
   const busy = runFrom(init, dst, '--update');
   assert.equal(busy.status, 1);
   assert.match(busy.stderr, /끝나지 않은 작업.*T1/);
+  assert.match(busy.stderr, /T1/);
   rmSync(at('.hc/tasks/T1.scope.json'));
+  // 이름에 .tmp 가 든 작업과 종료 기록이 깨진 작업도 끝나지 않은 것이다.
+  put(dst, '.hc/tasks/build.tmp1.scope.json', '{}'); put(dst, '.hc/tasks/T2.scope.json', '{}'); put(dst, '.hc/tasks/T2.verified.json', '{"at":');
+  const odd = runFrom(init, dst, '--update');
+  assert.equal(odd.status, 1); assert.match(odd.stderr, /build\.tmp1/); assert.match(odd.stderr, /T2/);
+  for (const f of ['build.tmp1.scope.json', 'T2.scope.json', 'T2.verified.json']) rmSync(at(`.hc/tasks/${f}`));
+  const plain = mkdtempSync(join(tmpdir(), 'hc-init-'));
+  cpSync(dst, plain, { recursive: true });
+  assert.equal(runFrom(init, plain).status, 0);
+  assert.ok(existsSync(join(plain, '.hc/gone/x.md')), '일반 설치는 없어진 파일을 지우지 않는다');
+  rmSync(plain, { recursive: true, force: true });
 
   assert.equal(runFrom(init, dst, '--update', '--dry-run').status, 0);
   assert.equal(read('.hc/a.md'), '옛 a.md\r\n');

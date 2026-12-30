@@ -52,7 +52,7 @@ function projectAgents(file) {
 /** 이 저장소의 값 대신 기본값으로 배포할 파일의 내용. 나머지는 null(그대로 복사). */
 async function contentOf(rel, from) {
   if (rel === 'AGENTS.md') return projectAgents(from);
-  if (rel === '.hc/team.json') return Buffer.from(`${JSON.stringify((await import(pathToFileURL(join(SRC, '.hc', 'team.mjs')))).DEFAULT_TEAM, null, 2)}\n`);
+  if (rel === '.hc/team.json') { const { DEFAULT_TEAM, teamText } = await import(pathToFileURL(join(SRC, '.hc', 'team.mjs'))); return Buffer.from(teamText(DEFAULT_TEAM)); }
   return null;
 }
 
@@ -214,7 +214,11 @@ if (update) {
     console.error(tr`설치된 적이 없는 폴더입니다. --update 없이 실행하세요: ${requested}`);
     process.exit(1);
   }
-  const { open, unverifiedDone } = runDoctor(DST).tasks;
+  const { open, unverifiedDone, unreadable } = runDoctor(DST).tasks;
+  if (unreadable) {
+    console.error(tr`작업 기록을 읽지 못해 업데이트하지 않습니다: ${unreadable}\n샌드박스 밖의 터미널에서 다시 실행하세요.`);
+    process.exit(1);
+  }
   // 보고까지 끝난 읽기 전용 작업은 고친 파일이 없어 업데이트와 부딪치지 않는다.
   const busy = [...open, ...unverifiedDone.filter((t) => !t.readOnly)];
   if (busy.length) {
@@ -288,9 +292,9 @@ for (const { rel, from } of files) {
     writes.push(() => replace(to, content, from));
   } else if (!OWNED.includes(rel)) result.skipped.push(rel);
 }
-// 템플릿에서 없어진 파일: 고치지 않은 것만 지운다.
+// 템플릿에서 없어진 파일: 업데이트할 때, 고치지 않은 것만 지운다.
 const present = new Set(files.map((file) => file.rel));
-for (const rel of history.keys()) {
+for (const rel of update ? history.keys() : []) {
   if (present.has(rel) || BLOCK[rel] || OWNED.includes(rel) || excluded(rel)) continue;
   const to = checkedPath(DST, rel);
   if (!to || !lstatSync(to, { throwIfNoEntry: false })?.isFile()) continue;

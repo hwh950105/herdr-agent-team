@@ -53,6 +53,14 @@ function memberModel(terminal, session, configured) {
   return { name, source, configured: configured ?? null, mismatch };
 }
 
+/** 이 터미널을 띄울 때 고른 모델과 생각 깊이(고르지 않았으면 null). 실행 인자에서 AI를 찾지 못하면 null(모름). 기준은 .hc/up.mjs launchProblem과 같다. */
+function launchOf(terminal) {
+  const argv = terminal?.foreground?.argv ?? [];
+  if (!argv.slice(0, 2).some((p) => /(?:^|[\\/])(?:claude|codex|agy)(?:\.(?:exe|cmd|bat|js))?$/i.test(p))) return null;
+  const valueOf = (flag) => { const i = argv.indexOf(flag); return i < 0 ? null : argv[i + 1] ?? null; };
+  return { model: valueOf('--model'), effort: valueOf('--effort') ?? argv.map((a) => a.match(/^model_reasoning_effort="?([^"]*)"?$/)?.[1]).find(Boolean) ?? null };
+}
+
 function memberState(terminal, role, task, waiting, communicating, now) {
   if (!terminal) return 'OFFLINE';
   if (terminal.state !== 'live') return terminal.exit_code === 0 ? 'OFFLINE' : 'ERROR';
@@ -60,7 +68,7 @@ function memberState(terminal, role, task, waiting, communicating, now) {
   const { status } = terminal;
   const report = task?.report;
   if (status === 'error') return 'ERROR'; // CLI가 알린 오류(로그인·지역 제한·한도 등)
-  const recentReport = status !== 'working' && isRecent(report?.ms, now, TEN_MINUTES);
+  const recentReport = status !== 'working' && !task?.closed && isRecent(report?.ms, now, TEN_MINUTES);
   if (recentReport && report.status === 'failed') return 'ERROR';
   if (status === 'blocked') return 'BLOCKED'; // 화면의 권한·신뢰 창
   if (recentReport && report.status === 'blocked') return 'ASKING'; // 보고로 답을 기다린다
@@ -107,7 +115,9 @@ export function buildModel({ terminals, spaces, activeSpace, roles: baseRoles, f
   const openCounts = new Map();
   for (const task of taskRecords) {
     const current = currentTasks.get(task.target);
-    if (!current || task.last_ms > current.last_ms) currentTasks.set(task.target, task);
+    // 하고 있는 작업이 먼저다: 옛 작업을 나중에 닫아도 그것을 현재 작업으로 보이지 않는다.
+    const newer = !current || (isOpen(task) === isOpen(current) ? task.last_ms > current.last_ms : isOpen(task));
+    if (newer) currentTasks.set(task.target, task);
   }
   for (const task of openTasks) openCounts.set(task.target, (openCounts.get(task.target) ?? 0) + 1);
 
@@ -142,6 +152,7 @@ export function buildModel({ terminals, spaces, activeSpace, roles: baseRoles, f
       ai: setting?.ai ?? null, // 설정한 AI. 빈 자리의 캐릭터에 쓴다
       program: terminal?.program?.name ?? null,
       model: memberModel(terminal, session, terminal ? setting?.model : null),
+      launch: isLead ? null : launchOf(terminal), // PM은 사용자가 직접 열어 실행 인자가 설정과 달라도 된다
       activity_ms: session?.activity_ms ?? null,
       usage: session?.usage ?? null,
       limits: session?.limits ?? [],
@@ -197,9 +208,9 @@ export function buildModel({ terminals, spaces, activeSpace, roles: baseRoles, f
       const m = membersByAddress.get(task.target);
       alerts.push({ rank: 0, level: 'warn', text: tr`${m ? tr`${m.name}(${m.id})의 ` : ''}${task.id} 작업이 답을 기다립니다. 보고를 확인하세요.`, member: m?.id ?? null });
     }
-    if (task.state !== 'done' || task.report?.verdict !== '불합격') continue;
+    if (task.state !== 'done' || !['불합격', '조건부'].includes(task.report?.verdict)) continue;
     const m = membersByAddress.get(task.target);
-    alerts.push({ rank: 4, level: 'warn', text: tr`${m ? tr`${m.name}(${m.id})의 ` : ''}${task.id} 검토 결과가 불합격입니다.`, member: m?.id ?? null });
+    alerts.push({ rank: 4, level: 'warn', text: tr`${m ? tr`${m.name}(${m.id})의 ` : ''}${task.id} 검토 결과가 ${tr(task.report.verdict)}입니다. 처리하고 닫으세요.`, member: m?.id ?? null });
   }
 
   alerts.sort((a, b) => a.rank - b.rank);
@@ -257,7 +268,11 @@ export function restartReason(member, set, ais) {
   if (!member?.address || member.state === "OFFLINE") return null;
   const running = APP_AI[member.app];
   if (running && running !== set.ai) return tr`지금은 ${ais[running].label}로 실행 중`;
-  return member.model?.mismatch ? tr`지금은 ${member.model.name} 모델로 실행 중` : null;
+  if (member.model?.mismatch) return tr`지금은 ${member.model.name} 모델로 실행 중`;
+  const { launch } = member;
+  if (!launch) return null;
+  if (launch.model !== (set.model ?? null)) return tr`지금은 ${launch.model ?? tr`기본`} 모델로 실행 중`;
+  return launch.effort !== (set.effort ?? null) ? tr`지금은 생각 깊이 ${launch.effort ?? tr`기본값`}(으)로 실행 중` : null;
 }
 
 const DEV_COLUMNS = ['dev1', 'dev2', 'qa'];

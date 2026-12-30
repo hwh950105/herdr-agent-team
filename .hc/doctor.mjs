@@ -100,9 +100,15 @@ function checkOpenTasks(root, now = Date.now()) {
     return { total: 0, open: [], unverifiedDone: [], stale: [] };
   }
 
+  // 샌드박스에서는 프로젝트 밖의 기록 폴더가 있어도 읽지 못한다. 작업이 없는 것으로 보이면 안 된다.
+  let names;
+  try { names = [tasksDir, records].flatMap((d) => existsSync(d) ? readdirSync(d) : []); }
+  catch (e) { if (!['EPERM', 'EACCES'].includes(e.code)) throw e; return { total: 0, open: [], unverifiedDone: [], stale: [], unreadable: records }; }
+  // 깨진 종료 기록은 닫힌 것으로 보지 않는다(scope.mjs 도 판정 불가로 멈춘다).
+  const ended = (id) => ['verified', 'released'].some((kind) => { try { return Number.isFinite(Date.parse(JSON.parse(readFileSync(join(records, `${id}.${kind}.json`), 'utf8').replace(/^\uFEFF/, '')).at)); } catch { return false; } });
+
   const ids = new Set();
-  for (const name of [tasksDir, records].flatMap((d) => existsSync(d) ? readdirSync(d) : [])) {
-    if (name.includes('.tmp') || /\.[A-Za-z0-9]{6}$/.test(name)) continue;
+  for (const name of names) {
     const m = name.match(/^(.+?)\.(?:scope\.json|env|md)$/);
     if (m) ids.add(m[1]);
   }
@@ -112,9 +118,7 @@ function checkOpenTasks(root, now = Date.now()) {
   const stale = [];
 
   for (const id of [...ids].sort()) {
-    const verified = existsSync(join(records, `${id}.verified.json`));
-    const released = existsSync(join(records, `${id}.released.json`));
-    if (verified || released) continue;
+    if (ended(id)) continue;
 
     const reportPath = join(reportsDir, `${id}.md`);
     const envPath = join(tasksDir, `${id}.env`);
@@ -201,7 +205,8 @@ if (isMain) {
 
     console.log(tr`4) 프로젝트 설명(.hc/prompts/project.md): ${report.projectPrompt ? tr`작성됨` : tr`예시 그대로`}`);
 
-    console.log(
+    if (report.tasks.unreadable) console.warn(tr`5) 작업·예약 현황: 확인 못 함. 이 터미널(샌드박스)에서는 프로젝트 밖의 기록을 읽을 수 없습니다: ${report.tasks.unreadable}`);
+    else console.log(
       tr`5) 작업·예약 현황: 전체 기록 ${report.tasks.total}개 · 진행 중 ${report.tasks.open.length}개 · 미검증 예약 ${report.tasks.unverifiedDone.length}개`,
     );
     if (report.tasks.stale.length > 0) {

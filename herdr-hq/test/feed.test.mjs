@@ -261,31 +261,42 @@ test('.hc가 없거나 CLI 입력이 잘못되어도 JSON 한 개로 응답한�
 
 test('작업별 검사 표시는 확정 증거와 단순 실행 기록을 구분한다', (t) => {
   const dir = project(t);
-  for (const id of ['proved', 'manual', 'bare', 'passed', 'moved', 'failed', 'cut', 'none']) fixture(dir, `tasks/${id}.md`, `[hc-task] id=${id} from=t1\n`);
+  for (const id of ['proved', 'manual', 'bare', 'passed', 'moved', 'partial', 'nokey', 'overlap', 'failed', 'cut', 'none']) fixture(dir, `tasks/${id}.md`, `[hc-task] id=${id} from=t1\n`);
   fixture(dir, 'tasks/proved.verified.json', JSON.stringify({ at: new Date(base).toISOString(), note: '', evidence: { status: 'PASS', run: 'x' } }));
   fixture(dir, 'tasks/manual.verified.json', JSON.stringify({ at: new Date(base).toISOString(), note: '', evidence: { status: 'MANUAL', run: null } }));
   fixture(dir, 'tasks/bare.verified.json', JSON.stringify({ at: new Date(base).toISOString(), note: '' }));
-  const run = (id, ...ends) => [{ event: 'start', run: `r-${id}`, id }, ...ends.map((status) => ({ event: 'end', run: `r-${id}`, status }))].map((r) => JSON.stringify(r)).join('\n');
+  const ok = { key: 'k', code: 0, planned: 1, checks: [{ code: 0 }] };
+  const run = (id, ...ends) => [{ event: 'start', run: `r-${id}`, id, key: 'k' }, ...ends.map((status) => ({ event: 'end', run: `r-${id}`, status, ...ok }))].map((r) => JSON.stringify(r)).join('\n');
   fixture(dir, 'results.jsonl', [run('proved', 'fail'), run('passed', 'pass'), run('failed', 'fail'), run('cut'), run('bare', 'pass'),
-    '{"event":"start","run":"m","id":"moved","key":"a"}', '{"event":"end","run":"m","status":"pass","key":"b"}'].join('\n'));
+    '{"event":"start","run":"m","id":"moved","key":"a"}', JSON.stringify({ event: 'end', run: 'm', status: 'pass', ...ok, key: 'b' }),
+    ...[{ event: 'start', run: 'p', id: 'partial', key: 'k' }, { event: 'end', run: 'p', status: 'pass', ...ok, planned: 2 },
+      { event: 'start', run: 'n', id: 'nokey', key: null }, { event: 'end', run: 'n', status: 'pass', ...ok, key: null },
+      // 먼저 시작한 검사가 늦게 끝나도 나중에 시작한 검사의 실패를 덮지 않는다.
+      { event: 'start', run: 'o1', id: 'overlap', key: 'k' }, { event: 'start', run: 'o2', id: 'overlap', key: 'k' }, { event: 'end', run: 'o2', status: 'fail' }, { event: 'end', run: 'o1', status: 'pass', ...ok }].map((r) => JSON.stringify(r))].join('\n'));
   const checks = () => Object.fromEntries(runFeed(dir).tasks.map(({ id, check }) => [id, check && `${check.verified ? '확정 ' : ''}${check.status}`]));
-  assert.deepEqual(checks(), { proved: '확정 PASS', manual: '확정 MANUAL', bare: '확정 NONE', passed: 'pass', moved: 'unknown', failed: 'fail', cut: 'unfinished', none: null });
+  assert.deepEqual(checks(), { proved: '확정 PASS', manual: '확정 MANUAL', bare: '확정 NONE', passed: 'pass', moved: 'unknown', partial: 'unknown', nokey: 'unknown', overlap: 'fail', failed: 'fail', cut: 'unfinished', none: null });
   assert.deepEqual(Object.keys(runFeed(dir).tasks.find(({ id }) => id === 'proved').closed), ['type', 'ms', 'note']);
   appendFileSync(join(dir, '.hc', 'results.jsonl'), '\n{"event":"e');
   assert.equal(checks().passed, 'unknown');
   assert.equal(checks().proved, '확정 PASS');
 });
 
+test('작업 폴더의 메모는 작업으로 세지 않는다', (t) => {
+  const dir = project(t);
+  fixture(dir, 'tasks/job.md', '[hc-task] id=job from=t1\n'); fixture(dir, 'tasks/job-spec.md', '# 수정 명세\n');
+  assert.deepEqual(runFeed(dir).tasks.map(({ id }) => id), ['job']);
+});
+
 test('마지막 통합 검사만 검사 배지 값으로 넘긴다', (t) => {
   const dir = project(t);
   const log = (...rows) => fixture(dir, 'results.jsonl', rows.map((row) => JSON.stringify(row)).join('\n'));
-  const full = { event: 'start', run: 'a', id: null, scope: 'full', at: 1 };
+  const full = { event: 'start', run: 'a', id: null, scope: 'full', at: 1, key: 'k' };
   assert.equal(runFeed(dir).suite, null);
   log({ ...full, scope: 'quick' }, { ...full, id: 'job' });
   assert.equal(runFeed(dir).suite, null);
   log(full);
   assert.deepEqual(runFeed(dir).suite, { status: 'unfinished', ms: 1 });
-  log(full, { event: 'start', run: 'b', id: 'job', scope: 'full', at: 2 }, { event: 'end', run: 'b', status: 'fail', at: 3 }, { event: 'end', run: 'a', status: 'pass', at: 4 });
+  log(full, { event: 'start', run: 'b', id: 'job', scope: 'full', at: 2 }, { event: 'end', run: 'b', status: 'fail', at: 3 }, { event: 'end', run: 'a', status: 'pass', at: 4, key: 'k', code: 0, planned: 1, checks: [{ code: 0 }] });
   assert.deepEqual(runFeed(dir).suite, { status: 'pass', ms: 4 });
   appendFileSync(join(dir, '.hc', 'results.jsonl'), '\n{"event":"e');
   assert.deepEqual(runFeed(dir).suite, { status: 'unknown', ms: 4 });

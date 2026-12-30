@@ -34,8 +34,11 @@ export const SUMMARY = /^##\s+(?:요약|Summary)\s*$/;
 export const DETAILS = /^## (?:상세|Details)/m;
 /** 보고 요약의 판정(통과 | 조건부 | 불합격). 없거나 양식의 선택지를 그대로 둔 줄이면 null. */
 export function verdictIn(report) {
-  const word = report.split(DETAILS, 1)[0].match(/^[\s>*#\d.-]*(?:(?:최종\s*)?판정|(?:Final\s+)?Verdict)[\s*]*[:：][\s*]*(통과|조건부|불합격|pass\b|conditional\b|fail\b)(?![\s*]*\|)/im)?.[1];
-  return word ? valueOf(word) : null;
+  const [, word, rest] = report.split(DETAILS, 1)[0].match(/^[\s>*#\d.-]*(?:(?:최종\s*)?판정|(?:Final\s+)?Verdict)[ \t*]*[:：][ \t*]*(통과|조건부|불합격|pass\b|conditional\b|fail\b)(?![ \t*]*\|)(.*)$/im) ?? [];
+  if (!word) return null;
+  const verdict = valueOf(word);
+  // '통과하지 못함', '통과 (조건부)'를 통과로 읽지 않는다: 통과 뒤에는 줄 끝이나 설명을 여는 문장 부호만 온다.
+  return verdict === '통과' && !/^[ \t*.]*(?:$|(?:[(（,;:]|[ \t][-–—·])(?!\s*(?:조건|conditional)))/i.test(rest) ? null : verdict;
 }
 
 export const EN = {
@@ -144,6 +147,8 @@ export const EN = {
   '3) 권한·설정 파일: {0}': '3) Permissions and settings: {0}',
   '4) 프로젝트 설명(.hc/prompts/project.md): {0}': '4) Project description (.hc/prompts/project.md): {0}',
   '예시 그대로': 'still the example',
+  '5) 작업·예약 현황: 확인 못 함. 이 터미널(샌드박스)에서는 프로젝트 밖의 기록을 읽을 수 없습니다: {0}': '5) Tasks and reservations: not checked. This terminal (sandbox) cannot read the records outside the project: {0}',
+  '작업 기록을 읽지 못해 업데이트하지 않습니다: {0}\n샌드박스 밖의 터미널에서 다시 실행하세요.': 'Not updating because the task records cannot be read: {0}\nRun it again in a terminal outside the sandbox.',
   '5) 작업·예약 현황: 전체 기록 {0}개 · 진행 중 {1}개 · 미검증 예약 {2}개': '5) Tasks and reservations: {0} records · {1} in progress · {2} reported but not verified',
   '   [주의] 30분 이상 미보고 작업: {0}': '   [note] No report for over 30 minutes: {0}',
   '{0}({1}분)': '{0} ({1}m)',
@@ -218,6 +223,7 @@ export const EN = {
   '새로 띄울 봇이 없습니다. 봇 안에서 직접 바꾼 모델은 그 봇을 닫고 다시 띄워야 바뀝니다.': 'Nothing to restart. A model changed inside a bot only changes back after that bot is closed and started again.',
   // task.mjs
   '{0}(시험 파일 삭제)': '{0} (test file deleted)',
+  '{0}(작업 전부터 있던 줄일 수 있음)': '{0} (may have been there before the task)',
   '주의: 검사를 건너뛰게 할 수 있는 표시가 새로 생겼습니다: {0}. 문제를 고치는 대신 검사를 피하지 않았는지 확인하세요.': 'Attention: new marks that can skip checks: {0}. Make sure the check was not avoided instead of fixing the problem.',
   '주의: 비밀 키로 보이는 값이 새로 생겼습니다: {0}. 진짜 키면 커밋하지 말고 지운 뒤 새로 발급하세요(값은 표시하지 않음).': 'Attention: new values that look like secret keys: {0}. If one is real, do not commit it: remove it and issue a new key (the value is not shown).',
   '통합 검사: 없음 (.hc/harness.json 이 없어 검사 증거를 확인하지 않습니다)': 'Project checks: none (there is no .hc/harness.json, so test evidence is not checked)',
@@ -425,12 +431,15 @@ export const EN = {
   '예약 유지: {0} 의 검토 결과가 \'{1}\'입니다. {2} 뒤 release {3} <처리 결과> 로 닫으세요.': 'Reservation kept: the review result of {0} is \'{1}\'. {2}, then close it with release {3} <outcome>.',
   '지적을 고치고 다시 검토받은': 'Fix the findings and have it reviewed again',
   '보고 요약에서 \'판정: 통과 | 조건부 | 불합격\' 줄을 찾지 못했습니다. 보고를 읽고 판단한': 'There is no \'Verdict: pass | conditional | fail\' line in the report summary. Read the report and decide',
-  '예약 유지: {0} 는 읽기 전용인데 그동안 범위 밖 파일이 바뀌었습니다. check {1} 로 확인하고 release 로 닫으세요.': 'Reservation kept: {0} is read-only, but files out of range changed meanwhile. Look at them with check {1}, then close it with release.',
+  '남은 지적을 고치거나 미루기로 정한': 'Fix the remaining findings or decide to leave them',
+  '읽기 전용 작업 완료(자동). 그동안 바뀐 파일 {0}개: {1}': 'read-only task finished (automatic). {0} files changed meanwhile: {1}',
+  '예약 닫음: {0} (읽기 전용). 주의: 그동안 예약되지 않은 파일 {1}개가 바뀌었습니다: {2}. 이 작업이 바꾼 것이 아닌지 확인하세요(공유 폴더라 도구로는 알 수 없음).': 'Reservation closed: {0} (read-only). Note: {1} files that nobody reserved changed meanwhile: {2}. Make sure this task did not change them (in a shared folder the tool cannot tell).',
+  '다른 예약이 끝나지 않아 멈췄습니다. 실행 중인 예약이 없으면 이 파일을 지우고 다시 하세요: {0}': 'Stopped because another reservation has not finished. If none is running, delete this file and try again: {0}',
+  '이 터미널(샌드박스)에서는 프로젝트 밖의 작업 기록을 읽거나 쓸 수 없습니다: {0}\n작업ID 없이 test 로 검사를 돌리거나, 결과를 보고해 PM이 실행하게 하세요.': 'This terminal (sandbox) cannot read or write the task records outside the project: {0}\nRun the checks with test without a task ID, or report your result and let the PM run this.',
   '읽기 전용 작업 완료(자동)': 'read-only task finished (automatic)',
   '예약 닫음: {0} (읽기 전용, 바뀐 파일 없음)': 'Reservation closed: {0} (read-only, no files changed)',
   '예약 기록 없음': 'No reservations',
-  '작업ID\t대상\t상태\t판정\t수정\t범위{0}': 'taskID\ttarget\tstate\tverdict\tfix\tfiles{0}',
-  '\t검사': '\tchecks',
+  '작업ID\t대상\t상태\t판정\t수정\t범위\t검사': 'taskID\ttarget\tstate\tverdict\tfix\tfiles\tchecks',
   'verified*(이후 변경됨)': 'verified* (changed since)',
   '끝난 작업 {0}개는 생략했습니다(전체: status --all).': '{0} finished tasks are hidden (all: status --all).',
   '주의: 처리하지 않은 검토가 있습니다: {0}': 'Attention: reviews that were not dealt with: {0}',
