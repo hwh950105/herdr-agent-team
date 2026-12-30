@@ -451,11 +451,17 @@ function contentNotes(rec, rows, now) {
   };
   const linesOf = (blob) => (blob ? blob.toString('utf8').split(/\r?\n/).map((l) => l.trim()) : []);
   const sha1 = (data) => crypto.createHash('sha1').update(data).digest('hex');
-  const created = new Set(mine.filter((r) => hashAt(rec.baseline, r.file) === undefined).map((r) => hashAt(now, r.file)));   // 이름만 바꾼 시험 파일은 지운 것이 아니다
+  // 이름만 바꾼 시험 파일은 지운 것이 아니다. 시험 이름 형식(test_, .test.js 등)이 그대로인 것만, 새 파일 하나에 지운 파일 하나씩 짝짓는다.
+  const testKey = (file, hash) => `${hash} ${/(^|\/)test_[^/]+$/i.test(file)} ${file.match(/(?:[._-](?:test|spec))?\.\w+$/i)?.[0]}`;
+  const created = mine.filter((r) => !r.gone && TEST_FILE.test(r.file) && hashAt(rec.baseline, r.file) === undefined).map((r) => testKey(r.file, hashAt(now, r.file)));
   let moved = null;   // 지워진 파일의 줄: 옮긴 줄을 새것으로 보지 않는다
   for (const { file, gone } of mine) {
     if (!visible.has(file)) continue;
-    if (gone) { if (TEST_FILE.test(file) && !created.has(hashAt(rec.baseline, file))) bypass.push(tr`${file}(시험 파일 삭제)`); continue; }
+    if (gone) {
+      const i = created.indexOf(testKey(file, hashAt(rec.baseline, file)));
+      if (i >= 0) created.splice(i, 1); else if (TEST_FILE.test(file)) bypass.push(tr`${file}(시험 파일 삭제)`);
+      continue;
+    }
     let lines;
     try {
       const at = path.join(ROOT, file), info = fs.lstatSync(at);

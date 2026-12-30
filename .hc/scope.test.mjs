@@ -138,6 +138,21 @@ test('작업 전부터 있던 표시와 이름만 바꾼 시험 파일은 새것
   } finally { p.cleanup(); }
 });
 
+test('시험이 아닌 이름으로 옮기거나 여러 개를 하나로 줄인 시험 파일은 삭제로 알린다', () => {
+  const p = project(), at = (f) => path.join(p.root, f);
+  try {
+    for (const f of ['test/m.test.js', 'test/x.test.js', 'test/y.test.js', 'test/n.test.js']) p.write(f, /[mn]\./.test(f) ? f : 'same');
+    p.write('.gitignore', '.hc/\n');
+    assert.equal(spawnSync('git', ['-C', p.root, 'init', '-q']).status, 0);
+    assert.equal(p.start('t1', 'src/, test/').code, 0); p.sent('t1');
+    fs.renameSync(at('test/m.test.js'), at('src/m.txt')); fs.renameSync(at('test/n.test.js'), at('test/n.txt'));
+    fs.renameSync(at('test/x.test.js'), at('test/z.test.js')); fs.unlinkSync(at('test/y.test.js'));
+    const { out } = p.run('check', 't1');
+    assert.match(out, /m\.test\.js\(시험 파일 삭제\)/); assert.match(out, /n\.test\.js\(시험 파일 삭제\)/);
+    assert.equal(out.match(/[xy]\.test\.js\(시험 파일 삭제\)/g)?.length, 1, out);
+  } finally { p.cleanup(); }
+});
+
 test('동시에 부른 예약은 차례로 처리해 같은 파일을 한 번만 내주고, 죽은 잠금은 치운다', async () => {
   const p = project();
   try {
