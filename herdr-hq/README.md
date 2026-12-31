@@ -29,7 +29,7 @@ Below that are the share used and reset times per AI. In the table, pick the AI,
 - Usage is read every 5 minutes with each CLI's own command (`claude -p "/usage"`, `account/rateLimits/read` of `codex app-server`, `agy usage --json`). No model is called, so no tokens are used. If a CLI is missing or signed out, only that AI shows the reason. Claude prints text for people, so a CLI update may make it unreadable.
 - Changes reach the bots only after you press **Apply**. It commits only `.hc/team.json` to the current branch (git hooks do not run) and runs the project's `up --apply` under the PM, which closes and restarts only the bots whose settings changed. The conversations of closed bots are lost.
 - Bots that are working or have not reported are left alone and you are told; press again when they finish. Bots that were not running are not started. If permission files differ from the commit, no bot is touched.
-- The PM is a terminal you open, so Apply does not touch it. Its settings apply when you start it with `node .hc/up.mjs pm`.
+- The PM is a terminal you open, so Apply does not touch it. Its settings apply when you start it with `node .hc/up.mjs pm`. If the running PM differs from the settings, the steps to switch appear under the PM row. Reopen it in the same terminal so that the members stay with it.
 
 ## How state is shown (real data only)
 

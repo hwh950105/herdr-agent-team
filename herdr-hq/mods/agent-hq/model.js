@@ -275,6 +275,13 @@ export function restartReason(member, set, ais) {
   return launch.effort !== (set.effort ?? null) ? tr`지금은 생각 깊이 ${launch.effort ?? tr`기본값`}(으)로 실행 중` : null;
 }
 
+/** 떠 있는 PM이 설정과 다를 때 사용자가 할 일. 팀원은 PM 터미널 주소에 딸려 있어 같은 터미널에서 다시 열어야 이어진다. */
+export const pmSwitchSteps = (uncommitted) => [
+  tr`PM에게 "인수인계 기록 남겨 줘"라고 하세요. 닫으면 지금 대화는 새 PM에게 이어지지 않습니다.`,
+  ...(uncommitted ? [tr`위의 적용을 누르세요. 설정을 커밋해야 PM을 다시 열 수 있습니다.`] : []),
+  tr`같은 터미널에서 PM을 끝내고 node .hc/up.mjs pm 을 실행하세요. 다른 터미널에서 열면 지금 팀원이 이어지지 않습니다.`,
+].map((step, i) => `${i + 1}. ${step}`);
+
 const DEV_COLUMNS = ['dev1', 'dev2', 'qa'];
 /** 개발실 책상 배열: 3열 2줄, 여섯 명을 넘으면 4열로 늘리고 모자라면 줄을 더한다. */
 export function devGrid(count) {

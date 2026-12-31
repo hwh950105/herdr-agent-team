@@ -874,6 +874,18 @@ test('불합격·조건부 판정은 release 할 때까지 열린 작업으로 �
   } finally { t.cleanup(); }
 });
 
+test('구현·조사 보고에 통과와 불합격이 함께 있으면 확정하지도 닫지도 않는다', () => {
+  const t = project();
+  const report = (id, verdict) => fs.writeFileSync(path.join(t.root, '.hc/reports', `${id}.md`), `[hc-report] id=${id} status=done\n\n## 요약\n${verdict}\n`);
+  try {
+    assert.equal(t.start('IMPL', 'src/').code, 0); t.sent('IMPL'); report('IMPL', '판정: 통과\n판정: 불합격');
+    const refused = t.run('verify', 'IMPL', '확인'); assert.equal(refused.code, 6); assert.match(refused.err, /불합격/);
+    report('IMPL', '구현 끝'); assert.equal(t.run('verify', 'IMPL', '확인').code, 0);
+    assert.equal(t.start('LOOK', '없음').code, 0); t.sent('LOOK'); report('LOOK', '판정: 통과\n판정: 조건부');
+    assert.match(t.run('settle', 'LOOK').out, /예약 유지.*조건부/);
+  } finally { t.cleanup(); }
+});
+
 test('읽기 전용 지시에는 기준 커밋과 커밋하지 않은 추적 파일을 적고, git 저장소가 아니면 적지 않는다', () => {
   const t = project(), git = (...a) => { const r = spawnSync('git', ['-C', t.root, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
   const start = (id) => { const p = path.join(t.root, '.hc/tasks', `${id}.body`); fs.writeFileSync(p, '모드: 검토\n담당 파일: 없음\n'); const r = t.run('start', id, 't9', p); assert.equal(r.code, 0, r.err); return r.out; };

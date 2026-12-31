@@ -65,8 +65,11 @@ test('지시와 보고의 표시는 한국어와 영어를 모두 읽는다', (t
   for (const text of ['**판정: 통과**', '판정: 통과.', '판정: 통과\n중요 지적 없음', 'Verdict: pass', '판정: 통과\n최종 판정: **통과**']) assert.equal(verdictIn(text), '통과', text);
   // 뒤에 말이 붙은 통과는 뜻을 짐작하지 않고 PM이 읽게 한다.
   for (const text of ['판정: 통과하지 못함', '판정: 통과 (조건부)', '판정: 통과 (조건 미충족)', '판정: 통과. 병합 불가', 'Verdict: pass, but 2 tests fail', '판정: 통과 (지적 0건)', '판정: 통과 / 조건부 / 불합격',
-    '판정: 통과\n최종 판정: 불합격', '판정: 통과\n최종 판정: 불합격 | 회귀 1건', '판정: 통과\n최종 판정: 보류', '판정:\n통과']) assert.equal(verdictIn(text), null, text);
+    '판정: 통과\n최종 판정: 불합격 | 회귀 1건', '판정: 통과\n최종 판정: 보류', '판정:\n통과']) assert.equal(verdictIn(text), null, text);
   assert.equal(verdictIn('판정: 조건부 통과'), '조건부');
+  // 판정 줄끼리 다르면 순서와 상관없이 나쁜 쪽으로 읽는다. null 이면 구현·조사 작업에서는 판정이 없는 것과 같아 막지 못한다.
+  for (const text of ['판정: 통과\n최종 판정: 불합격', '판정: 불합격\n최종 판정: 통과', '판정: 조건부\n판정: 불합격', '판정: 보류\n판정: 불합격']) assert.equal(verdictIn(text), '불합격', text);
+  assert.equal(verdictIn('Verdict: pass\nVerdict: conditional'), '조건부');
   setLang('en');
   assert.equal(tr`검사 결과: ${'통합'} ${'{0}'}`, 'Check result: 통합 {0}');
 });

@@ -33,12 +33,12 @@ export const needsBrowser = (body) => /^(필요|required)(?![\w가-힣])/i.test(
 export const SUMMARY = /^##\s+(?:요약|Summary)\s*$/;
 export const DETAILS = /^## (?:상세|Details)/m;
 const VERDICT_LINE = /^[\s>#\d.-]*(?:(?:최종\s*)?판정|(?:Final\s+)?Verdict)[ \t]*[:：][ \t]*(.*)$/gim;
-/** 보고 요약의 판정(통과 | 조건부 | 불합격). 없거나, 알 수 없는 판정 줄이 있거나, 판정 줄끼리 다르면 null.
+/** 보고 요약의 판정(통과 | 조건부 | 불합격). 판정 줄끼리 다르면 나쁜 쪽(불합격 > 조건부). 판정 줄이 없거나, 나쁜 판정 없이 알 수 없는 줄이 있으면 null.
  *  통과는 그 말만 있을 때만 받는다: '통과 (조건 미충족)'처럼 뒤에 붙은 말의 뜻은 정규식으로 가릴 수 없어 PM이 읽게 한다. */
 export function verdictIn(report) {
   const found = new Set([...report.split(DETAILS, 1)[0].replace(/[*`]/g, '').matchAll(VERDICT_LINE)].map(([, text]) =>
     valueOf(text.match(/^(?:(통과|pass)\.?\s*$|(조건부|불합격|conditional\b|fail\b)(?!\s*\|))/i)?.slice(1).find(Boolean) ?? '') || null));
-  return found.size === 1 ? [...found][0] : null;
+  return ['불합격', '조건부'].find((bad) => found.has(bad)) ?? (found.size === 1 ? [...found][0] : null);
 }
 
 export const EN = {

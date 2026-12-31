@@ -1,7 +1,7 @@
 // "설정" 화면: 역할별 AI·모델·생각 깊이와 운영 방식(.hc/team.json). 저장은 main.js가 team.mjs로 한다.
 import { div, svg } from "gpui-kit";
 import { Button, Input, Popover, h_flex, v_flex } from "gpui-base";
-import { restartReason } from "./model.js";
+import { pmSwitchSteps, restartReason } from "./model.js";
 import { aiIcon, limitCard, mostUsed } from "./limits-view.js";
 import { formatDuration, modelText, sectionCard, tc, withAlpha } from "./ui-common.js";
 import { LANGS, tr } from "./i18n.js";
@@ -140,7 +140,8 @@ export function settingsView(model, { theme, lang, catalog, limits, edit, onLang
         .child(cell(3, dropdown(`roles.${role}.effort`, tr`${def.label} 생각 깊이`, [{ value: null, text: tr`기본값` }, ...efforts.map((e) => ({ value: e, text: e }))], set.effort, (v, cx) => onSet(`roles.${role}.effort`, v ?? "default", cx))))
         .child(cell(4, role === "pm" ? note(tr`항상`) : toggle(role, set.on))))
       .when(edit?.editing === `${role}.model` || edit?.editing === `${role}.label`, (el) => el.child(modelInput(role)))
-      .when(Boolean(status[0]), (el) => el.child(div().pl(14).text_size(10).text_color(status[1]).child(status[0])));
+      .when(Boolean(status[0]), (el) => el.child(div().pl(14).text_size(10).text_color(status[1]).child(status[0])))
+      .when(Boolean(why) && role === "pm", (el) => el.children(pmSwitchSteps(team.uncommitted).map((step) => div().pl(14).text_size(11).text_color(fg).child(step))));
   }
 
   // 이름 옆의 작은 단추

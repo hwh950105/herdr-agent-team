@@ -6,7 +6,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { agyModels, codexModels } from '../mods/agent-hq/catalog.mjs';
 import { agyLimits, claudeLimits, codexLimits } from '../mods/agent-hq/limits.mjs';
-import { assignDevSeats, boardOf, buildModel, deliveriesOf, devGrid, restartReason, STATES, suiteLight, UNSUPPORTED } from '../mods/agent-hq/model.js';
+import { assignDevSeats, boardOf, buildModel, deliveriesOf, devGrid, pmSwitchSteps, restartReason, STATES, suiteLight, UNSUPPORTED } from '../mods/agent-hq/model.js';
 import { AIS } from '../mods/agent-hq/team.mjs';
 
 const roles = JSON.parse(readFileSync(new URL('../mods/agent-hq/roles.json', import.meta.url), 'utf8'));
@@ -431,4 +431,10 @@ test('작업 배지: 닫힌 검토는 판정을, 증거 없는 확정은 증거�
   assert.deepEqual([label('done', '불합격'), label('blocked', null), label('verified', null)], ['검토 불합격', '답변 필요', '검증 완료']);
   const check = (status, verified = true) => checkBadge({ check: { status, verified } }).text;
   assert.deepEqual([check('NONE'), check('MANUAL'), check('PASS'), check('unknown', false)], ['검사 증거 없음', '수동 확인', '검증 PASS', '검사 기록 확인 불가']);
+});
+
+test('PM을 바꾸는 순서는 설정을 아직 커밋하지 않았을 때만 적용 단계를 넣는다', () => {
+  assert.deepEqual(pmSwitchSteps(true).map((s) => s.slice(0, 2)), ['1.', '2.', '3.']);
+  assert.match(pmSwitchSteps(true)[1], /적용/);
+  assert.equal(pmSwitchSteps(false).length, 2); assert.match(pmSwitchSteps(false)[1], /^2\. 같은 터미널에서.*up\.mjs pm/);
 });
