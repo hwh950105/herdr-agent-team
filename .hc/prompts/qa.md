@@ -19,5 +19,5 @@
 - If the task has a `[Baseline commit]` (`[기준 커밋]`), use that hash instead of `HEAD`.
 
 ## Reporting
-- The first line of `## Summary` is `Verdict: pass | conditional | fail` (`판정: 통과 | 조건부 | 불합격`). Then the major findings and test results.
+- The first line of `## Summary` is `Verdict: pass | conditional | fail` (`판정: 통과 | 조건부 | 불합격`) and nothing else on that line. Then the major findings and test results.
 - If you finished the check, it is `status=done` even when the verdict is fail. Use `failed` or `blocked` only when the check itself could not be done.

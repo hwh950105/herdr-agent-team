@@ -141,15 +141,16 @@ test('작업 전부터 있던 표시와 이름만 바꾼 시험 파일은 새것
 test('시험이 아닌 이름으로 옮기거나 여러 개를 하나로 줄인 시험 파일은 삭제로 알린다', () => {
   const p = project(), at = (f) => path.join(p.root, f);
   try {
+    p.write('root.test.js', 'root');
     for (const f of ['test/m.test.js', 'test/x.test.js', 'test/y.test.js', 'test/n.test.js']) p.write(f, /[mn]\./.test(f) ? f : 'same');
     p.write('.gitignore', '.hc/\n');
     assert.equal(spawnSync('git', ['-C', p.root, 'init', '-q']).status, 0);
     assert.equal(p.start('t1', 'src/, test/').code, 0); p.sent('t1');
-    fs.renameSync(at('test/m.test.js'), at('src/m.txt')); fs.renameSync(at('test/n.test.js'), at('test/n.txt'));
+    fs.renameSync(at('root.test.js'), at('renamed.test.js')); fs.renameSync(at('test/m.test.js'), at('src/m.txt')); fs.renameSync(at('test/n.test.js'), at('test/n.txt'));
     fs.renameSync(at('test/x.test.js'), at('test/z.test.js')); fs.unlinkSync(at('test/y.test.js'));
     const { out } = p.run('check', 't1');
     assert.match(out, /m\.test\.js\(시험 파일 삭제\)/); assert.match(out, /n\.test\.js\(시험 파일 삭제\)/);
-    assert.equal(out.match(/[xy]\.test\.js\(시험 파일 삭제\)/g)?.length, 1, out);
+    assert.equal(out.match(/[xy]\.test\.js\(시험 파일 삭제\)/g)?.length, 1, out); assert.doesNotMatch(out, /root\.test\.js\(시험/);
   } finally { p.cleanup(); }
 });
 
@@ -170,7 +171,7 @@ test('치우는 중인 죽은 잠금과 읽을 수 없는 잠금은 건드리지
   try {
     fs.writeFileSync(lock, String(spawnSync(process.execPath, ['-e', '']).pid)); fs.writeFileSync(`${lock}.reap`, '1');
     const r = p.run('claim', 'a', 'src/a.js');
-    assert.equal(r.code, 1); assert.match(r.err, /reserve\.lock/); assert.ok(fs.existsSync(lock));
+    assert.equal(r.code, 1); assert.match(r.err, /reserve\.lock, .*reserve\.lock\.reap/); assert.ok(fs.existsSync(lock));
     fs.rmSync(lock); fs.mkdirSync(lock);
     assert.equal(p.run('claim', 'a', 'src/a.js').code, 1);
     fs.rmdirSync(lock); fs.rmSync(`${lock}.reap`);
@@ -209,8 +210,16 @@ test('기록 폴더를 읽을 수 없는 샌드박스에서는 이유를 알리�
     fs.mkdirSync(path.join(p.root, 'blocked/state'), { recursive: true }); fs.chmodSync(path.join(p.root, 'blocked'), 0);
     const env = { ...process.env, HC_SCOPE_ROOT: p.root, HC_SCOPE_STATE: path.join(p.root, 'blocked/state') };
     fs.chmodSync(dir, 0o755);
+    const doctor = () => JSON.parse(spawnSync(process.execPath, [path.join(path.dirname(SCOPE), 'doctor.mjs'), '--json', '--root', p.root], { env, encoding: 'utf8' }).stdout).tasks;
     assert.equal(spawnSync(process.execPath, [SCOPE, 'status'], { env }).status, 8);
-    assert.ok(JSON.parse(spawnSync(process.execPath, [path.join(path.dirname(SCOPE), 'doctor.mjs'), '--json', '--root', p.root], { env, encoding: 'utf8' }).stdout).tasks.unreadable);
+    assert.ok(doctor().unreadable);
+    // 이름만 보이고 내용은 볼 수 없는 폴더, 한쪽이 깨진 종료 기록
+    const state = path.join(p.root, 'blocked/state'), put = (n, v) => fs.writeFileSync(path.join(state, n), JSON.stringify(v));
+    fs.chmodSync(path.join(p.root, 'blocked'), 0o755); put('J.scope.json', {}); fs.chmodSync(state, 0o400);
+    assert.ok(doctor().unreadable);
+    fs.chmodSync(state, 0o755);
+    put('J.verified.json', { at: '2026-01-01T00:00:00Z', note: '', scopeChecked: true, hashes: {} }); assert.equal(doctor().open.length, 0);
+    put('J.released.json', {}); assert.equal(doctor().open.length, 1);
   } finally { if (fs.existsSync(path.join(p.root, 'blocked'))) fs.chmodSync(path.join(p.root, 'blocked'), 0o755); fs.chmodSync(dir, 0o755); p.cleanup(); }
 });
 

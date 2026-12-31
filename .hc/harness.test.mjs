@@ -196,6 +196,8 @@ test('기록 판정: 불완전한 성공, 깨진 줄, 다시 실행한 뒤의 �
   assert.equal(put({ ...start('1'), groups: ['quick', 'full'] }, end('1', [check('quick', 1)])), 'NOT_VERIFIED');
   assert.equal(put({ ...start('1'), key: null }, end('1', good, { key: null })), 'NOT_VERIFIED');
   assert.equal(put(start('1'), end('1', good), '{"event":'), 'NOT_VERIFIED');
+  assert.equal(put({ ...start('1'), run: undefined }, end('1', good, { run: undefined })), 'NOT_VERIFIED');
+  assert.equal(put({ ...start('1'), groups: ['quick', 'quick'] }, end('1', [check('quick', 1), check('quick', 1)])), 'NOT_VERIFIED');
   assert.equal(put(start('1'), '{"event":', start('2'), end('2', good)), 'PASS');
   assert.equal(put(start('1'), end('1', good), start('2'), end('2', [check('quick', 1, 1)], { status: 'fail', code: 1 })), 'FAIL');
 });

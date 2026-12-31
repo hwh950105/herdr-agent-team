@@ -15,7 +15,7 @@
 - QA must show the line, the trigger and the callers it read before reporting a problem, may report none, and has a longer security list.
 - When the same mistake comes up twice, the PM proposes a one-line rule for `project.md` and adds it only after you agree.
 - Settings in Agent HQ shows usage limits as the share used, like the bottom left.
-- Review verdicts are read strictly: "did not pass", "pass (conditional)", "pass, but 2 tests fail" or verdict lines that disagree no longer count as a pass, and a conditional review stays open until you deal with it, like a failed one.
+- Review verdicts are read strictly: only a line that says just "pass" counts as a pass (comments go on the next line), verdict lines that disagree are left to the PM, and a conditional review stays open until you deal with it, like a failed one.
 - Reservations made at the same moment wait for each other. Before, two tasks could reserve the same file or exceed the task limit.
 - A finished read-only task closes even if someone else changed files meanwhile, and names those files.
 - Fewer false notes about skipped checks and secrets: moved lines and renamed test files are not reported, and lines that may have been there before the task say so. More patterns are found (`fdescribe`, `test.fixme`, Stripe, Supabase, npm and GitLab keys).

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -280,6 +280,11 @@ test('작업별 검사 표시는 확정 증거와 단순 실행 기록을 구분
   assert.deepEqual(Object.keys(runFeed(dir).tasks.find(({ id }) => id === 'proved').closed), ['type', 'ms', 'note']);
   fixture(dir, 'tasks/none.verified.json', JSON.stringify({ at: new Date(base).toISOString(), evidence: { status: 'PASS' } }));
   assert.equal(checks().none, null, '형식이 깨진 확정 기록은 믿지 않는다');
+  fixture(dir, 'tasks/proved.released.json', '{');
+  assert.equal(runFeed(dir).tasks.find(({ id }) => id === 'proved').closed, null, '한쪽이라도 깨졌으면 끝난 작업이 아니다');
+  fixture(dir, 'tasks/proved.released.json', JSON.stringify({ at: new Date(base).toISOString(), reason: '', hashes: {}, evidence: { status: 'PASS' } }));
+  assert.equal(runFeed(dir).tasks.find(({ id }) => id === 'proved').check?.verified ?? false, false, '해제 기록의 증거는 믿지 않는다');
+  rmSync(join(dir, '.hc/tasks/proved.released.json'));
   appendFileSync(join(dir, '.hc', 'results.jsonl'), '\n{"event":"e');
   assert.equal(checks().passed, 'unknown');
   assert.equal(checks().proved, '확정 PASS');

@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { gitEnv } from './git-env.mjs';
 import { APPS, readSession } from './session.mjs';
 import { SUMMARY, field, needsBrowser, verdictIn } from './messages.mjs';
-import { ROLES, completeRun, loadTeam, recordsDir, validEnding } from './team.mjs';
+import { ROLES, completeRun, loadTeam, readEndings, recordsDir } from './team.mjs';
 
 const SAFE_CWD = dirname(process.execPath); // Windows는 작업 폴더의 git.exe를 먼저 실행하므로 프로젝트 폴더에서 부르지 않는다
 
@@ -47,11 +47,11 @@ function truncate(text, length) {
   return Array.from(text).slice(0, length).join('');
 }
 
-function readClosure(path, type, noteKey) {
-  const file = readJson(path);
-  if (!file || !validEnding(type, file.data)) return null;
-  const ms = Date.parse(file.data.at);
-  return { type, ms: Number.isFinite(ms) ? ms : file.ms, note: file.data[noteKey] ?? '', evidence: file.data.evidence?.status ?? null };
+/** 확정·해제 기록. 하나라도 깨졌으면 끝난 작업으로 보지 않는다. */
+function readClosures(record) {
+  const { verified, released, broken } = readEndings(record);
+  const closure = (type, data, note) => (data && !broken ? { type, ms: Date.parse(data.at), note } : null);
+  return { verified: closure('verified', verified, verified?.note), released: closure('released', released, released?.reason), evidence: broken || released ? null : verified?.evidence?.status ?? null };
 }
 
 /** 배지용 보조 정보: 읽지 못해도 작업 현황 전체를 막지 않는다. */
@@ -116,9 +116,8 @@ function readTask(hc, id, checks) {
 
   const env = readFile(`${prefix}.env`);
   const report = readReport(join(hc, 'reports', `${id}.md`), id);
-  const verified = readClosure(`${record}.verified.json`, 'verified', 'note');
-  const released = readClosure(`${record}.released.json`, 'released', 'reason');
-  const { evidence = null, ...closed } = released ?? verified ?? {};
+  const { verified, released, evidence } = readClosures(record);
+  const closed = released ?? verified;
   const unsent = !env || /^PENDING=1\r?$/m.test(env.text);   // 아직 보내지 않았거나 상대가 받았는지 확인하지 못했다
   const text = body?.text ?? '';
   const header = text.split(/\r?\n/, 1)[0].match(/^\[hc-task\]\s+id=(\S+)\s+from=(\S+)/);
@@ -141,11 +140,11 @@ function readTask(hc, id, checks) {
     nudges: Number(env?.text.match(/^NUDGES=(\d+)[ \t]*\r?$/m)?.[1] ?? 0),
     sent_ms: sent.ms,
     report,
-    closed: closed.type ? closed : null,
+    closed,
     // 확정된 작업은 그때의 증거(없으면 NONE), 아니면 마지막 검사 실행 기록
-    check: evidence || closed.type === 'verified' ? { status: evidence ?? 'NONE', verified: true } : checks.has(id) ? { status: checks.get(id), verified: false } : null,
-    state: closed.type ?? report?.status ?? (unsent ? 'pending' : 'working'),
-    last_ms: Math.max(sent.ms, report?.ms ?? sent.ms, closed.ms ?? sent.ms),
+    check: closed?.type === 'verified' ? { status: evidence ?? 'NONE', verified: true } : checks.has(id) ? { status: checks.get(id), verified: false } : null,
+    state: closed?.type ?? report?.status ?? (unsent ? 'pending' : 'working'),
+    last_ms: Math.max(sent.ms, report?.ms ?? sent.ms, closed?.ms ?? sent.ms),
   };
 
   const { from, target: to } = task;

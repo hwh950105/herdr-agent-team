@@ -242,7 +242,7 @@ async function withLock(work) {
     if (dead() && !take(reap)) { try { if (dead()) fs.rmSync(lock, { force: true }); } finally { fs.rmSync(reap, { force: true }); } continue; }
     if (Date.now() < end) continue;
     if (busy.code !== 'EEXIST') throw busy;
-    throw new Refuse(tr`다른 예약이 끝나지 않아 멈췄습니다. 실행 중인 예약이 없으면 이 파일을 지우고 다시 하세요: ${lock}`, 1);
+    throw new Refuse(tr`다른 예약이 끝나지 않아 멈췄습니다. 실행 중인 예약이 없으면 다음을 모두 지우고 다시 하세요: ${[lock, reap].filter((p) => fs.existsSync(p)).join(', ')}`, 1);
   }
   try { return work(); } finally { fs.rmSync(lock, { force: true }); }
 }
@@ -269,6 +269,7 @@ const load = (id) => readJson(f(id, 'scope.json'), (r) =>
   Number.isInteger(r.attempt) && r.attempt >= 0 && r.attempt <= MAX_FIX && validDate(r.startedAt) &&
   validScope(r.scope) && validHashes(r.baseline));
 const readEndings = (id) => ({
+  // 형식 기준은 team.mjs readEndings 와 같고, 깨졌으면 판정 불가로 멈춘다.
   verified: readJson(f(id, 'verified.json'), (v) => validEnding('verified', v)),
   released: readJson(f(id, 'released.json'), (r) => validEnding('released', r)),
 });
@@ -456,12 +457,16 @@ function contentNotes(rec, rows, now) {
   const linesOf = (blob) => (blob ? blob.toString('utf8').split(/\r?\n/).map((l) => l.trim()) : []);
   const sha1 = (data) => crypto.createHash('sha1').update(data).digest('hex');
   // 이름만 바꾼 시험 파일은 지운 것이 아니다. 최상위 폴더와 시험 이름 형식(test_, .test.js 등)이 그대로인 것만, 새 파일 하나에 지운 파일 하나씩 짝짓는다.
-  const testKey = (file, hash) => `${hash} ${file.split('/', 1)[0]} ${/(^|\/)test_[^/]+$/i.test(file)} ${file.match(/(?:[._-](?:test|spec))?\.\w+$/i)?.[0]}`;
+  const testKey = (file, hash) => `${hash} ${file.includes('/') ? file.split('/', 1)[0] : ''} ${/(^|\/)test_[^/]+$/i.test(file)} ${file.match(/(?:[._-](?:test|spec))?\.\w+$/i)?.[0]}`;
   const created = mine.filter((r) => !r.gone && visible.has(r.file) && TEST_FILE.test(r.file) && hashAt(rec.baseline, r.file) === undefined).map((r) => testKey(r.file, hashAt(now, r.file)));
   // 지워진 파일의 줄: 옮긴 줄을 새것으로 보지 않는다. 모든 새 파일이 나눠 써서, 여러 곳에 복사한 줄은 하나만 빠진다.
   const isDocFile = (file) => /\.(md|mdx|txt|rst)$/i.test(file);
-  const gone = mine.filter((r) => r.gone).map((r) => ({ doc: isDocFile(r.file), lines: linesOf(committed(r.file)) }));
-  const moved = new Map([[bypass, gone.flatMap((g) => (g.doc ? [] : g.lines))], [secrets, gone.flatMap((g) => g.lines)]]);
+  let moved = null;   // 파일마다 git을 부르므로 필요할 때 한 번만 만든다
+  const movedLines = () => {
+    if (moved) return moved;
+    const gone = mine.filter((r) => r.gone).map((r) => ({ doc: isDocFile(r.file), lines: linesOf(committed(r.file)) }));
+    return moved = new Map([[bypass, gone.flatMap((g) => (g.doc ? [] : g.lines))], [secrets, gone.flatMap((g) => g.lines)]]);
+  };
   for (const { file, gone } of mine) {
     if (!visible.has(file)) continue;
     if (gone) {
@@ -486,7 +491,7 @@ function contentNotes(rec, rows, now) {
     const old = committed(file), start = hashAt(rec.baseline, file);
     // 예약에는 내용이 아니라 해시만 있다. 시작할 때의 파일이 커밋과 달랐으면(또는 커밋이 없으면) 어느 줄이 새것인지 알 수 없다.
     const known = start === undefined || (old && [sha1(old), sha1(old.toString('utf8').replace(/\r?\n/g, '\r\n'))].includes(start));
-    const before = old || start !== undefined ? new Map([[bypass, linesOf(old)], [secrets, linesOf(old)]]) : moved;
+    const before = old || start !== undefined ? new Map([[bypass, linesOf(old)], [secrets, linesOf(old)]]) : movedLines();
     for (const { line, at, list } of found) {
       const rest = before.get(list), i = rest.indexOf(line.trim());
       if (i >= 0) rest.splice(i, 1);   // 같은 줄을 하나 더 늘린 것은 새것이다
@@ -661,7 +666,7 @@ async function main(argv) {
       const body = fs.readFileSync(file, 'utf8');
       const { root, attempt, mode } = await withLock(() => reserve({ id, target, name, body, fixOf }));
       if (mode === '조사') out(tr`[원인 조사] 시작 전에 ${path.join(ROOT, '.hc', 'prompts', 'investigator.md')} 를 읽고 따른다. 이 작업에서는 평소 봇 지침보다 우선한다.`);
-      if (READ_ONLY.includes(mode)) out(tr`[읽기 전용] 이번 작업은 ${tr(mode)}이다. 보고와 .hc/qa/${id}/ 증거, 재현용 프로젝트 밖 임시 폴더 말고는 파일을 쓰지 않는다.${mode === '조사' ? '' : tr` 보고의 '## 요약' 첫 줄에 '판정: 통과 | 조건부 | 불합격' 중 하나를 쓰고, 설명은 그 뒤 괄호에 적는다.`}${baseline()}`);
+      if (READ_ONLY.includes(mode)) out(tr`[읽기 전용] 이번 작업은 ${tr(mode)}이다. 보고와 .hc/qa/${id}/ 증거, 재현용 프로젝트 밖 임시 폴더 말고는 파일을 쓰지 않는다.${mode === '조사' ? '' : tr` 보고의 '## 요약' 첫 줄에 '판정: 통과 | 조건부 | 불합격' 중 하나만 쓰고, 설명은 다음 줄에 적는다.`}${baseline()}`);
       if (fixOf) out(tr`[수정 재지시] 이전 작업: ${fixOf} (같은 계열 ${root} 의 자동 수정 ${attempt}/${MAX_FIX}회째). 이전 지시: .hc/tasks/${fixOf}.md / 이전 보고: .hc/reports/${fixOf}.md. 이전에 시도한 방법을 반복하지 말고, 마지막 회차에 확신이 없으면 추측 수정 대신 blocked 로 보고한다.`);
       return 0;
     }

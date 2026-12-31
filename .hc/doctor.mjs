@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { planOf } from './harness.mjs';
 import { which } from './hc.mjs';
 import { tr } from './messages.mjs';
-import { AIS, describeTeam, loadTeam, recordsDir, rolesOf, validEnding } from './team.mjs';
+import { AIS, describeTeam, loadTeam, recordsDir, readEndings, rolesOf } from './team.mjs';
 import { DEFAULT_ROOT, isProjectContextCustomized, validatePrompts } from './prompts.mjs';
 
 const STALE_MS = 30 * 60 * 1000; // 30분 이상 미결이면 장기 작업 경고
@@ -92,16 +92,19 @@ function checkConfigs(root) {
   return { ok: errors.length === 0, errors, warnings, team };
 }
 
-function checkOpenTasks(root, now = Date.now()) {
+/** 샌드박스에서는 프로젝트 밖의 기록이 있어도 읽지 못한다. 작업이 없는 것으로 보이면 안 된다. */
+function checkOpenTasks(root) {
+  try { return openTasksIn(root); }
+  catch (e) { if (!['EPERM', 'EACCES'].includes(e.code)) throw e; return { total: 0, open: [], unverifiedDone: [], stale: [], unreadable: recordsDir(root) }; }
+}
+function openTasksIn(root, now = Date.now()) {
   const tasksDir = join(root, '.hc', 'tasks');
   const reportsDir = join(root, '.hc', 'reports');
   const records = recordsDir(root);
-  // 샌드박스에서는 프로젝트 밖의 기록 폴더가 있어도 읽지 못한다. 작업이 없는 것으로 보이면 안 된다.
-  let names;
-  try { names = [tasksDir, records].flatMap((d) => { try { return readdirSync(d); } catch (e) { if (['ENOENT', 'ENOTDIR'].includes(e.code)) return []; throw e; } }); }
-  catch (e) { if (!['EPERM', 'EACCES'].includes(e.code)) throw e; return { total: 0, open: [], unverifiedDone: [], stale: [], unreadable: records }; }
+  const names = [tasksDir, records].flatMap((d) => { try { return readdirSync(d); } catch (e) { if (['ENOENT', 'ENOTDIR'].includes(e.code)) return []; throw e; } });
   // 깨진 종료 기록은 닫힌 것으로 보지 않는다(scope.mjs 도 판정 불가로 멈춘다).
-  const ended = (id) => ['verified', 'released'].some((kind) => { try { return validEnding(kind, JSON.parse(readFileSync(join(records, `${id}.${kind}.json`), 'utf8').replace(/^\uFEFF/, ''))); } catch { return false; } });
+  const ended = (id) => { const { verified, released, broken } = readEndings(join(records, id)); return !broken && Boolean(verified || released); };
+  const has = (p) => Boolean(statSync(p, { throwIfNoEntry: false }));   // existsSync 는 볼 권한이 없는 것도 없다고 한다
 
   const ids = new Set();
   for (const name of names) {
@@ -123,7 +126,7 @@ function checkOpenTasks(root, now = Date.now()) {
 
     let sentMs = 0;
     for (const p of [envPath, scopePath, mdPath]) {
-      if (existsSync(p)) {
+      if (has(p)) {
         sentMs = Math.max(sentMs, statSync(p).mtimeMs);
       }
     }
@@ -132,13 +135,13 @@ function checkOpenTasks(root, now = Date.now()) {
       const header = readFileSync(reportPath, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] ?? '';
       const st = header.match(/status=(done|failed|blocked)/)?.[1] ?? 'unknown';
       // scope 예약이 걸린 작업인데 아직 verify/release로 닫히지 않은 경우만 추적
-      if (existsSync(scopePath)) {
+      if (has(scopePath)) {
         let entries = null;
         try { const { scope } = JSON.parse(readFileSync(scopePath, 'utf8')); if (scope.status === 'applied') entries = scope.entries; } catch { /* 읽을 수 없으면 쓰기 작업으로 본다 */ }
         const readOnly = st === 'done' && Array.isArray(entries) && entries.every((e) => /^\.hc\/qa(\/|$)/.test(e.p));
         unverifiedDone.push({ id, status: st, readOnly, ageMin: Math.round((now - sentMs) / 60000) });
       }
-    } else if (existsSync(envPath) || existsSync(scopePath)) {
+    } else if (has(envPath) || has(scopePath)) {
       const ageMs = sentMs ? now - sentMs : 0;
       const item = { id, ageMin: Math.round(ageMs / 60000) };
       open.push(item);

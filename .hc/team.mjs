@@ -8,7 +8,7 @@
 //   node .hc/team.mjs set roles.<추가한 역할> remove                     역할 빼기
 //   --root <폴더>                     다른 프로젝트에 적용
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,10 +37,24 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 export const validEnding = (kind, value) => isObject(value) && typeof value.at === 'string' && Number.isFinite(Date.parse(value.at)) &&
   isObject(value.hashes) && Object.values(value.hashes).every((hash) => typeof hash === 'string' || hash === null) &&
   (kind === 'released' ? typeof value.reason === 'string' : typeof value.note === 'string' && typeof value.scopeChecked === 'boolean');
+/** 한 작업의 종료 기록. base는 확장자를 뺀 경로. 링크이거나 형식이 깨진 것이 하나라도 있으면 broken이고, 볼 권한이 없으면 던진다. */
+export function readEndings(base) {
+  const found = { verified: null, released: null, broken: false };
+  for (const kind of ['verified', 'released']) {
+    const path = `${base}.${kind}.json`, item = lstatSync(path, { throwIfNoEntry: false });
+    if (!item) continue;
+    const text = item.isFile() ? readFileSync(path, 'utf8') : '';
+    let value = null;
+    try { value = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { /* 깨진 기록 */ }
+    if (validEnding(kind, value)) found[kind] = value; else found.broken = true;
+  }
+  return found;
+}
 /** 검사 실행 기록(시작·종료)이 계획한 명령을 빠짐없이 통과했는지. harness judge와 관제실이 같이 쓴다. */
 export function completeRun(first, last) {
   const groups = first.groups ?? (first.scope === 'full' ? ['quick', 'full'] : ['quick']);   // groups: 그때 실행하기로 한 묶음
-  if (!Array.isArray(groups) || groups[0] !== 'quick') return false;   // quick 은 항상 있다
+  if (!Array.isArray(groups) || !['quick', 'quick,full'].includes(groups.join())) return false;   // quick 은 항상 있다
+  if (!first.run || typeof first.run !== 'string' || first.run !== last.run) return false;
   if (last.code !== 0 || !Array.isArray(last.checks) || last.checks.length !== last.planned) return false;
   let at = 0;
   for (const group of groups) {
