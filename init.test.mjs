@@ -5,7 +5,7 @@ import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdt
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DEFAULT_TEAM, loadTeam, setTeam } from './.hc/team.mjs';
 
 const INIT = fileURLToPath(new URL('./init.mjs', import.meta.url));
@@ -166,7 +166,7 @@ test('--update는 고치지 않은 파일만 바꾸고, 고친 파일과 프로�
   assert.match(busy.stderr, /T1/);
   rmSync(at('.hc/tasks/T1.scope.json'));
   // 이름에 .tmp 가 든 작업과 종료 기록이 깨진 작업도 끝나지 않은 것이다.
-  put(dst, '.hc/tasks/build.tmp1.scope.json', '{}'); put(dst, '.hc/tasks/T2.scope.json', '{}'); put(dst, '.hc/tasks/T2.verified.json', '{"at":');
+  put(dst, '.hc/tasks/build.tmp1.scope.json', '{}'); put(dst, '.hc/tasks/T2.scope.json', '{}'); put(dst, '.hc/tasks/T2.verified.json', '{"at":"2026-01-01T00:00:00Z"}');
   const odd = runFrom(init, dst, '--update');
   assert.equal(odd.status, 1); assert.match(odd.stderr, /build\.tmp1/); assert.match(odd.stderr, /T2/);
   for (const f of ['build.tmp1.scope.json', 'T2.scope.json', 'T2.verified.json']) rmSync(at(`.hc/tasks/${f}`));
@@ -178,6 +178,15 @@ test('--update는 고치지 않은 파일만 바꾸고, 고친 파일과 프로�
 
   assert.equal(runFrom(init, dst, '--update', '--dry-run').status, 0);
   assert.equal(read('.hc/a.md'), '옛 a.md\r\n');
+
+  // 계획을 보여 준 뒤 파일이 바뀌거나 작업이 시작되면 아무것도 쓰지 않는다.
+  const during = (code) => { put(dir, 'hook.mjs', `import { writeFileSync } from 'node:fs'; const log = console.log; let once; console.log = (...a) => { log(...a); if (!once) { once = true; ${code} } };`); return spawnSync(process.execPath, ['--import', pathToFileURL(join(dir, 'hook.mjs')).href, init, dst, '--update'], { encoding: 'utf8' }); };
+  const late = during(`writeFileSync(${JSON.stringify(at('.hc/a.md'))}, '방금 고침');`);
+  assert.equal(late.status, 1, late.stdout); assert.match(late.stderr, /바뀐 파일.*\.hc\/a\.md/); assert.equal(read('.hc/a.md'), '방금 고침'); assert.ok(existsSync(at('.hc/gone/x.md')));
+  put(dst, '.hc/a.md', '옛 a.md\r\n');
+  const began = during(`writeFileSync(${JSON.stringify(at('.hc/tasks/T3.scope.json'))}, '{}');`);
+  assert.equal(began.status, 1); assert.match(began.stderr, /T3/); assert.equal(read('.hc/a.md'), '옛 a.md\r\n');
+  rmSync(at('.hc/tasks/T3.scope.json'));
 
   const r = runFrom(init, dst, '--update');
   assert.equal(r.status, 0, r.stderr);

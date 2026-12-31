@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { system32 } from './hc.mjs';
 import { tr } from './messages.mjs';
-import { Refuse } from './team.mjs';
+import { Refuse, completeRun } from './team.mjs';
 
 export { Refuse };
 
@@ -103,19 +103,6 @@ export async function runChecks(root, { id, full, keyOf }) {
 
 export const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
-function complete(first, last) {
-  const groups = first.groups ?? (first.scope === 'full' ? ['quick', 'full'] : ['quick']);   // groups: 그때 실행하기로 한 묶음
-  if (!Array.isArray(groups) || groups[0] !== 'quick') return false;   // quick 은 항상 있다
-  if (last.code !== 0 || !Array.isArray(last.checks) || last.checks.length !== last.planned) return false;
-  let at = 0;
-  for (const group of groups) {
-    let n = 0;
-    while (last.checks[at]?.group === group && last.checks[at].index === n + 1 && last.checks[at].code === 0) { n++; at++; }
-    if (!n) return false;
-  }
-  return at === last.checks.length;
-}
-
 /** id(통합 검사는 null)의 마지막 실행을 지금 소스 식별값과 비교해 판정한다. */
 export function judge(root, id, key) {
   let text = '';
@@ -134,7 +121,7 @@ export function judge(root, id, key) {
   if (!first) return result('NOT_RUN');
   if (!last) return result(alive(first.pid) ? 'RUNNING' : 'CANCELLED');
   if (['fail', 'timeout', 'cancelled'].includes(last.status)) return result(last.status.toUpperCase());
-  if (last.status !== 'pass' || !first.key || first.key !== last.key || !complete(first, last)) return result('NOT_VERIFIED');
+  if (last.status !== 'pass' || !first.key || first.key !== last.key || !completeRun(first, last)) return result('NOT_VERIFIED');
   if (first.key !== key) return result('STALE');
   return result(first.scope === 'full' ? 'PASS' : 'PARTIAL');
 }

@@ -13,7 +13,7 @@ function refBadgeColor(ref) {
 
 function fileStatusMeta(line) {
   const code = String(line ?? "").slice(0, 2);
-  const filePath = String(line ?? "").slice(3).trim() || String(line ?? "");
+  const filePath = String(line ?? "").slice(3) || String(line ?? "");
   if (code === "??") return { code: "??", label: tr`미추적`, color: "#94A3B8", filePath };
   if (code.includes("U") || code === "AA" || code === "DD") {
     return { code: code.trim(), label: tr`충돌`, color: "#EF4444", filePath };

@@ -32,13 +32,22 @@ export const valueOf = (word) => (Object.hasOwn(VALUES, word.toLowerCase()) ? VA
 export const needsBrowser = (body) => /^(필요|required)(?![\w가-힣])/i.test(field(body, '브라우저') ?? '');
 export const SUMMARY = /^##\s+(?:요약|Summary)\s*$/;
 export const DETAILS = /^## (?:상세|Details)/m;
-/** 보고 요약의 판정(통과 | 조건부 | 불합격). 없거나 양식의 선택지를 그대로 둔 줄이면 null. */
-export function verdictIn(report) {
-  const [, word, rest] = report.split(DETAILS, 1)[0].match(/^[\s>*#\d.-]*(?:(?:최종\s*)?판정|(?:Final\s+)?Verdict)[ \t*]*[:：][ \t*]*(통과|조건부|불합격|pass\b|conditional\b|fail\b)(?![ \t*]*\|)(.*)$/im) ?? [];
+const VERDICT_LINE = /^[\s>#\d.-]*(?:(?:최종\s*)?판정|(?:Final\s+)?Verdict)[ \t]*[:：][ \t]*(.*)$/gim;
+/** 판정 줄 하나의 뜻. '통과하지 못함', '통과 (조건부)', 'pass, but 2 tests fail'처럼 통과라고 단정할 수 없으면 null. */
+function verdictOfLine(text) {
+  const [, word, rest] = text.match(/^(통과|조건부|불합격|pass\b|conditional\b|fail\b)(.*)$/i) ?? [];
   if (!word) return null;
   const verdict = valueOf(word);
-  // '통과하지 못함', '통과 (조건부)'를 통과로 읽지 않는다: 통과 뒤에는 줄 끝이나 설명을 여는 문장 부호만 온다.
-  return verdict === '통과' && !/^[ \t*.]*(?:$|(?:[(（,;:]|[ \t][-–—·])(?!\s*(?:조건|conditional)))/i.test(rest) ? null : verdict;
+  if (verdict !== '통과') return verdict;
+  if (!/^(?:입니다)?\s*(?:$|\.(?:\s|$)|[(（[,;:]|[-–—·]\s)/.test(rest)) return null;   // 통과 뒤에는 줄 끝이나 설명을 여는 부호만 온다
+  const said = rest.replace(/(?:실패|불합격|fail(?:ed|ures?)?)\s*[:=]?\s*(?:0(?![\d.])|없)|\b(?:0|no|zero|without)\s*(?:건|개)?\s*(?:실패|fail(?:ed|ures?|ing)?)/gi, '');   // '실패 0', 'no failures'는 통과의 설명이다
+  return /조건부|불합격|실패|conditional|with conditions?|\bfail|\bbut\b/i.test(said) || /^\W*조건(?!.*(?:충족|만족))/.test(said) ? null : verdict;
+}
+/** 보고 요약의 판정(통과 | 조건부 | 불합격). 없거나, 양식의 선택지를 그대로 두었거나, 판정 줄끼리 다르면 null. */
+export function verdictIn(report) {
+  const lines = [...report.split(DETAILS, 1)[0].replace(/[*`]/g, '').matchAll(VERDICT_LINE)].map((m) => m[1].trim()).filter((text) => !/^\S+\s*\|/.test(text));
+  const found = new Set(lines.map(verdictOfLine));
+  return found.size === 1 ? [...found][0] : null;
 }
 
 export const EN = {
@@ -148,6 +157,7 @@ export const EN = {
   '4) 프로젝트 설명(.hc/prompts/project.md): {0}': '4) Project description (.hc/prompts/project.md): {0}',
   '예시 그대로': 'still the example',
   '5) 작업·예약 현황: 확인 못 함. 이 터미널(샌드박스)에서는 프로젝트 밖의 기록을 읽을 수 없습니다: {0}': '5) Tasks and reservations: not checked. This terminal (sandbox) cannot read the records outside the project: {0}',
+  '계획을 보여 준 뒤 바뀐 파일이 있어 멈췄습니다(바꾼 것 없음). 다시 실행하세요: {0}': 'Stopped because files changed after the plan was shown (nothing was changed). Run it again: {0}',
   '작업 기록을 읽지 못해 업데이트하지 않습니다: {0}\n샌드박스 밖의 터미널에서 다시 실행하세요.': 'Not updating because the task records cannot be read: {0}\nRun it again in a terminal outside the sandbox.',
   '5) 작업·예약 현황: 전체 기록 {0}개 · 진행 중 {1}개 · 미검증 예약 {2}개': '5) Tasks and reservations: {0} records · {1} in progress · {2} reported but not verified',
   '   [주의] 30분 이상 미보고 작업: {0}': '   [note] No report for over 30 minutes: {0}',
@@ -452,7 +462,7 @@ export const EN = {
   '--fix-of 뒤에 이전 작업ID가 필요합니다': '--fix-of needs the previous task ID',
   '[원인 조사] 시작 전에 {0} 를 읽고 따른다. 이 작업에서는 평소 봇 지침보다 우선한다.': '[Investigation] Read {0} before you start and follow it. For this task it takes priority over your usual role prompt.',
   '[읽기 전용] 이번 작업은 {0}이다. 보고와 .hc/qa/{1}/ 증거, 재현용 프로젝트 밖 임시 폴더 말고는 파일을 쓰지 않는다.{2}{3}': '[Read-only] This task is {0}. Write no files except the report, evidence in .hc/qa/{1}/, and temporary folders outside the project for reproduction.{2}{3}',
-  ' 보고의 \'## 요약\' 첫 줄에 \'판정: 통과 | 조건부 | 불합격\' 중 하나를 쓴다.': ' The first line of \'## Summary\' in the report must be one of \'Verdict: pass | conditional | fail\'.',
+  ' 보고의 \'## 요약\' 첫 줄에 \'판정: 통과 | 조건부 | 불합격\' 중 하나를 쓰고, 설명은 그 뒤 괄호에 적는다.': ' The first line of \'## Summary\' in the report must be one of \'Verdict: pass | conditional | fail\', with any comment in brackets after it.',
   '[수정 재지시] 이전 작업: {0} (같은 계열 {1} 의 자동 수정 {2}/{3}회째). 이전 지시: .hc/tasks/{4}.md / 이전 보고: .hc/reports/{5}.md. 이전에 시도한 방법을 반복하지 말고, 마지막 회차에 확신이 없으면 추측 수정 대신 blocked 로 보고한다.': '[Fix request] Previous task: {0} (automatic fix {2}/{3} in the {1} chain). Previous task text: .hc/tasks/{4}.md / previous report: .hc/reports/{5}.md. Do not repeat what was already tried. If you are not sure on the last round, report blocked instead of guessing.',
   'claim <작업ID> <경로>...': 'claim <taskID> <path>...',
   '담당 파일: {0}': 'Files: {0}',

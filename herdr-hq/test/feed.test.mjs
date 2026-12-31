@@ -53,12 +53,12 @@ test('작업과 보고를 읽고 검증·해제의 시각과 이벤트를 보존
   fixture(dir, 'tasks/fix.scope.json', '\ufeff{"target":"t9","kind":"task","fixOf":"prior","attempt":1,"baseline":{"private":"ignored"}}');
   fixture(dir, 'tasks/fix.body.txt', '출력하지 않는 지시 원문');
   fixture(dir, 'reports/fix.md', `\ufeff[hc-report] id=fix status=done\r\n\r\n## 요약\r\n\r\n${summary}끝\r\n`, base + 1000);
-  fixture(dir, 'tasks/fix.verified.json', JSON.stringify({ at: at(2000), note: '검증 완료' }), base + 9000);
-  fixture(dir, 'tasks/fix.released.json', JSON.stringify({ at: at(3000), reason: '범위 해제' }), base + 9000);
+  fixture(dir, 'tasks/fix.verified.json', JSON.stringify({ hashes: {}, scopeChecked: true, at: at(2000), note: '검증 완료' }), base + 9000);
+  fixture(dir, 'tasks/fix.released.json', JSON.stringify({ hashes: {}, at: at(3000), reason: '범위 해제' }), base + 9000);
 
   fixture(dir, 'tasks/qa.md', '[hc-task] id=qa from=t1\n목표: 브라우저 검증\n브라우저: 필요\n', base - 1000);
   fixture(dir, 'tasks/qa.scope.json', '{"target":"t3"}');
-  fixture(dir, 'tasks/qa.verified.json', JSON.stringify({ at: at(1500), note: '화면 확인' }));
+  fixture(dir, 'tasks/qa.verified.json', JSON.stringify({ hashes: {}, scopeChecked: true, at: at(1500), note: '화면 확인' }));
 
   const feed = runFeed(dir, [dir, '--limit', '2']);
   assert.equal(feed.ok, true);
@@ -106,8 +106,8 @@ test('직접 작업 예약은 예약자와 목표를 표시하고 검증·해제
   fixture(dir, 'tasks/claim.scope.json', claimRecord, base - 2000);
   fixture(dir, 'tasks/closed.scope.json', JSON.stringify({ kind: 'claim', target: 'lead', scope: { raw: 'src/' } }));
   fixture(dir, 'tasks/closed.md', '[hc-task] id=closed from=t1\n목표: 명시한 목표\n');
-  fixture(dir, 'tasks/closed.verified.json', JSON.stringify({ at: new Date(base + 1000).toISOString(), note: '직접 검증' }));
-  fixture(dir, 'tasks/closed.released.json', JSON.stringify({ at: new Date(base + 2000).toISOString(), reason: '직접 해제' }));
+  fixture(dir, 'tasks/closed.verified.json', JSON.stringify({ hashes: {}, scopeChecked: true, at: new Date(base + 1000).toISOString(), note: '직접 검증' }));
+  fixture(dir, 'tasks/closed.released.json', JSON.stringify({ hashes: {}, at: new Date(base + 2000).toISOString(), reason: '직접 해제' }));
 
   const { tasks, events } = runFeed(dir);
   const claim = tasks.find(({ id }) => id === 'claim');
@@ -179,7 +179,7 @@ test('최근 40개 밖의 열린 작업만 별도로 전달하고 종료 기록�
   }
   fixture(dir, 'tasks/old-working.env', 'TARGET=t2\n');
   fixture(dir, 'tasks/new-working.env', 'TARGET=t3\n');
-  fixture(dir, 'tasks/old-closed.released.json', JSON.stringify({ at: new Date(base - 1000).toISOString(), reason: '끝남' }));
+  fixture(dir, 'tasks/old-closed.released.json', JSON.stringify({ hashes: {}, at: new Date(base - 1000).toISOString(), reason: '끝남' }));
 
   const { tasks, open_tasks: openTasks } = runFeed(dir);
   assert.equal(tasks.length, 40);
@@ -240,12 +240,14 @@ syncBuiltinESMExports();
   git('mv', '--', original, renamed);
   writeFileSync(join(repo, modified), '바뀐 내용\n');
   writeFileSync(join(repo, untracked), '추가\n');
+  mkdirSync(join(repo, '새 폴더'));
+  for (const name of ['가.txt', '나.txt ']) writeFileSync(join(repo, '새 폴더', name), 'x');   // 끝에 빈칸이 있는 이름도 그대로 넘긴다
 
   const feed = runFeed(dir, [repo], nodeArgs);
   assert.ok(feed.git, 'Git 상태가 있어야 함');
-  assert.deepEqual(new Set(feed.git.files), new Set([`R  ${renamed}`, ` M ${modified}`, `?? ${untracked}`]));
-  assert.equal(feed.git.files.length, 3);
-  assert.deepEqual(feed.git.changes, { modified: 2, added: 0, deleted: 0, untracked: 1, conflicted: 0 });
+  assert.deepEqual(new Set(feed.git.files), new Set([`R  ${renamed}`, ` M ${modified}`, `?? ${untracked}`, '?? 새 폴더/가.txt', '?? 새 폴더/나.txt ']));
+  assert.equal(feed.git.files.length, 5);
+  assert.deepEqual(feed.git.changes, { modified: 2, added: 0, deleted: 0, untracked: 3, conflicted: 0 });
 });
 
 test('.hc가 없거나 CLI 입력이 잘못되어도 JSON 한 개로 응답한다', (t) => {
@@ -262,10 +264,10 @@ test('.hc가 없거나 CLI 입력이 잘못되어도 JSON 한 개로 응답한�
 test('작업별 검사 표시는 확정 증거와 단순 실행 기록을 구분한다', (t) => {
   const dir = project(t);
   for (const id of ['proved', 'manual', 'bare', 'passed', 'moved', 'partial', 'nokey', 'overlap', 'failed', 'cut', 'none']) fixture(dir, `tasks/${id}.md`, `[hc-task] id=${id} from=t1\n`);
-  fixture(dir, 'tasks/proved.verified.json', JSON.stringify({ at: new Date(base).toISOString(), note: '', evidence: { status: 'PASS', run: 'x' } }));
-  fixture(dir, 'tasks/manual.verified.json', JSON.stringify({ at: new Date(base).toISOString(), note: '', evidence: { status: 'MANUAL', run: null } }));
-  fixture(dir, 'tasks/bare.verified.json', JSON.stringify({ at: new Date(base).toISOString(), note: '' }));
-  const ok = { key: 'k', code: 0, planned: 1, checks: [{ code: 0 }] };
+  fixture(dir, 'tasks/proved.verified.json', JSON.stringify({ hashes: {}, scopeChecked: true, at: new Date(base).toISOString(), note: '', evidence: { status: 'PASS', run: 'x' } }));
+  fixture(dir, 'tasks/manual.verified.json', JSON.stringify({ hashes: {}, scopeChecked: true, at: new Date(base).toISOString(), note: '', evidence: { status: 'MANUAL', run: null } }));
+  fixture(dir, 'tasks/bare.verified.json', JSON.stringify({ hashes: {}, scopeChecked: true, at: new Date(base).toISOString(), note: '' }));
+  const ok = { key: 'k', code: 0, planned: 1, checks: [{ group: 'quick', index: 1, code: 0 }] };
   const run = (id, ...ends) => [{ event: 'start', run: `r-${id}`, id, key: 'k' }, ...ends.map((status) => ({ event: 'end', run: `r-${id}`, status, ...ok }))].map((r) => JSON.stringify(r)).join('\n');
   fixture(dir, 'results.jsonl', [run('proved', 'fail'), run('passed', 'pass'), run('failed', 'fail'), run('cut'), run('bare', 'pass'),
     '{"event":"start","run":"m","id":"moved","key":"a"}', JSON.stringify({ event: 'end', run: 'm', status: 'pass', ...ok, key: 'b' }),
@@ -276,6 +278,8 @@ test('작업별 검사 표시는 확정 증거와 단순 실행 기록을 구분
   const checks = () => Object.fromEntries(runFeed(dir).tasks.map(({ id, check }) => [id, check && `${check.verified ? '확정 ' : ''}${check.status}`]));
   assert.deepEqual(checks(), { proved: '확정 PASS', manual: '확정 MANUAL', bare: '확정 NONE', passed: 'pass', moved: 'unknown', partial: 'unknown', nokey: 'unknown', overlap: 'fail', failed: 'fail', cut: 'unfinished', none: null });
   assert.deepEqual(Object.keys(runFeed(dir).tasks.find(({ id }) => id === 'proved').closed), ['type', 'ms', 'note']);
+  fixture(dir, 'tasks/none.verified.json', JSON.stringify({ at: new Date(base).toISOString(), evidence: { status: 'PASS' } }));
+  assert.equal(checks().none, null, '형식이 깨진 확정 기록은 믿지 않는다');
   appendFileSync(join(dir, '.hc', 'results.jsonl'), '\n{"event":"e');
   assert.equal(checks().passed, 'unknown');
   assert.equal(checks().proved, '확정 PASS');
@@ -296,10 +300,14 @@ test('마지막 통합 검사만 검사 배지 값으로 넘긴다', (t) => {
   assert.equal(runFeed(dir).suite, null);
   log(full);
   assert.deepEqual(runFeed(dir).suite, { status: 'unfinished', ms: 1 });
-  log(full, { event: 'start', run: 'b', id: 'job', scope: 'full', at: 2 }, { event: 'end', run: 'b', status: 'fail', at: 3 }, { event: 'end', run: 'a', status: 'pass', at: 4, key: 'k', code: 0, planned: 1, checks: [{ code: 0 }] });
+  const quick = { ...full, groups: ['quick'] };
+  log(quick, { event: 'start', run: 'b', id: 'job', scope: 'full', at: 2 }, { event: 'end', run: 'b', status: 'fail', at: 3 }, { event: 'end', run: 'a', status: 'pass', at: 4, key: 'k', code: 0, planned: 1, checks: [{ group: 'quick', index: 1, code: 0 }] });
   assert.deepEqual(runFeed(dir).suite, { status: 'pass', ms: 4 });
   appendFileSync(join(dir, '.hc', 'results.jsonl'), '\n{"event":"e');
   assert.deepEqual(runFeed(dir).suite, { status: 'unknown', ms: 4 });
+  // full 까지 돌리기로 했는데 quick 기록만 있으면 통과가 아니다(CLI 의 판정과 같다).
+  log(full, { event: 'end', run: 'a', status: 'pass', at: 4, key: 'k', code: 0, planned: 1, checks: [{ group: 'quick', index: 1, code: 0 }] });
+  assert.equal(runFeed(dir).suite.status, 'unknown');
 });
 
 test('운영 설정을 검증해 읽고, 잘못됐거나 읽지 못해도 feed는 유지한다', (t) => {

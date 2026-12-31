@@ -164,13 +164,54 @@ test('동시에 부른 예약은 차례로 처리해 같은 파일을 한 번만
   } finally { p.cleanup(); }
 });
 
+test('치우는 중인 죽은 잠금과 읽을 수 없는 잠금은 건드리지 않고, 정한 시간 뒤에 안내하며 멈춘다', () => {
+  const p = project(), lock = path.join(p.root, '.hc/tasks/reserve.lock');
+  process.env.HC_LOCK_WAIT_MS = '300';
+  try {
+    fs.writeFileSync(lock, String(spawnSync(process.execPath, ['-e', '']).pid)); fs.writeFileSync(`${lock}.reap`, '1');
+    const r = p.run('claim', 'a', 'src/a.js');
+    assert.equal(r.code, 1); assert.match(r.err, /reserve\.lock/); assert.ok(fs.existsSync(lock));
+    fs.rmSync(lock); fs.mkdirSync(lock);
+    assert.equal(p.run('claim', 'a', 'src/a.js').code, 1);
+    fs.rmdirSync(lock); fs.rmSync(`${lock}.reap`);
+    assert.equal(p.run('claim', 'a', 'src/a.js').code, 0);
+  } finally { delete process.env.HC_LOCK_WAIT_MS; p.cleanup(); }
+});
+
+test('지운 줄은 새 파일 하나에만 인정하고, 시험 파일 모양을 넓게 보며, 자동으로 닫을 때도 알린다', () => {
+  const p = project(), at = (f) => path.join(p.root, f), git = (...a) => assert.equal(spawnSync('git', ['-C', p.root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]).status, 0);
+  const line = `const k = 'glpat-${'a1B2'.repeat(5)}'; // eslint-disable-line\n`;
+  try {
+    p.write('.gitignore', '.hc/\nold/\n'); p.write('src/one.js', line); p.write('docs/a.md', 'x // eslint-disable-line\n'); p.write('test/a.test.js', 'a'); p.write('.gitlab/b.test.js', 'b');
+    git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'x');
+    assert.equal(p.start('t1', '없음').code, 0); p.sent('t1');
+    fs.unlinkSync(at('src/one.js')); fs.unlinkSync(at('docs/a.md')); p.write('src/two.js', line); p.write('src/three.js', line); p.write('src/x.js', 'x // eslint-disable-line\n');
+    fs.mkdirSync(at('test/old')); fs.renameSync(at('test/a.test.js'), at('test/old/a.test.js'));   // 무시하는 폴더
+    fs.renameSync(at('.gitlab/b.test.js'), at('docs/b.test.js'));   // 시험이 돌지 않을 수 있는 다른 최상위 폴더
+    p.write('test.js', 'test("a", { skip: true });\n'); p.write('tests/test_m.py', 'model.fit(x)\n');
+    p.report('t1', 'done');
+    const { out } = p.run('settle', 't1');
+    assert.match(out, /예약 닫음/);
+    assert.equal(out.match(/src\/(?:two|three)\.js:1\(GitLab\)/g)?.length, 1, out);
+    const all = fs.readFileSync(at('.hc/tasks/t1.check.txt'), 'utf8');
+    for (const note of ['a.test.js(시험 파일 삭제)', 'b.test.js(시험 파일 삭제)', 'src/x.js:1', 'test.js:1']) assert.ok(all.includes(note), note + all);
+    assert.doesNotMatch(out, /test_m\.py:/);
+  } finally { p.cleanup(); }
+});
+
 test('기록 폴더를 읽을 수 없는 샌드박스에서는 이유를 알리고 8로 끝난다', { skip: process.platform === 'win32' || process.getuid() === 0 }, () => {
   const p = project(), dir = path.join(p.root, '.hc/tasks');
   try {
     fs.chmodSync(dir, 0);
     const r = p.run('status');
     assert.equal(r.code, 8); assert.match(r.err, /샌드박스/); assert.doesNotMatch(r.err, /at .*scope\.mjs/);
-  } finally { fs.chmodSync(dir, 0o755); p.cleanup(); }
+    // 위 폴더부터 막혀도 '작업 없음'이라고 하지 않는다.
+    fs.mkdirSync(path.join(p.root, 'blocked/state'), { recursive: true }); fs.chmodSync(path.join(p.root, 'blocked'), 0);
+    const env = { ...process.env, HC_SCOPE_ROOT: p.root, HC_SCOPE_STATE: path.join(p.root, 'blocked/state') };
+    fs.chmodSync(dir, 0o755);
+    assert.equal(spawnSync(process.execPath, [SCOPE, 'status'], { env }).status, 8);
+    assert.ok(JSON.parse(spawnSync(process.execPath, [path.join(path.dirname(SCOPE), 'doctor.mjs'), '--json', '--root', p.root], { env, encoding: 'utf8' }).stdout).tasks.unreadable);
+  } finally { if (fs.existsSync(path.join(p.root, 'blocked'))) fs.chmodSync(path.join(p.root, 'blocked'), 0o755); fs.chmodSync(dir, 0o755); p.cleanup(); }
 });
 
 test('겹침 판정: 접두사 문자열이 아니라 경로 단위, 대소문자 무시', () => {

@@ -209,11 +209,12 @@ const files = [];
 for (const rel of INCLUDE) walk(rel);
 
 const { runDoctor } = await import(pathToFileURL(join(SRC, '.hc', 'doctor.mjs')));
-if (update) {
-  if (!existsSync(join(DST, '.hc', 'scope.mjs'))) {
-    console.error(tr`설치된 적이 없는 폴더입니다. --update 없이 실행하세요: ${requested}`);
-    process.exit(1);
-  }
+if (update && !existsSync(join(DST, '.hc', 'scope.mjs'))) {
+  console.error(tr`설치된 적이 없는 폴더입니다. --update 없이 실행하세요: ${requested}`);
+  process.exit(1);
+}
+function stopIfBusy() {
+  if (!update) return;
   const { open, unverifiedDone, unreadable } = runDoctor(DST).tasks;
   if (unreadable) {
     console.error(tr`작업 기록을 읽지 못해 업데이트하지 않습니다: ${unreadable}\n샌드박스 밖의 터미널에서 다시 실행하세요.`);
@@ -226,6 +227,8 @@ if (update) {
     process.exit(1);
   }
 }
+stopIfBusy();
+const planned = new Map();   // 바꾸거나 지울 파일 → 계획할 때의 내용
 const history = templateHistory();
 if (update && !history.size) console.error(tr`경고: 이 템플릿 폴더의 Git 기록을 읽지 못해, 내용이 다른 파일은 모두 그대로 둡니다. git clone 으로 받은 폴더에서 실행하세요.`);
 const pristine = (rel, content) => Boolean(history.get(rel)?.has(blobId(lf(content))) || history.get(rel)?.has(blobId(content)));
@@ -283,12 +286,14 @@ for (const { rel, from } of files) {
     else if (next === text) result.same.push(rel);
     else {
       result.linked.push(rel);
+      planned.set(to, current);
       // 두 파일이 같은 파일을 가리킬 수 있어 쓰기 직전에 다시 읽는다.
       writes.push(() => replace(to, Buffer.from(linkRules(rel, readFileSync(to, 'utf8'), template))));
     }
   } else if (lf(current).equals(lf(content ?? readFileSync(from)))) result.same.push(rel);
   else if (update && !OWNED.includes(rel) && pristine(rel, current)) {
     result.updated.push(rel);
+    planned.set(to, current);
     writes.push(() => replace(to, content, from));
   } else if (!OWNED.includes(rel)) result.skipped.push(rel);
 }
@@ -298,7 +303,9 @@ for (const rel of update ? history.keys() : []) {
   if (present.has(rel) || BLOCK[rel] || OWNED.includes(rel) || excluded(rel)) continue;
   const to = checkedPath(DST, rel);
   if (!to || !lstatSync(to, { throwIfNoEntry: false })?.isFile()) continue;
-  if (!pristine(rel, readFileSync(to))) { result.skipped.push(rel); continue; }
+  const current = readFileSync(to);
+  if (!pristine(rel, current)) { result.skipped.push(rel); continue; }
+  planned.set(to, current);
   result.removed.push(rel);
   writes.push(() => { rmSync(to); try { rmdirSync(dirname(to)); } catch { /* 다른 파일이 남아 있음 */ } });
 }
@@ -372,6 +379,13 @@ if (writes.length && asking) {
     console.log(tr`취소했습니다. 바꾼 것은 없습니다.`);
     process.exit(1);
   }
+}
+// 확인을 기다리는 동안 작업이 시작됐거나 파일이 바뀌었으면, 아무것도 쓰기 전에 멈춘다.
+stopIfBusy();
+const edited = [...planned].filter(([to, content]) => !existsSync(to) || !readFileSync(to).equals(content)).map(([to]) => posix(relative(DST, to)));
+if (edited.length) {
+  console.error(tr`계획을 보여 준 뒤 바뀐 파일이 있어 멈췄습니다(바꾼 것 없음). 다시 실행하세요: ${edited.join(', ')}`);
+  process.exit(1);
 }
 // 커밋에 사용자의 작업이 섞이지 않게, 쓰기 전에 이미 바뀌어 있던 파일을 봐 둔다.
 // Windows는 작업 폴더의 git.exe를 먼저 찾으므로 프로젝트 폴더에서 부르지 않고, 저장소 설정의 fsmonitor 프로그램도 실행하지 않는다(up.mjs와 같음).

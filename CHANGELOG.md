@@ -15,14 +15,14 @@
 - QA must show the line, the trigger and the callers it read before reporting a problem, may report none, and has a longer security list.
 - When the same mistake comes up twice, the PM proposes a one-line rule for `project.md` and adds it only after you agree.
 - Settings in Agent HQ shows usage limits as the share used, like the bottom left.
-- Review verdicts are read strictly: "did not pass" or "pass (conditional)" no longer counts as a pass, and a conditional review stays open until you deal with it, like a failed one.
+- Review verdicts are read strictly: "did not pass", "pass (conditional)", "pass, but 2 tests fail" or verdict lines that disagree no longer count as a pass, and a conditional review stays open until you deal with it, like a failed one.
 - Reservations made at the same moment wait for each other. Before, two tasks could reserve the same file or exceed the task limit.
 - A finished read-only task closes even if someone else changed files meanwhile, and names those files.
 - Fewer false notes about skipped checks and secrets: moved lines and renamed test files are not reported, and lines that may have been there before the task say so. More patterns are found (`fdescribe`, `test.fixme`, Stripe, Supabase, npm and GitLab keys).
-- `init.mjs` deletes files that left the template only with `--update`. The update stops when task records are unreadable or broken.
+- `init.mjs` deletes files that left the template only with `--update`. The update stops when task records are unreadable or broken, or when a task starts or a file changes after the plan is shown.
 - Changing a setting and changing it back gives the same `team.json` as a new install, so the team starts again.
 - In a sandbox, `status` and `doctor` say that the records cannot be read instead of crashing. `status` shows the project check result even with no reservations.
-- Agent HQ finds every member whose model or effort differs from the settings, no longer shows a closed task as the current one, and does not count notes in `.hc/tasks` as tasks. It shows the real number of uncommitted files, and opens new files when the project is a subfolder of the repository.
+- Agent HQ finds every member whose model or effort differs from the settings, no longer shows a closed task as the current one, and does not count notes in `.hc/tasks` as tasks. It shows the real number of uncommitted files, including those in new folders, and opens new files when the project is a subfolder of the repository.
 
 ## v0.1.0 (2026-12-26)
 

@@ -56,7 +56,8 @@ function memberModel(terminal, session, configured) {
 /** 이 터미널을 띄울 때 고른 모델과 생각 깊이(고르지 않았으면 null). 실행 인자에서 AI를 찾지 못하면 null(모름). 기준은 .hc/up.mjs launchProblem과 같다. */
 function launchOf(terminal) {
   const argv = terminal?.foreground?.argv ?? [];
-  if (!argv.slice(0, 2).some((p) => /(?:^|[\\/])(?:claude|codex|agy)(?:\.(?:exe|cmd|bat|js))?$/i.test(p))) return null;
+  const program = /(?:^|[\\/])(?:node|bun|sh|bash|zsh|cmd)(?:\.exe)?$/i.test(argv[0] ?? '') ? argv[1] : argv[0];   // npm으로 설치한 CLI는 node가 앞에 온다
+  if (!/(?:^|[\\/])(?:claude|codex|agy)(?:\.(?:exe|cmd|bat|js))?$/i.test(program ?? '')) return null;
   const valueOf = (flag) => { const i = argv.indexOf(flag); return i < 0 ? null : argv[i + 1] ?? null; };
   return { model: valueOf('--model'), effort: valueOf('--effort') ?? argv.map((a) => a.match(/^model_reasoning_effort="?([^"]*)"?$/)?.[1]).find(Boolean) ?? null };
 }
@@ -115,9 +116,8 @@ export function buildModel({ terminals, spaces, activeSpace, roles: baseRoles, f
   const openCounts = new Map();
   for (const task of taskRecords) {
     const current = currentTasks.get(task.target);
-    // 하고 있는 작업이 먼저다: 옛 작업을 나중에 닫아도 그것을 현재 작업으로 보이지 않는다.
-    const newer = !current || (isOpen(task) === isOpen(current) ? task.last_ms > current.last_ms : isOpen(task));
-    if (newer) currentTasks.set(task.target, task);
+    // 가장 나중에 맡긴 작업: 옛 작업을 나중에 닫거나 닫지 않고 두어도 새 작업의 상태를 가리지 않는다.
+    if (!current || task.sent_ms > current.sent_ms) currentTasks.set(task.target, task);
   }
   for (const task of openTasks) openCounts.set(task.target, (openCounts.get(task.target) ?? 0) + 1);
 

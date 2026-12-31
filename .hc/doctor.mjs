@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { planOf } from './harness.mjs';
 import { which } from './hc.mjs';
 import { tr } from './messages.mjs';
-import { AIS, describeTeam, loadTeam, recordsDir, rolesOf } from './team.mjs';
+import { AIS, describeTeam, loadTeam, recordsDir, rolesOf, validEnding } from './team.mjs';
 import { DEFAULT_ROOT, isProjectContextCustomized, validatePrompts } from './prompts.mjs';
 
 const STALE_MS = 30 * 60 * 1000; // 30분 이상 미결이면 장기 작업 경고
@@ -96,16 +96,12 @@ function checkOpenTasks(root, now = Date.now()) {
   const tasksDir = join(root, '.hc', 'tasks');
   const reportsDir = join(root, '.hc', 'reports');
   const records = recordsDir(root);
-  if (!existsSync(tasksDir) && !existsSync(records)) {
-    return { total: 0, open: [], unverifiedDone: [], stale: [] };
-  }
-
   // 샌드박스에서는 프로젝트 밖의 기록 폴더가 있어도 읽지 못한다. 작업이 없는 것으로 보이면 안 된다.
   let names;
-  try { names = [tasksDir, records].flatMap((d) => existsSync(d) ? readdirSync(d) : []); }
+  try { names = [tasksDir, records].flatMap((d) => { try { return readdirSync(d); } catch (e) { if (['ENOENT', 'ENOTDIR'].includes(e.code)) return []; throw e; } }); }
   catch (e) { if (!['EPERM', 'EACCES'].includes(e.code)) throw e; return { total: 0, open: [], unverifiedDone: [], stale: [], unreadable: records }; }
   // 깨진 종료 기록은 닫힌 것으로 보지 않는다(scope.mjs 도 판정 불가로 멈춘다).
-  const ended = (id) => ['verified', 'released'].some((kind) => { try { return Number.isFinite(Date.parse(JSON.parse(readFileSync(join(records, `${id}.${kind}.json`), 'utf8').replace(/^\uFEFF/, '')).at)); } catch { return false; } });
+  const ended = (id) => ['verified', 'released'].some((kind) => { try { return validEnding(kind, JSON.parse(readFileSync(join(records, `${id}.${kind}.json`), 'utf8').replace(/^\uFEFF/, ''))); } catch { return false; } });
 
   const ids = new Set();
   for (const name of names) {

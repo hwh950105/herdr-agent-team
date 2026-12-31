@@ -8,7 +8,7 @@
 //   node .hc/team.mjs set roles.<추가한 역할> remove                     역할 빼기
 //   --root <폴더>                     다른 프로젝트에 적용
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +26,30 @@ export function stateDir(root) {
   return join(base, 'hc-agents', `scope-${basename(real).replace(/[^A-Za-z0-9_-]/g, '_')}-${createHash('sha256').update(real).digest('hex').slice(0, 12)}`);
 }
 /** 기록을 읽을 폴더. 밖으로 옮기기 전(처음 쓰기 전)이면 옛 위치인 .hc/tasks. */
-export const recordsDir = (root) => { const dir = stateDir(root); return existsSync(dir) ? dir : join(root, '.hc', 'tasks'); };
+export function recordsDir(root) {
+  const dir = stateDir(root);
+  // 권한이 없어 볼 수 없는 것(샌드박스)을 없는 것으로 보면 옛 폴더를 읽고 '작업 없음'이라고 하게 된다.
+  try { return statSync(dir, { throwIfNoEntry: false }) ? dir : join(root, '.hc', 'tasks'); } catch { return dir; }
+}
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+/** 종료 기록(verified·released)의 형식. 깨진 기록을 끝난 작업으로 보지 않게 scope·doctor·관제실이 같이 쓴다. */
+export const validEnding = (kind, value) => isObject(value) && typeof value.at === 'string' && Number.isFinite(Date.parse(value.at)) &&
+  isObject(value.hashes) && Object.values(value.hashes).every((hash) => typeof hash === 'string' || hash === null) &&
+  (kind === 'released' ? typeof value.reason === 'string' : typeof value.note === 'string' && typeof value.scopeChecked === 'boolean');
+/** 검사 실행 기록(시작·종료)이 계획한 명령을 빠짐없이 통과했는지. harness judge와 관제실이 같이 쓴다. */
+export function completeRun(first, last) {
+  const groups = first.groups ?? (first.scope === 'full' ? ['quick', 'full'] : ['quick']);   // groups: 그때 실행하기로 한 묶음
+  if (!Array.isArray(groups) || groups[0] !== 'quick') return false;   // quick 은 항상 있다
+  if (last.code !== 0 || !Array.isArray(last.checks) || last.checks.length !== last.planned) return false;
+  let at = 0;
+  for (const group of groups) {
+    let n = 0;
+    while (last.checks[at]?.group === group && last.checks[at].index === n + 1 && last.checks[at].code === 0) { n++; at++; }
+    if (!n) return false;
+  }
+  return at === last.checks.length;
+}
 
 /** 기본 역할 → 이름, 역할 프롬프트(.hc/prompts/<prompt>.md), 고를 수 있는 AI, 처음 값. pm은 사용자가 여는 터미널이라 끌 수 없다. */
 export const ROLES = {

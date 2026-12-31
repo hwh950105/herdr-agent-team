@@ -166,7 +166,7 @@ export function buildModel({ terminals, spaces, activeSpace, roles, feed, now, s
 2. 후보 중 live 자식(다른 터미널의 `parent`가 자기 주소)이 가장 많은 것이 리더. 동률이면 `status_ms`가 큰 것. 후보가 없으면 리더 없음.
 3. 팀원 = 리더 + `parent === 리더`인 터미널(live 또는 종료 시각이 10분 이내). 종료 시각은 `finished_ms`를 우선하고 없으면 `status_ms`를 쓴다. 리더 없으면 후보 전부를 팀원으로(역할 매칭은 동일).
 
-상태 판정(위에서부터 첫 해당, 팀원 m, m의 "현재 작업" = feed.tasks와 feed.open_tasks에서 target===m.address인 것 중 열린 것 먼저, 그다음 가장 최근 것):
+상태 판정(위에서부터 첫 해당, 팀원 m, m의 "현재 작업" = feed.tasks와 feed.open_tasks에서 target===m.address인 것 중 가장 나중에 맡긴 것(sent_ms)):
 
 | 상태 | 조건 (실제 데이터만) |
 |---|---|

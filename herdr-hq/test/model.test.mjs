@@ -329,16 +329,19 @@ test('실행 중인 AI나 모델이 설정과 다르면 다시 띄우라고 알�
   assert.match(started(['/x/agy', '--model', 'g-1'], { ai: 'agy', model: 'g-2' }), /g-1/);
   assert.match(started(['/x/codex', '-c', 'model_reasoning_effort="high"'], { ai: 'codex', effort: 'low' }), /high/);
   assert.equal(started(['/x/codex', '--model', 'm', '-c', 'model_reasoning_effort="high"'], { ai: 'codex', model: 'm', effort: 'high' }), null);
+  assert.equal(started(['/bin/ls', 'codex'], { ai: 'codex', model: 'm' }), null);
+  assert.match(started(['/usr/bin/node', '/lib/codex.js', '--model', 'a'], { ai: 'codex', model: 'm' }), /a/);
   assert.equal(started(['/bin/zsh'], { ai: 'claude', model: 'opus' }), null, '실행 인자를 모르면 알리지 않는다');
 });
 
-test('닫은 작업은 답변 필요로 보이지 않고, 열린 작업을 현재 작업으로 고른다', () => {
+test('닫은 작업은 답변 필요로 보이지 않고, 가장 나중에 맡긴 작업을 현재 작업으로 고른다', () => {
   const see = (...tasks) => model({ terminals: [terminal('worker')], tasks }).members.find(({ id }) => id === 'worker');
-  const asked = task({ id: 'old', state: 'blocked', report: blocked });
+  const asked = task({ id: 'old', sent_ms: now - 9000, state: 'blocked', report: blocked });
   assert.equal(see(asked).state, 'ASKING');
   const closed = { ...asked, state: 'released', closed: { type: 'released', ms: now }, last_ms: now };
   assert.notEqual(see(closed).state, 'ASKING');
   assert.equal(see(closed, task({ id: 'new', state: 'working', last_ms: now - 5000 })).task.id, 'new');
+  assert.equal(see(task({ id: 'old', sent_ms: now - 9000 }), task({ id: 'new', state: 'failed', report: failed })).state, 'ERROR', '닫지 않은 옛 작업이 새 실패 보고를 가리지 않는다');
 });
 
 test('CLI가 알려 준 목록에서 고를 수 있는 모델만 뽑고, 읽지 못하면 빈 목록이다', () => {

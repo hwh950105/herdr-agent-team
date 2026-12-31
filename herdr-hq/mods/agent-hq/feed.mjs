@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { gitEnv } from './git-env.mjs';
 import { APPS, readSession } from './session.mjs';
 import { SUMMARY, field, needsBrowser, verdictIn } from './messages.mjs';
-import { ROLES, loadTeam, recordsDir } from './team.mjs';
+import { ROLES, completeRun, loadTeam, recordsDir, validEnding } from './team.mjs';
 
 const SAFE_CWD = dirname(process.execPath); // Windows는 작업 폴더의 git.exe를 먼저 실행하므로 프로젝트 폴더에서 부르지 않는다
 
@@ -49,7 +49,7 @@ function truncate(text, length) {
 
 function readClosure(path, type, noteKey) {
   const file = readJson(path);
-  if (!file) return null;
+  if (!file || !validEnding(type, file.data)) return null;
   const ms = Date.parse(file.data.at);
   return { type, ms: Number.isFinite(ms) ? ms : file.ms, note: file.data[noteKey] ?? '', evidence: file.data.evidence?.status ?? null };
 }
@@ -81,8 +81,7 @@ function readChecks(hc) {
     if (!end) return 'unfinished';
     if (end.status !== 'pass') return ['fail', 'timeout', 'cancelled'].includes(end.status) ? end.status : 'unknown';
     // 도중에 소스가 바뀌었거나 고정할 수 없었던 검사, 계획한 명령을 다 돌리지 않은 기록은 통과로 보지 않는다.
-    const complete = end.code === 0 && Array.isArray(end.checks) && end.checks.length > 0 && end.checks.length === end.planned && end.checks.every((c) => c?.code === 0);
-    return first.key && first.key === end.key && complete ? 'pass' : 'unknown';
+    return first.key && first.key === end.key && completeRun(first, end) ? 'pass' : 'unknown';
   };
   const suite = latest.get(SUITE);
   return { last: new Map([...latest].map(([id, it]) => [id, statusOf(it)])), suite: suite ? { status: statusOf(suite), ms: (suite.end ?? suite.first).at ?? null } : null };
@@ -195,7 +194,7 @@ function readGit(cwd) {
   function git(...args) {
     env ??= gitEnv(cwd);
     return execFileSync('git', ['-C', cwd, '--no-optional-locks', '-c', 'core.quotepath=false', ...args], {
-      cwd: SAFE_CWD, env, encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+      cwd: SAFE_CWD, env, encoding: 'utf8', timeout: 5000, maxBuffer: 1 << 26, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     });
   }
 
@@ -217,7 +216,7 @@ function readGit(cwd) {
     }
 
     // 서브모듈 안의 변경은 보지 않는다: 그 안에서 도는 git에는 env의 필터 차단이 전달되지 않는다.
-    const records = git('status', '--porcelain', '-z', '--ignore-submodules=dirty').split('\0');
+    const records = git('status', '--porcelain', '-z', '--untracked-files=all', '--ignore-submodules=dirty').split('\0');
     const files = [];
     const changes = { modified: 0, added: 0, deleted: 0, untracked: 0, conflicted: 0 };
     for (let i = 0; i < records.length; i++) {
