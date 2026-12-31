@@ -367,6 +367,7 @@ export const EN = {
   '기동 전 확인이 끝나지 않았습니다.': 'The check before starting did not finish.',
   '병합·리베이스가 진행 중이라 커밋하지 않았습니다. 끝낸 뒤 다시 누르세요.': 'A merge or rebase is in progress, so nothing was committed. Finish it and press again.',
   '설정을 커밋하지 못했습니다': 'Could not commit the settings',
+  'git 작성자 정보(이름·이메일)가 없어 설정을 커밋하지 않았습니다. 프로젝트 폴더의 터미널에서 git config user.name "이름" 과 git config user.email "이메일" 을 실행한 뒤 적용을 다시 누르세요.': 'The settings were not committed because git has no author name and email. In a terminal in the project folder, run git config user.name "Name" and git config user.email "email", then press Apply again.',
   '에이전트 팀 설정 변경': 'Change agent team settings',
   'commit: 에이전트 팀 설정 변경': 'commit: Change agent team settings',
   '설정을 커밋했습니다({0}).': 'Settings committed ({0}).',

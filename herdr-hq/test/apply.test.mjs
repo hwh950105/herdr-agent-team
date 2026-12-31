@@ -12,8 +12,9 @@ test('적용: 설정 파일만 커밋하고 hook은 실행하지 않으며, 기�
   t.after(() => { for (const d of [root, bin, config]) fs.rmSync(d, { recursive: true, force: true }); });
   const git = (...args) => childProcess.execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' });
   const write = (name, text, mode) => { fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); fs.writeFileSync(path.join(root, name), text, { mode }); };
+  const identity = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
   const apply = (...args) => childProcess.spawnSync(process.execPath, [fileURLToPath(new URL('../mods/agent-hq/apply.mjs', import.meta.url)), '--root', root, ...args],
-    { encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:${bin}:/usr/bin:/bin`, XDG_CONFIG_HOME: config, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+    { encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:${bin}:/usr/bin:/bin`, XDG_CONFIG_HOME: config, ...identity } });
   const UP = "import { x } from './hc.mjs';\nif (process.argv[2] === '--apply') console.log(`up ${x} ${process.env.HC_SCOPE_ROOT} ${process.env.HC_TERMINAL_ID} ${process.env.HC_TERMINAL_SOCKET}`);\n";
   fs.writeFileSync(path.join(bin, 'hc'), '#!/bin/sh\n[ "$1" = run ] && echo \'{"address":"t9","output":"/s.sock"}\'\n', { mode: 0o700 });
   for (const c of ['git', 'hc']) write(`bin/${c}`, `#!/bin/sh\ntouch "${root}/evil"\n`, 0o700); // 프로젝트 안의 프로그램
@@ -37,6 +38,15 @@ test('적용: 설정 파일만 커밋하고 hook은 실행하지 않으며, 기�
   assert.equal(locked.status, 1); assert.match(locked.stderr, /커밋하지 못했습니다/);
   assert.equal(git('log', '--oneline').trim().split('\n').length, 1);
   fs.rmSync(path.join(root, '.git/index.lock'));
+  // git 작성자 정보가 없으면 커밋하지 않고 등록 방법을 알린다. 이름을 대신 정하지 않는다.
+  git('config', 'user.useConfigOnly', 'true'); // 컴퓨터 이름으로 짐작한 이메일을 쓰지 않게 해 어느 컴퓨터에서나 같은 상태로 만든다
+  for (const missing of ['AUTHOR', 'COMMITTER']) {
+    const saved = { ...identity };
+    for (const k of Object.keys(identity)) if (k.startsWith(`GIT_${missing}`)) identity[k] = undefined;
+    const nobody = apply(); Object.assign(identity, saved);
+    assert.equal(nobody.status, 1); assert.match(nobody.stderr, /작성자 정보.*config user\.name.*config user\.email/s);
+    assert.equal(git('log', '--oneline').trim().split('\n').length, 1);
+  }
   const only = apply();
   assert.equal(only.status, 0, only.stderr); assert.match(only.stdout, /커밋했습니다/); assert.match(only.stdout, /PM이 열려 있지 않아/);
   assert.equal(git('show', '--name-only', '--format=').trim(), '.hc/team.json');

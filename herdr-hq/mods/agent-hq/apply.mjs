@@ -60,6 +60,8 @@ if (pm && up.includes("'--check'")) {
 const saved = git('cat-file', 'blob', `${head}:./${TEAM}`);
 if (saved.status !== 0 || saved.stdout.replaceAll('\r\n', '\n') !== settings) {
   for (const ref of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'REBASE_HEAD']) if (git('rev-parse', '--verify', '-q', ref).status === 0) stop(tr`병합·리베이스가 진행 중이라 커밋하지 않았습니다. 끝낸 뒤 다시 누르세요.`);
+  // 작성자는 대신 정하지 않는다. 없으면 사용자가 등록하게 알린다.
+  if (['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT'].some((who) => git('var', who).status !== 0)) stop(tr`git 작성자 정보(이름·이메일)가 없어 설정을 커밋하지 않았습니다. 프로젝트 폴더의 터미널에서 git config user.name "이름" 과 git config user.email "이메일" 을 실행한 뒤 적용을 다시 누르세요.`);
   // git commit은 저장소 설정에 적힌 필터·서명 프로그램을 실행할 수 있어 쓰지 않는다. 임시 목록에 이 파일만 바꿔 커밋을 만든다.
   const failed = tr`설정을 커밋하지 못했습니다`, index = { GIT_INDEX_FILE: join(work, 'index') };
   const plain = (more, ...list) => text(call('git', [...GIT, ...list], 20000, more), failed);

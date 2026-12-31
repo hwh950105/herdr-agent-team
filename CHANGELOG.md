@@ -24,6 +24,7 @@
 - In a sandbox, `status` and `doctor` say that the records cannot be read instead of crashing. `status` shows the project check result even with no reservations.
 - Agent HQ finds every member whose model or effort differs from the settings, no longer shows a closed task as the current one, and does not count notes in `.hc/tasks` as tasks. It shows the real number of uncommitted files, including those in new folders, and opens new files when the project is a subfolder of the repository.
 - When the PM chosen in Settings differs from the one running, Agent HQ shows the steps to switch. Apply does not close the PM.
+- When git has no author name and email, Apply says how to set them. Before, only the git error was shown.
 
 ## v0.1.0 (2026-12-26)
 
