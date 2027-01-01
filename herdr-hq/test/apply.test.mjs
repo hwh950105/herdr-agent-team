@@ -14,7 +14,7 @@ test('적용: 설정 파일만 커밋하고 hook은 실행하지 않으며, 기�
   const write = (name, text, mode) => { fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); fs.writeFileSync(path.join(root, name), text, { mode }); };
   const identity = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
   const apply = (...args) => childProcess.spawnSync(process.execPath, [fileURLToPath(new URL('../mods/agent-hq/apply.mjs', import.meta.url)), '--root', root, ...args],
-    { encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:${bin}:/usr/bin:/bin`, XDG_CONFIG_HOME: config, ...identity } });
+    { encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:${bin}:/usr/bin:/bin`, XDG_CONFIG_HOME: config, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1', ...identity } });
   const UP = "import { x } from './hc.mjs';\nif (process.argv[2] === '--apply') console.log(`up ${x} ${process.env.HC_SCOPE_ROOT} ${process.env.HC_TERMINAL_ID} ${process.env.HC_TERMINAL_SOCKET}`);\n";
   fs.writeFileSync(path.join(bin, 'hc'), '#!/bin/sh\n[ "$1" = run ] && echo \'{"address":"t9","output":"/s.sock"}\'\n', { mode: 0o700 });
   for (const c of ['git', 'hc']) write(`bin/${c}`, `#!/bin/sh\ntouch "${root}/evil"\n`, 0o700); // 프로젝트 안의 프로그램
